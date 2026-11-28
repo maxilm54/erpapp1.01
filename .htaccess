@@ -1,0 +1,29 @@
+# =============================================================================
+# .htaccess de la raiz del proyecto
+# -----------------------------------------------------------------------------
+# Solo se aplica en el layout local de XAMPP, donde el DocumentRoot es
+# C:\xampp\htdocs y la app vive en /app. Sin esto, http://localhost/app/.env
+# y http://localhost/app/error_log quedan descargables.
+#
+# En produccion el DocumentRoot es erpcliente/public, asi que este archivo
+# queda FUERA del arbol publicado y no participa del request.
+# =============================================================================
+
+Options -Indexes
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    # /app  ->  /app/public (solo en local; en produccion el DocumentRoot ya
+    # es public/). La sustitucion va con "/" inicial porque en Windows una
+    # sustitucion relativa con [R] se interpreta como ruta de filesystem.
+    RewriteCond %{HTTP_HOST} ^(?:localhost|127\.0\.0\.1)(?::\d+)?$ [NC]
+    RewriteRule ^$ /app/public/ [R=302,L]
+
+    # Dejar pasar el desafio de Let's Encrypt / AutoSSL.
+    RewriteRule ^\.well-known(?:/|$) - [L]
+
+    # Unica carpeta publica: public/. Todo el resto se deniega.
+    RewriteRule ^public(?:/|$) - [L]
+    RewriteRule ^ - [F,L]
+</IfModule>

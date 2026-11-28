@@ -1,0 +1,125 @@
+# =============================================================================
+# Front controller y hardening del ERP
+# -----------------------------------------------------------------------------
+# Este archivo vive en public/ y es el UNICO punto de entrada web.
+# Funciona igual en los dos layouts:
+#   - Local (XAMPP):      http://localhost/app/public
+#   - Produccion (cPanel): https://erpcliente.dmtech.com.ar
+#
+# No usar RewriteBase ni rutas absolutas: la sustitucion "index.php" es
+# relativa al directorio y por eso sirve en ambos sin tocar nada.
+# =============================================================================
+
+Options -Indexes
+DirectoryIndex index.php
+
+# -----------------------------------------------------------------------------
+# 1) Handler PHP de cPanel (EA-PHP 8.2)
+# -----------------------------------------------------------------------------
+# cPanel lo agrega para fijar la version de PHP. Se aplica SOLO fuera de
+# localhost: en XAMPP el .php lo maneja mod_php y un AddHandler inexistente
+# haria que Apache sirva el codigo fuente en vez de ejecutarlo.
+# Si usas otro hostname local, agregalo a la excepcion.
+<If "%{HTTP_HOST} !~ /^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/i">
+    <IfModule mime_module>
+        AddHandler application/x-httpd-ea-php82 .php .php8 .phtml
+    </IfModule>
+</If>
+
+# -----------------------------------------------------------------------------
+# 2) Cabeceras de seguridad
+# -----------------------------------------------------------------------------
+<IfModule mod_headers.c>
+    Header always set X-Content-Type-Options "nosniff"
+    Header always set X-Frame-Options "SAMEORIGIN"
+    Header always set Referrer-Policy "strict-origin-when-cross-origin"
+    Header always set Permissions-Policy "geolocation=(), microphone=(), camera=(), payment=()"
+
+    # No exponer la version de PHP (expose_php = On en php.ini).
+    Header unset X-Powered-By
+    Header always unset X-Powered-By
+
+    # CSP: el ERP usa Bootstrap/SweetAlert/Chart.js (jsDelivr), FontAwesome
+    # (cdnjs) y Google Fonts. Hay 146 handlers inline (onclick/onsubmit), por
+    # eso script-src mantiene 'unsafe-inline' por ahora. El siguiente paso es
+    # sacarlo con nonces y mover los handlers a addEventListener.
+    Header always set Content-Security-Policy "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'self'; form-action 'self'; img-src 'self' data: blob:; font-src 'self' data: https://cdn.jsdelivr.net https://cdnjs.cloudflare.com https://fonts.gstatic.com; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com https://fonts.googleapis.com; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com; connect-src 'self'"
+
+    # HSTS solo en produccion y solo si la request ya vino por HTTPS.
+    # Nunca en localhost (el browser lo cachea y rompe el http local).
+    <If "%{HTTP_HOST} =~ /erpcliente\.dmtech\.com\.ar(?::\d+)?$/i && (%{HTTPS} == 'on' || %{HTTP:X-Forwarded-Proto} =~ /https/i)">
+        Header always set Strict-Transport-Security "max-age=31536000; includeSubDomains"
+    </If>
+</IfModule>
+
+# -----------------------------------------------------------------------------
+# 3) Archivos que nunca deben servirse
+# -----------------------------------------------------------------------------
+# .env, .htaccess, .user.ini, .git, logs, dumps SQL, backups, docs, etc.
+# No se bloquea .php porque index.php tiene que ejecutarse.
+<FilesMatch "(^\.(?!well-known$)|\.(?:env|ini|log|sql|bak|old|orig|save|swp|dist|lock|md|ya?ml|sh|phar|phtml|zip|rar|gz|tgz|tar|7z)$|^(?:composer\.(?:json|lock)|error_log|php_errorlog|datamysqlorange\.txt)$)">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+    <IfModule !mod_authz_core.c>
+        Order allow,deny
+        Deny from all
+    </IfModule>
+</FilesMatch>
+
+# -----------------------------------------------------------------------------
+# 4) Rewrite: HTTPS, bloqueos y front controller
+# -----------------------------------------------------------------------------
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    # 4.1 Forzar HTTPS solo en produccion (local sigue en http).
+    RewriteCond %{HTTP_HOST} ^(?:www\.)?erpcliente\.dmtech\.com\.ar(?::\d+)?$ [NC]
+    RewriteCond %{HTTPS} !=on
+    RewriteCond %{HTTP:X-Forwarded-Proto} !https [NC]
+    RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L]
+
+    # 4.2 Dejar pasar el desafio de Let's Encrypt / AutoSSL.
+    RewriteRule ^\.well-known/ - [L]
+
+    # 4.3 Bloquear dotfiles en cualquier nivel (.env, .git, .htaccess).
+    RewriteRule (^|/)\. - [F,L]
+
+    # 4.4 Bloquear carpetas que no deben ser publicas aunque alguien las copie.
+    RewriteRule ^(?:app|storage|vendor|docs)/ - [F,L,NC]
+
+    # 4.5 Bloquear extensiones sensibles y logs. El (?:/|$) tambien cubre
+    #     PATH_INFO (/dump.sql/algo), que Apache resuelve al archivo real.
+    RewriteRule \.(?:env|ini|log|sql|bak|old|orig|save|swp|dist|lock|md|ya?ml|sh|phar|zip|rar|gz|tgz|tar|7z)(?:/|$) - [F,L,NC]
+    RewriteRule ^(?:error_log|php_errorlog|datamysqlorange\.txt|composer\.(?:json|lock))(?:/|$) - [F,L,NC]
+
+    # 4.6 Nada ejecutable dentro de uploads/ (defensa en profundidad: ahi solo
+    #     van imagenes validadas, pero si alguien sube un .php no se ejecuta).
+    RewriteRule ^uploads/.*\.(?:php\d*|phtml?|pht|phar|phps|cgi|pl|py|sh)(?:/|$) - [F,L,NC]
+
+    # 4.7 Front controller: todo lo que no sea archivo o directorio real va a
+    #     index.php?url=... (QSA conserva query string).
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteCond %{REQUEST_FILENAME} !-d
+    RewriteRule ^(.*)$ index.php?url=$1 [QSA,L]
+</IfModule>
+
+# -----------------------------------------------------------------------------
+# 5) Performance (opcional, seguro)
+# -----------------------------------------------------------------------------
+<IfModule mod_expires.c>
+    ExpiresActive On
+    ExpiresByType text/css "access plus 1 hours"
+    ExpiresByType application/javascript "access plus 1 hours"
+    ExpiresByType image/jpeg "access plus 1 hours"
+    ExpiresByType image/png "access plus 1 hours"
+    ExpiresByType image/gif "access plus 1 hours"
+    ExpiresByType image/webp "access plus 1 hours"
+    ExpiresByType image/svg+xml "access plus 1 hours"
+</IfModule>
+
+<IfModule mod_deflate.c>
+    <IfModule mod_filter.c>
+        AddOutputFilterByType DEFLATE text/html text/plain text/css text/javascript application/javascript application/json application/xml image/svg+xml
+    </IfModule>
+</IfModule>

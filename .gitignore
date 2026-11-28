@@ -10,6 +10,8 @@ public/error_log
 public/uploads
 app/config/Database/*
 app/migrations/*
-public/.htaccess
+# El .htaccess del front controller SI va al repo: es el que hace el rewrite
+# y bloquea .env/error_log/dumps en local y en produccion.
+!public/.htaccess
 /vendor/*
 datamysqlorange.txt
