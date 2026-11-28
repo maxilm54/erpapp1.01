@@ -1,6 +1,7 @@
 <?php
 require_once BASE_PATH.'/app/core/Controller.php';
 require_once BASE_PATH.'/app/models/Tenant.php';
+require_once BASE_PATH.'/app/models/User.php';
 require_once BASE_PATH.'/app/core/Csrf.php';
 
 /**
@@ -262,21 +263,91 @@ class EmpresaController extends Controller{
     }
 
     /**
+     * Activar o inactivar un usuario de la empresa (POST + CSRF).
+     * Inactivar es la forma correcta de dar de baja: no borra el usuario
+     * maestro ni sus asignaciones, y Auth::requireLogin lo expulsa en el
+     * siguiente request.
+     */
+    public function toggleUser(int $userId): void{
+        $this->requireEmpresaAdmin();
+
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST' || !Csrf::validate($_POST['csrf_token'] ?? '')) {
+            $_SESSION['error'] = 'Solicitud inválida.';
+            header('Location: ' . BASE_URL . '/empresa/users');
+            exit;
+        }
+
+        $tenantId = (int)Auth::getTenantId();
+
+        if ($userId === (int)($_SESSION['user_id'] ?? 0)) {
+            $_SESSION['error'] = 'No podés inactivar tu propio usuario.';
+            header('Location: ' . BASE_URL . '/empresa/users');
+            exit;
+        }
+
+        $userModel = new User();
+        $user = $userModel->findById($userId);
+        if (!$user) {
+            $_SESSION['error'] = 'Usuario no encontrado.';
+            header('Location: ' . BASE_URL . '/empresa/users');
+            exit;
+        }
+
+        if (strtoupper((string)$user['rol']) === 'SUPERADMIN') {
+            $_SESSION['error'] = 'No podés modificar a un SuperAdmin.';
+            header('Location: ' . BASE_URL . '/empresa/users');
+            exit;
+        }
+
+        $tenantIds = array_map('intval', array_column($userModel->getTenantsForUser($userId), 'id'));
+        if (!in_array($tenantId, $tenantIds, true)) {
+            $_SESSION['error'] = 'Este usuario no pertenece a tu empresa.';
+            header('Location: ' . BASE_URL . '/empresa/users');
+            exit;
+        }
+
+        $nuevoEstado = (int)($user['activo'] ?? 0) === 1 ? 0 : 1;
+        $userModel->setActive($userId, $nuevoEstado === 1);
+
+        // Propagar el estado a la copia del usuario en cada empresa.
+        foreach ($userModel->getTenantsForUser($userId) as $t) {
+            $userModel->syncToTenant($userId, $t['dbname'], $t['host'] ?? 'localhost');
+        }
+
+        $_SESSION['success'] = $nuevoEstado === 1 ? 'Usuario activado.' : 'Usuario inactivado.';
+        header('Location: ' . BASE_URL . '/empresa/users');
+        exit;
+    }
+
+    /**
      * Eliminar (desasignar) un usuario de la empresa del usuario actual.
      */
     public function removeUser(int $userId): void{
         $this->requireEmpresaAdmin();
 
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST' || !Csrf::validate($_POST['csrf_token'] ?? '')) {
+            $_SESSION['error'] = 'Solicitud inválida.';
+            header('Location: ' . BASE_URL . '/empresa/users');
+            exit;
+        }
+
         $tenantId = Auth::getTenantId();
 
-        if ($userId === (int)$_SESSION['user_id']) {
+        if ($userId === (int)($_SESSION['user_id'] ?? 0)) {
             $_SESSION['error'] = 'No puedes eliminarte a ti mismo.';
             header('Location: ' . BASE_URL . '/empresa/users');
             exit;
         }
 
         $userModel = new User();
-        $userModel->removeTenant($userId, $tenantId);
+        $target = $userModel->findById($userId);
+        if ($target && strtoupper((string)$target['rol']) === 'SUPERADMIN') {
+            $_SESSION['error'] = 'No podés modificar a un SuperAdmin.';
+            header('Location: ' . BASE_URL . '/empresa/users');
+            exit;
+        }
+
+        $userModel->removeTenant($userId, (int)$tenantId);
 
         $_SESSION['success'] = 'Usuario removido de la empresa.';
         header('Location: ' . BASE_URL . '/empresa/users');
@@ -304,6 +375,12 @@ class EmpresaController extends Controller{
 
         if (!$user) {
             $_SESSION['error'] = 'Usuario no encontrado.';
+            header('Location: ' . BASE_URL . '/empresa/users');
+            exit;
+        }
+
+        if (strtoupper((string)$user['rol']) === 'SUPERADMIN') {
+            $_SESSION['error'] = 'No podés modificar a un SuperAdmin.';
             header('Location: ' . BASE_URL . '/empresa/users');
             exit;
         }

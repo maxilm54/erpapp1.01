@@ -142,6 +142,23 @@ class Auth{
             header('Location: ' . BASE_URL . '/auth/login');
             exit;
         }
+
+        // Si hay un tenant en sesion, verificar que el usuario siga asignado
+        // y que la empresa siga activa. Sin esto, sacar al usuario de la
+        // empresa (user_tenant) no corta la sesion hasta que haga logout.
+        if (self::hasTenant()) {
+            $userModel = new User();
+            $permitidos = array_map(
+                'intval',
+                array_column($userModel->getTenantsForUser((int)$user['id']), 'id')
+            );
+            if (!in_array((int)self::getTenantId(), $permitidos, true)) {
+                self::clearTenant();
+                $_SESSION['error'] = 'Tu acceso a esta empresa fue revocado. Elegí otra empresa o contactá al administrador.';
+                header('Location: ' . BASE_URL . '/auth/select-tenant');
+                exit;
+            }
+        }
     }
 
     /**

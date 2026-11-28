@@ -24,7 +24,7 @@
 | 0.3 | Revisar logs de acceso por pedidos a `.env`, `error_log` y `*.sql` | ⏳ | Pendiente de revisar los *access logs* de cPanel. | — |
 | 0.4 | Actualizar dependencias vulnerables y `composer audit` | 🟡 | `dompdf` 3.1.4 → **3.1.6**; `phpspreadsheet` 5.9.0 → **5.12.0**; `composer audit`: *No security vulnerability advisories found*. Se removió `thecodingmachine/safe` (dependencia transitiva que ya no se usa) y sus 4 imports en modelos. Falta `composer install` en producción. | 28/11/2026 |
 | 0.5 | Endurecer roles: Empresa/Config/Email/Numeradores solo `ADMIN`; `VISITOR` solo lectura | 🟡 | `EmpresaController`, `ConfiguracionesController`, `EmailController` y `NumeradoresController` exigen `isTenantAdmin()`. Menú Empresa visible solo para ADMIN. `Router` bloquea POST y métodos mutantes a `VISITOR` (excepto `PerfilController`). Falta desplegar y probar con un usuario de cada rol. | 28/11/2026 |
-| 0.6 | Sesión segura y usuarios desactivados | 🟡 | `session_regenerate_id(true)` en login; `User::findByEmail()` filtra `activo = 1`; `Auth::requireLogin()` revalida `activo` en cada request y destruye la sesión si lo desactivaron; `logout()` limpia sesión y cookie. Falta desplegar y probar. | 28/11/2026 |
+| 0.6 | Sesión segura y usuarios desactivados | 🟡 | `session_regenerate_id(true)` en login; `User::findByEmail()` filtra `activo = 1`; `Auth::requireLogin()` revalida `activo` **y la pertenencia al tenant** (`user_tenant` + empresa activa) en cada request; si lo desactivaron, lo borraron, lo sacaron de la empresa o se desactivó la empresa, destruye la sesión. `logout()` limpia sesión y cookie. Además, `EmpresaController` tiene **Activar/Inactivar** (POST + CSRF) y `removeUser` pasó a POST + CSRF. Falta desplegar y probar. | 28/11/2026 |
 | 0.7 | XSS almacenado en clientes/proveedores y mensajes flash | 🟡 | Helper `e()`; vistas `clientes/form`, `clientes/index`, `clientes/show`, `proveedores/index` escapadas; `login.php` y `alerts.php` ya no inyectan HTML/JS; controladores guardan datos sin codificar. Script de migración `app/helpers/migrar_entidades_clientes.php` (dry-run OK). Falta desplegar y correrlo en producción con backup. | 28/11/2026 |
 | 0.8 | Deshabilitar registro público | 🟡 | `AuthController::register()` redirige al login salvo `ALLOW_PUBLIC_REGISTRATION=true` en `.env`. Verificado en local: `/auth/register` → 302 a `/auth/login`. Falta desplegar. | 28/11/2026 |
 
@@ -72,6 +72,14 @@ thecodingmachine/safe   v3.3.0 (removido)
 
 Se quitaron los `use function Safe\error_log;` de `Cliente`, `Cuentacorrientecliente`, `Ingresomercaderia` y `Materiaprima` para que no dependan del paquete removido.
 
+### 28/11/2026 — 0.6b Revalidación de pertenencia y baja de usuarios
+
+- **Síntoma en producción:** un usuario eliminado seguía operando en el navegador donde tenía sesión abierta; al hacer logout ya no podía entrar.
+- **Causa probable (a confirmar):** o el `Auth.php` nuevo no está corriendo en producción (pull incompleto u OPcache con `validate_timestamps=0`), o se borró la copia del usuario en el tenant / la fila de `user_tenant` y no el usuario maestro. La autenticación siempre usa la tabla `users` de la **maestra**; la copia del tenant es solo para FKs y nombre visible.
+- **Fix:** `Auth::requireLogin()` ahora verifica en cada request que el usuario siga asignado al tenant de la sesión (`getTenantsForUser`) y que la empresa siga activa. Si no, limpia el tenant y redirige a `/auth/select-tenant`.
+- **Baja correcta:** se agregó `EmpresaController::toggleUser()` (POST + CSRF) y botones **Activar/Inactivar** en `empresa/users.php`. `removeUser` (quitar de la empresa) también pasó a POST + CSRF. El superadmin (`UsersController`) ahora sincroniza el `activo` a la copia de cada tenant. Un `ADMIN` de tenant no puede inactivar, editar ni quitar a un `SUPERADMIN`.
+- **Prueba local:** con el usuario 2 asignado al tenant 2, una sesión apuntando al tenant 8 se limpia y redirige; una sesión apuntando al tenant 2 sigue válida.
+
 ### 28/11/2026 — 0.5 Roles y 0.6 Sesión
 
 - `EmpresaController::requireEmpresaAdmin()` ahora exige `ADMIN` (antes solo tenant).
@@ -103,9 +111,64 @@ Se quitaron los `use function Safe\error_log;` de `Cliente`, `Cuentacorrientecli
    - `ADMIN`: `/empresa`, `/configuraciones`, `/email/config`, `/numeradores` → 200.
    - `USUARIO`: las mismas rutas → redirect a `/home` con mensaje; `/clientes`, `/productos`, `/remitos` → 200.
    - `VISITOR`: `/clientes/create` y cualquier POST → redirect a `/home`; `/clientes`, `/productos`, `/remitos` (listados) → 200; `/perfil` → 200.
-   - Desactivar un usuario y verificar que su sesión activa se corta en el siguiente request.
+   - **Baja de usuario:** con el usuario demo logueado en un navegador, desde otro navegador con ADMIN ir a Empresa → Usuarios → **Inactivar**. En el navegador del demo, el siguiente click debe llevar al login. Repetir con **Quitar de la empresa** (debe ir a select-tenant/login) y con borrado del usuario maestro (debe ir al login).
    - `/auth/register` → redirect al login.
 5. **0.2 y 0.3** (usuario): rotar credenciales y revisar access logs.
+
+---
+
+## Diagnóstico en producción: usuario eliminado que sigue operando
+
+Hay tres escenarios distintos y conviene saber cuál pasó antes de tocar más código.
+
+### 1. ¿Qué se borró?
+
+La autenticación usa **siempre** la tabla `users` de la base **maestra** (`app_master`). La tabla `users` de cada tenant es solo una copia para FKs y nombre visible: borrar esa copia **no da de baja** al usuario.
+
+```sql
+-- MASTER
+SELECT id, email, activo FROM app_master.users WHERE email = 'demo@...';
+SELECT * FROM app_master.user_tenant WHERE user_id = <id>;
+
+-- TENANT
+SELECT id, email, activo FROM tenant_dmtech.users WHERE email = 'demo@...';
+```
+
+| Resultado | Qué significa |
+|---|---|
+| `app_master.users` sigue existiendo y `user_tenant` está vacío | Se le quitó la empresa, pero el usuario maestro sigue activo. La sesión vieja seguía porque no se revalidaba la pertenencia. **Cubierto por el fix nuevo.** |
+| `app_master.users` no existe | El usuario se borró de la maestra. La sesión debía morir con `Auth::requireLogin`; si no murió, el código nuevo no está corriendo (deploy/OPcache). |
+| Solo desapareció `tenant_dmtech.users` | No es una baja real: el usuario maestro sigue y puede volver a entrar. Usar **Inactivar** o **Quitar de la empresa**. |
+
+> Ojo: el botón “Eliminar” del panel superadmin (`/users`) en realidad hace `activo = 0` (desactiva), no borra la fila. Si se usó ese botón, el chequeo de `activo` debería cortar la sesión.
+
+### 2. ¿Está corriendo el código nuevo?
+
+```bash
+grep -n "Revalidar en cada request" ~/erpcliente/app/core/Auth.php
+grep -n "getTenantsForUser" ~/erpcliente/app/core/Auth.php
+git -C ~/erpcliente log -1 --oneline
+```
+
+Si no aparece, el pull no trajo `app/core/Auth.php` o se está sirviendo otra copia del proyecto.
+
+### 3. OPcache
+
+```bash
+php -i | grep -i "opcache.enable\|opcache.validate_timestamps\|opcache.revalidate_freq"
+```
+
+Si `opcache.validate_timestamps=Off`, el archivo nuevo no se lee hasta reiniciar PHP-FPM. En cPanel: reiniciar PHP-FPM (o pedirlo al hosting). También sirve tocar el archivo (`touch app/core/Auth.php`) si `validate_timestamps=On`.
+
+### 4. Prueba de aceptación
+
+1. Navegador A: demo logueado.
+2. Navegador B: ADMIN → Empresa → Usuarios → **Inactivar**.
+3. Navegador A: click en cualquier menú → debe ir al login.
+4. Reactivar; login en A; **Quitar de la empresa** → A debe ir a select-tenant/login.
+5. Volver a asignar; login en A; borrar la fila de `app_master.users` → A debe ir al login.
+
+Si los tres casos funcionan, la baja de usuarios queda cerrada.
 
 ---
 

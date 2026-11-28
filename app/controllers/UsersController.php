@@ -217,6 +217,11 @@ class UsersController extends Controller{
         $userModel = new User();
         $userModel->setActive($id, false);
 
+        // Reflejar el estado en la copia del usuario de cada empresa.
+        foreach ($userModel->getTenantsForUser($id) as $t) {
+            $userModel->syncToTenant($id, $t['dbname'], $t['host'] ?? 'localhost');
+        }
+
         $_SESSION['success'] = 'Usuario desactivado.';
         header('Location: ' . BASE_URL . '/users');
         exit;
@@ -230,6 +235,10 @@ class UsersController extends Controller{
 
         $userModel = new User();
         $userModel->setActive($id, true);
+
+        foreach ($userModel->getTenantsForUser($id) as $t) {
+            $userModel->syncToTenant($id, $t['dbname'], $t['host'] ?? 'localhost');
+        }
 
         $_SESSION['success'] = 'Usuario activado.';
         header('Location: ' . BASE_URL . '/users');

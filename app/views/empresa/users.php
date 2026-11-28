@@ -1,5 +1,5 @@
 <div class="d-flex justify-content-between mb-3">
-    <h3><i class="bi bi-people"></i> Usuarios de: <?= htmlspecialchars($tenant['nombre']) ?></h3>
+    <h3><i class="bi bi-people"></i> Usuarios de: <?= e($tenant['nombre']) ?></h3>
     <div>
         <a href="<?= BASE_URL ?>/empresa/create-user" class="btn btn-success">
             <i class="bi bi-person-plus"></i> Nuevo Usuario
@@ -29,9 +29,9 @@
             <tbody>
                 <?php foreach ($tenantUsers as $u): ?>
                 <tr>
-                    <td><?= $u['id'] ?></td>
-                    <td><?= htmlspecialchars($u['nombre']) ?></td>
-                    <td><?= htmlspecialchars($u['email']) ?></td>
+                    <td><?= e($u['id']) ?></td>
+                    <td><?= e($u['nombre']) ?></td>
+                    <td><?= e($u['email']) ?></td>
                     <td>
                         <?php if (strtoupper($u['rol']) === 'SUPERADMIN'): ?>
                             <span class="badge bg-danger">SuperAdmin</span>
@@ -42,7 +42,7 @@
                         <?php elseif (strtoupper($u['rol']) === 'GERENTE_FINANCIERO'): ?>
                             <span class="badge bg-info">Gerente</span>
                         <?php else: ?>
-                            <span class="badge bg-secondary"><?= htmlspecialchars($u['rol']) ?></span>
+                            <span class="badge bg-secondary"><?= e($u['rol']) ?></span>
                         <?php endif; ?>
                     </td>
                     <td>
@@ -53,16 +53,26 @@
                         <?php endif; ?>
                     </td>
                     <td class="text-end">
-                        <a href="<?= BASE_URL ?>/empresa/edit-user/<?= $u['id'] ?>"
-                           class="btn btn-sm btn-outline-primary">
+                        <a href="<?= BASE_URL ?>/empresa/edit-user/<?= e($u['id']) ?>"
+                           class="btn btn-sm btn-outline-primary" title="Editar">
                             <i class="bi bi-pencil"></i>
                         </a>
-                        <?php if ((int)$u['id'] !== (int)$_SESSION['user_id']): ?>
-                        <a href="<?= BASE_URL ?>/empresa/remove-user/<?= $u['id'] ?>"
-                           class="btn btn-sm btn-outline-danger"
-                           onclick="return confirm('Remover este usuario de la empresa?')">
-                            <i class="bi bi-x-lg"></i>
-                        </a>
+                        <?php if ((int)$u['id'] !== (int)$_SESSION['user_id'] && strtoupper((string)$u['rol']) !== 'SUPERADMIN'): ?>
+                        <form method="POST" action="<?= BASE_URL ?>/empresa/toggle-user/<?= e($u['id']) ?>" class="d-inline"
+                              onsubmit="return confirm('<?= $u['activo'] ? '¿Inactivar este usuario? No va a poder iniciar sesión hasta que lo actives.' : '¿Activar este usuario?' ?>')">
+                            <input type="hidden" name="csrf_token" value="<?= e(Csrf::generate()) ?>">
+                            <button type="submit" class="btn btn-sm btn-outline-<?= $u['activo'] ? 'warning' : 'success' ?>"
+                                    title="<?= $u['activo'] ? 'Inactivar' : 'Activar' ?>">
+                                <i class="bi bi-<?= $u['activo'] ? 'pause' : 'play' ?>"></i>
+                            </button>
+                        </form>
+                        <form method="POST" action="<?= BASE_URL ?>/empresa/remove-user/<?= e($u['id']) ?>" class="d-inline"
+                              onsubmit="return confirm('¿Remover este usuario de la empresa?')">
+                            <input type="hidden" name="csrf_token" value="<?= e(Csrf::generate()) ?>">
+                            <button type="submit" class="btn btn-sm btn-outline-danger" title="Quitar de la empresa">
+                                <i class="bi bi-x-lg"></i>
+                            </button>
+                        </form>
                         <?php endif; ?>
                     </td>
                 </tr>
