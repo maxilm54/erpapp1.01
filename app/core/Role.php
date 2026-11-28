@@ -48,7 +48,7 @@ class Role {
      * Roles que pueden gestionar usuarios dentro del tenant.
      */
     public static function canManageUsers(): array {
-        return [self::ADMIN, self::USUARIO];
+        return [self::ADMIN];
     }
 
     /**

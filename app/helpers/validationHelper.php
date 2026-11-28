@@ -10,6 +10,16 @@ function validarId($id, string $redirectUrl): void {
     }
 }
 
+/**
+ * Escapa un valor para imprimirlo en HTML (texto o atributo).
+ * Usar SIEMPRE en las vistas para datos que vienen de la base o del usuario.
+ * No usar para sanear la entrada: la entrada se guarda tal cual y se escapa
+ * recien al mostrarla.
+ */
+function e($value): string {
+    return htmlspecialchars((string)($value ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+}
+
 function sanitizeInput($input): string {
     return htmlspecialchars(trim($input), ENT_QUOTES, 'UTF-8');
 }

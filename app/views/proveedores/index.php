@@ -13,9 +13,9 @@
         <tbody>
             <?php foreach($items as $p): ?>
             <tr>
-                <td><?= $p['razon_social'] ?></td>
-                <td><?= $p['cuit'] ?></td>
-                <td><?= $p['email'] ?></td>
+                <td><?= e($p['razon_social']) ?></td>
+                <td><?= e($p['cuit']) ?></td>
+                <td><?= e($p['email']) ?></td>
                 <td>
                     <a href="<?= BASE_URL ?>/proveedores/edit/<?= $p['id'] ?>"
                     class="btn btn-sm btn-warning">

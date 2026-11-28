@@ -81,6 +81,27 @@ class Router
                 // SuperAdmin NO puede acceder a modulos del tenant
                 Auth::requireTenant();
             }
+
+            // Fase 0: VISITOR es solo lectura. Bloquea POST y acciones
+            // mutantes aunque lleguen por GET. En Fase 1 lo reemplaza la
+            // matriz RBAC por modulo/accion.
+            if ($controllerName !== 'PerfilController' && Auth::isVisitor()) {
+                $metodosMutantes = [
+                    'create', 'store', 'update', 'edit', 'delete', 'activar',
+                    'inactivar', 'anular', 'cancelar', 'removeuser', 'deleteuser',
+                    'eliminar', 'subir', 'guardar', 'pagar', 'registrar', 'aprobar',
+                    'confirmar', 'cerrar', 'finalizar', 'iniciarproceso',
+                    'moverproceso', 'finalizarproceso', 'reservar', 'liberar',
+                ];
+                $esPost    = $_SERVER['REQUEST_METHOD'] === 'POST';
+                $esMutante = in_array(strtolower($method), $metodosMutantes, true);
+
+                if ($esPost || $esMutante) {
+                    $_SESSION['error'] = 'Tu rol es de solo lectura: no podés modificar datos.';
+                    header('Location: ' . BASE_URL . '/home');
+                    exit;
+                }
+            }
         }
 
         if (!method_exists($controller, $method)) {

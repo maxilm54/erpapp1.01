@@ -10,8 +10,9 @@
         <input name="password" type="password" placeholder="Contraseña" required autocomplete="current-password" />
         <button type="submit">Ingresar</button>
         <?php
-          if (isset($error)) {
-            echo '<div class="alert alert-danger mt-2"> <i class="bi bi-exclamation-triangle"></i> ' . $_SESSION['error'] . '</div>';$_SESSION['error'] = null;
+          if (isset($error) && $error !== null && $error !== '') {
+            echo '<div class="alert alert-danger mt-2"> <i class="bi bi-exclamation-triangle"></i> ' . e($error) . '</div>';
+            unset($_SESSION['error']);
           }
         ?>
       </form>

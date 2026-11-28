@@ -12,6 +12,11 @@ class EmpresaController extends Controller{
     private function requireEmpresaAdmin(): void{
         Auth::requireLogin();
         Auth::requireTenant();
+        if (!Auth::isTenantAdmin()) {
+            $_SESSION['error'] = 'No tenés permisos para administrar la empresa.';
+            header('Location: ' . BASE_URL . '/home');
+            exit;
+        }
     }
 
     /**

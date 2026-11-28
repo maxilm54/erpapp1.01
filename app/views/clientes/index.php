@@ -20,13 +20,13 @@
     <tbody>
         <?php foreach ($clientes as $c): ?>
         <tr>
-            <td><?= htmlspecialchars($c['razon_social']) ?></td>
-            <td><?= $c['cuit'] ?></td>
-            <td><?= $c['email'] ?></td>
-            <td><?= $c['telefono'] ?></td>
+            <td><?= e($c['razon_social']) ?></td>
+            <td><?= e($c['cuit']) ?></td>
+            <td><?= e($c['email']) ?></td>
+            <td><?= e($c['telefono']) ?></td>
             <td>
                     <a class="whatsapp-link" 
-                       href="https://wa.me/<?= urlencode($c['telefono']) ?>?text=Hola%20<?= urlencode($c['contacto']) ?>,%20te%20contacto%20desde%20Triba%20Alimentos%20saludables."
+                       href="https://wa.me/<?= urlencode((string)($c['telefono'] ?? '')) ?>?text=Hola%20<?= urlencode((string)($c['contacto'] ?? '')) ?>,%20te%20contacto%20desde%20Triba%20Alimentos%20saludables."
                        target="_blank">
                         <i class="bi bi-whatsapp"></i>
                     </a>

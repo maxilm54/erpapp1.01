@@ -22,7 +22,7 @@ class User extends Model{
     }
 
     public function findByEmail(string $email){
-        $stmt = $this->db->prepare("SELECT * FROM users WHERE email = :email");
+        $stmt = $this->db->prepare("SELECT * FROM users WHERE email = :email AND activo = 1");
         $stmt->execute([':email' => $email]);
         return $stmt->fetch();
     }

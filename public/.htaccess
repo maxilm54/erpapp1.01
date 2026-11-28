@@ -16,15 +16,21 @@ DirectoryIndex index.php
 # -----------------------------------------------------------------------------
 # 1) Handler PHP de cPanel (EA-PHP 8.2)
 # -----------------------------------------------------------------------------
-# cPanel lo agrega para fijar la version de PHP. Se aplica SOLO fuera de
-# localhost: en XAMPP el .php lo maneja mod_php y un AddHandler inexistente
-# haria que Apache sirva el codigo fuente en vez de ejecutarlo.
-# Si usas otro hostname local, agregalo a la excepcion.
-<If "%{HTTP_HOST} !~ /^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/i">
-    <IfModule mime_module>
-        AddHandler application/x-httpd-ea-php82 .php .php8 .phtml
-    </IfModule>
-</If>
+# En produccion (EA-PHP/FPM) este AddHandler es el que fija PHP 8.2.
+# En XAMPP mod_php ya maneja .php y el handler de cPanel no existe, asi que
+# el SetHandler de abajo (solo si php_module esta cargado) lo sobreescribe
+# para que Apache no sirva el codigo fuente de los .php.
+<IfModule mime_module>
+    AddHandler application/x-httpd-ea-php82 .php .php8 .phtml
+</IfModule>
+
+<IfModule php_module>
+    <If "%{HTTP_HOST} =~ /^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/i">
+        <FilesMatch "\.php$">
+            SetHandler application/x-httpd-php
+        </FilesMatch>
+    </If>
+</IfModule>
 
 # -----------------------------------------------------------------------------
 # 2) Cabeceras de seguridad
@@ -45,11 +51,10 @@ DirectoryIndex index.php
     # sacarlo con nonces y mover los handlers a addEventListener.
     Header always set Content-Security-Policy "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'self'; form-action 'self'; img-src 'self' data: blob:; font-src 'self' data: https://cdn.jsdelivr.net https://cdnjs.cloudflare.com https://fonts.gstatic.com; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com https://fonts.googleapis.com; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com; connect-src 'self'"
 
-    # HSTS solo en produccion y solo si la request ya vino por HTTPS.
-    # Nunca en localhost (el browser lo cachea y rompe el http local).
-    <If "%{HTTP_HOST} =~ /erpcliente\.dmtech\.com\.ar(?::\d+)?$/i && (%{HTTPS} == 'on' || %{HTTP:X-Forwarded-Proto} =~ /https/i)">
-        Header always set Strict-Transport-Security "max-age=31536000; includeSubDomains"
-    </If>
+    # HSTS solo cuando la conexion es HTTPS. env=HTTPS lo setea mod_ssl (y
+    # LiteSpeed lo respeta). Evita el <If> para que funcione tambien en
+    # hostings que no soportan expresiones <If> en .htaccess.
+    Header always set Strict-Transport-Security "max-age=31536000; includeSubDomains" env=HTTPS
 </IfModule>
 
 # -----------------------------------------------------------------------------

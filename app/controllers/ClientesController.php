@@ -1,6 +1,7 @@
 <?php
 require_once BASE_PATH . '/app/core/Controller.php';
 require_once BASE_PATH . '/app/models/Cliente.php';
+
 class ClientesController extends Controller{
     private Cliente $cliente;
     public function __construct(){
@@ -11,27 +12,50 @@ class ClientesController extends Controller{
         $this->view('clientes/index',['title'=>'Clientes','clientes'=>$this->cliente->all()]);
     }
 
+    /**
+     * Datos del formulario sin codificar. Se guardan tal cual y se escapan
+     * recien al mostrarlos con e() (no se guarda HTML escapado en la BD).
+     */
+    private function datosDesdePost(): array {
+        return [
+            'razon_social' => trim((string)($_POST['razon_social'] ?? '')),
+            'cuit' => trim((string)($_POST['cuit'] ?? '')),
+            'email' => trim((string)($_POST['email'] ?? '')),
+            'telefono' => trim((string)($_POST['telefono'] ?? '')),
+            'localidad' => trim((string)($_POST['localidad'] ?? '')),
+            'direccion' => trim((string)($_POST['direccion'] ?? '')),
+            'contacto' => trim((string)($_POST['contacto'] ?? '')),
+            'es_distribuidor' => (($_POST['es_distribuidor'] ?? 'No') === 'Si') ? 'Si' : 'No',
+            'nomenclador' => strtoupper(trim((string)($_POST['nomenclador'] ?? ''))),
+            'observaciones_gral' => trim((string)($_POST['observaciones_gral'] ?? '')),
+            'obs_financieras' => trim((string)($_POST['obs_financieras'] ?? '')),
+        ];
+    }
+
+    private function validarDatos(array $data, string $volver): void {
+        if ($data['razon_social'] === '') {
+            $_SESSION['error'] = 'La razón social es obligatoria.';
+            header('Location: ' . $volver);
+            exit;
+        }
+        if ($data['email'] !== '' && !filter_var($data['email'], FILTER_VALIDATE_EMAIL)) {
+            $_SESSION['error'] = 'El email no es válido.';
+            header('Location: ' . $volver);
+            exit;
+        }
+    }
+
     public function create():void{
         if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-            if (!Csrf::validate($_POST['csrf_token'])) {
+            if (!Csrf::validate($_POST['csrf_token'] ?? '')) {
                 $_SESSION['error'] = 'Token CSRF inválido. Inténtalo de nuevo.';
                 error_log('CSRF error validacion de token ClientesController::create'.__FILE__.':'.__LINE__);
                 header('Location: ' . BASE_URL . '/clientes/create');
                 exit;
             }
-            $this->cliente->create([
-                'razon_social' => htmlspecialchars(trim($_POST['razon_social'])),
-                'cuit' => htmlspecialchars(trim($_POST['cuit'])),
-                'email' => filter_var($_POST['email'], FILTER_SANITIZE_EMAIL),
-                'telefono' => htmlspecialchars(trim($_POST['telefono'])),
-                'localidad' => htmlspecialchars(trim($_POST['localidad'])),
-                'direccion' => htmlspecialchars(trim($_POST['direccion'])),
-                'contacto' => htmlspecialchars(trim($_POST['contacto'])),
-                'es_distribuidor' => htmlspecialchars(trim($_POST['es_distribuidor'])),
-                'nomenclador' => strtoupper(htmlspecialchars(trim($_POST['nomenclador'] ?? ''))),
-                'observaciones_gral' => htmlspecialchars(trim($_POST['observaciones_gral'])),
-                'obs_financieras' => htmlspecialchars(trim($_POST['obs_financieras']))
-            ]);
+            $data = $this->datosDesdePost();
+            $this->validarDatos($data, BASE_URL . '/clientes/create');
+            $this->cliente->create($data);
             header('Location: ' . BASE_URL . '/clientes');
             exit;
         }
@@ -45,13 +69,15 @@ class ClientesController extends Controller{
     {
         validarId($id, BASE_URL . '/clientes');
         if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-            if (!Csrf::validate($_POST['csrf_token'])) {
+            if (!Csrf::validate($_POST['csrf_token'] ?? '')) {
                 $_SESSION['error'] = 'Token CSRF inválido. Inténtalo de nuevo.';
                 error_log('CSRF error validacion de token ClientesController::edit'.__FILE__.':'.__LINE__);
                 header('Location: ' . BASE_URL . '/clientes/edit/' . $id);
                 exit;
             }
-            $this->cliente->update($id, $_POST);
+            $data = $this->datosDesdePost();
+            $this->validarDatos($data, BASE_URL . '/clientes/edit/' . $id);
+            $this->cliente->update($id, $data);
             header('Location: ' . BASE_URL . '/clientes');
             exit;
         }

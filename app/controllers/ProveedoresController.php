@@ -13,28 +13,49 @@ class ProveedoresController extends Controller{
         $this->view('proveedores/index',['title'=>'Proveedores','items'=>$this->proveedor->all()]);
     }
 
+    /**
+     * Datos del formulario sin codificar. Se guardan tal cual y se escapan
+     * recien al mostrarlos con e().
+     */
+    private function datosDesdePost(): array {
+        return [
+            'razon_social' => trim((string)($_POST['razon_social'] ?? '')),
+            'cuit' => trim((string)($_POST['cuit'] ?? '')),
+            'email' => trim((string)($_POST['email'] ?? '')),
+            'telefono' => trim((string)($_POST['telefono'] ?? '')),
+            'contacto' => trim((string)($_POST['contacto'] ?? '')),
+            'rubro' => trim((string)($_POST['rubro'] ?? '')),
+            'localidad' => trim((string)($_POST['localidad'] ?? '')),
+            'direccion' => trim((string)($_POST['direccion'] ?? '')),
+            'observaciones_gral' => trim((string)($_POST['observaciones_gral'] ?? '')),
+        ];
+    }
+
+    private function validarDatos(array $data, string $volver): void {
+        if ($data['razon_social'] === '') {
+            $_SESSION['error'] = 'La razón social es obligatoria.';
+            header('Location: ' . $volver);
+            exit;
+        }
+        if ($data['email'] !== '' && !filter_var($data['email'], FILTER_VALIDATE_EMAIL)) {
+            $_SESSION['error'] = 'El email no es válido.';
+            header('Location: ' . $volver);
+            exit;
+        }
+    }
+
     public function create(){
         if($_SERVER['REQUEST_METHOD'] === 'POST'){
-            if (!Csrf::validate($_POST['csrf_token'])) {
+            if (!Csrf::validate($_POST['csrf_token'] ?? '')) {
                 $_SESSION['error'] = 'Token CSRF inválido. Inténtalo de nuevo.';
                 error_log('CSRF error validacion de token ProveedoresController::create'.__FILE__.':'.__LINE__);
                 header('Location: ' . BASE_URL . '/proveedores/create');
                 exit;
             }
-            //$this->proveedor->save($_POST);
-            $this->proveedor->save([
-                'razon_social' => htmlspecialchars(trim($_POST['razon_social'])),
-                'cuit' => htmlspecialchars(trim($_POST['cuit'])),
-                'email' => filter_var($_POST['email'], FILTER_SANITIZE_EMAIL),
-                'telefono' => htmlspecialchars(trim($_POST['telefono'])),
-                'contacto' => htmlspecialchars(trim($_POST['contacto'])),
-                'rubro' => htmlspecialchars(trim($_POST['rubro'])),
-                'localidad' => htmlspecialchars(trim($_POST['localidad'])),
-                'direccion' => htmlspecialchars(trim($_POST['direccion'])),
-                'observaciones_gral' => htmlspecialchars(trim($_POST['observaciones_gral'])),
-            ]);
+            $data = $this->datosDesdePost();
+            $this->validarDatos($data, BASE_URL . '/proveedores/create');
+            $this->proveedor->save($data);
             header('Location: '.BASE_URL.'/proveedores');
-            
             exit;
         }
 
@@ -45,20 +66,22 @@ class ProveedoresController extends Controller{
     {
         validarId($id, BASE_URL . '/proveedores');
         if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-            if (!Csrf::validate($_POST['csrf_token'])) {
+            if (!Csrf::validate($_POST['csrf_token'] ?? '')) {
                 $_SESSION['error'] = 'Token CSRF inválido. Inténtalo de nuevo.';
                 error_log('CSRF error validacion de token ProveedoresController::edit'.__FILE__.':'.__LINE__);
                 header('Location: ' . BASE_URL . '/proveedores/edit/' . $id);
                 exit;
             }
-            $this->proveedor->update($id, $_POST);
+            $data = $this->datosDesdePost();
+            $this->validarDatos($data, BASE_URL . '/proveedores/edit/' . $id);
+            $this->proveedor->update((int)$id, $data);
             header('Location: '.BASE_URL.'/proveedores');
             exit;
         }
 
         $this->view('proveedores/form', [
             'title'=>'Editar Proveedor',
-            'proveedor'=>$this->proveedor->find($id)
+            'proveedor'=>$this->proveedor->find((int)$id)
         ]);
     }
 }

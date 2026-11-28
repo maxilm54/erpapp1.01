@@ -7,8 +7,16 @@ require_once BASE_PATH.'/app/core/Role.php';
 
 class AuthController extends Controller{
     public function register(): void{
+        // El registro publico esta deshabilitado por defecto (Fase 0).
+        // Para habilitarlo, agregar ALLOW_PUBLIC_REGISTRATION=true al .env.
+        if (!env('ALLOW_PUBLIC_REGISTRATION', false)) {
+            $_SESSION['error'] = 'El registro público está deshabilitado. Contactá al administrador.';
+            header('Location: ' . BASE_URL . '/auth/login');
+            exit;
+        }
+
         if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-            if (!Csrf::validate($_POST['csrf'])) {
+            if (!Csrf::validate($_POST['csrf'] ?? '')) {
                 die('CSRF inválido');
             }
 
@@ -72,7 +80,14 @@ class AuthController extends Controller{
                 exit;
             }
 
-            // Login valido - establecer sesion de usuario
+            if ((int)($user['activo'] ?? 0) !== 1) {
+                $_SESSION['error'] = 'Credenciales inválidas o usuario desactivado.';
+                header('Location: ' . BASE_URL . '/auth/login');
+                exit;
+            }
+
+            // Login valido - regenerar el ID para evitar fijacion de sesion.
+            session_regenerate_id(true);
             $_SESSION['user_id'] = $user['id'];
             $_SESSION['user_nombre'] = $user['nombre'];
             $_SESSION['user_rol'] = $user['rol'];
@@ -192,7 +207,14 @@ class AuthController extends Controller{
 
     public function logout(): void{
         Auth::clearTenant();
-        session_destroy();
+        $_SESSION = [];
+        if (ini_get('session.use_cookies')) {
+            $p = session_get_cookie_params();
+            setcookie(session_name(), '', time() - 42000, $p['path'], $p['domain'], (bool)$p['secure'], (bool)$p['httponly']);
+        }
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            session_destroy();
+        }
         header('Location: ' . BASE_URL);
     }
 }

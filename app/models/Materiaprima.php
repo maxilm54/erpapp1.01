@@ -1,7 +1,5 @@
 <?php
 
-use function Safe\error_log;
-
 require_once BASE_PATH . '/app/core/Model.php';
 require_once BASE_PATH . '/app/models/Materiaprimaespecificacion.php';
 class MateriaPrima extends Model

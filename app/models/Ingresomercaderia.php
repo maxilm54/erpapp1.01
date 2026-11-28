@@ -1,7 +1,5 @@
 <?php
 
-use function Safe\error_log;
-
 require_once BASE_PATH.'/app/models/Ordencompra.php';
 require_once BASE_PATH.'/app/models/Materiaprima.php';
 class IngresoMercaderia extends Model
