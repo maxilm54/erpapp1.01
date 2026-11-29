@@ -1,6 +1,6 @@
 # Registro de acciones de seguridad
 
-**Última actualización:** 28/11/2026
+**Última actualización:** 29/11/2026
 **Documento base:** [`docs/auditoria-seguridad-iso27034-5055.md`](auditoria-seguridad-iso27034-5055.md)
 **Objetivo:** dejar trazabilidad de qué se corrigió, con qué evidencia y qué queda pendiente. Este archivo se actualiza al cerrar cada ítem del plan.
 
@@ -20,13 +20,13 @@
 | ID | Acción | Estado | Evidencia | Fecha |
 |---|---|---|---|---|
 | 0.1 | Bloquear `.env`, `error_log`, dumps, backups y directorios internos por HTTP | ✅ | `.htaccess` de raíz + `public/.htaccess`. En producción: `.env` 404, `error_log` 403, `.htaccess` 403, `uploads/*.php` 403. Se agregó `.user.ini` para logs fuera de `public/`. | 28/11/2026 |
-| 0.2 | Rotar credenciales MySQL (master/tenants) y SMTP | ⏳ | Pendiente de ejecutar en cPanel/hosting. Asumir comprometido el `.env` que estuvo accesible en local. | — |
-| 0.3 | Revisar logs de acceso por pedidos a `.env`, `error_log` y `*.sql` | ⏳ | Pendiente de revisar los *access logs* de cPanel. | — |
+| 0.2 | Rotar credenciales MySQL (master/tenants) y SMTP | ✅ | Rotadas en local y producción. En local se agregó contraseña a `root` y se creó un usuario dedicado para desarrollo; en producción se cambiaron MySQL y SMTP. Probado login, PDF y mail. | 29/11/2026 |
+| 0.3 | Revisar logs de acceso por pedidos a `.env`, `error_log` y `*.sql` | ✅ | Revisados en producción: solo 403/302 sobre `.env`, `error_log`, `.sql`, `_erp_backups` y `.git`; ningún 200. | 29/11/2026 |
 | 0.4 | Actualizar dependencias vulnerables y `composer audit` | ✅ | `dompdf` 3.1.4 → **3.1.6**; `phpspreadsheet` 5.9.0 → **5.12.0**; `composer audit`: *No security vulnerability advisories found*. Se removió `thecodingmachine/safe` (dependencia transitiva que ya no se usa) y sus 4 imports en modelos. Actualizado también en producción. | 28/11/2026 |
-| 0.5 | Endurecer roles: Empresa/Config/Email/Numeradores solo `ADMIN`; `VISITOR` solo lectura | 🟡 | `EmpresaController`, `EmailController` y `NumeradoresController` exigen `isTenantAdmin()` y ya están commiteados. `Router` bloquea POST y métodos mutantes a `VISITOR`. Falta commitear el cambio a `isTenantAdmin()` en `ConfiguracionesController.php` y `header.php` (está en el working tree, mezclado con el módulo de listas de precios) y correr la matriz de roles. | 28/11/2026 |
+| 0.5 | Endurecer roles: Empresa/Config/Email/Numeradores solo `ADMIN`; `VISITOR` solo lectura | ✅ | Commit `ae5dbb7`: `EmpresaController`, `ConfiguracionesController`, `EmailController`, `NumeradoresController` y el menú quedan solo para `ADMIN`; `Router` bloquea POST/mutantes a `VISITOR`. En producción: `VISITOR` no ve el menú Empresa y los accesos directos redirigen con el mensaje de permisos; Activar/Inactivar funciona. | 29/11/2026 |
 | 0.6 | Sesión segura y usuarios desactivados | ✅ | `session_regenerate_id(true)` en login; `User::findByEmail()` filtra `activo = 1`; `Auth::requireLogin()` revalida `activo` **y la pertenencia al tenant** (`user_tenant` + empresa activa) en cada request; si lo desactivaron, lo borraron, lo sacaron de la empresa o se desactivó la empresa, destruye la sesión. `logout()` limpia sesión y cookie. `EmpresaController` tiene **Activar/Inactivar** (POST + CSRF) y `removeUser` pasó a POST + CSRF. Probado en local y producción: al inactivar/eliminar, la sesión se corta en la siguiente operación. | 28/11/2026 |
-| 0.7 | XSS almacenado en clientes/proveedores y mensajes flash | 🟡 | Helper `e()`; vistas `clientes/form`, `clientes/index`, `clientes/show`, `proveedores/index` escapadas; `login.php` y `alerts.php` ya no inyectan HTML/JS; controladores guardan datos sin codificar. Script de migración `app/helpers/migrar_entidades_clientes.php` (dry-run OK). Código desplegado; falta correr la migración en producción con backup. | 28/11/2026 |
-| 0.8 | Deshabilitar registro público | 🟡 | `AuthController::register()` redirige al login salvo `ALLOW_PUBLIC_REGISTRATION=true` en `.env`. Verificado en local: `/auth/register` → 302 a `/auth/login`. Código desplegado; falta verificar la ruta en producción. | 28/11/2026 |
+| 0.7 | XSS almacenado en clientes/proveedores y mensajes flash | ✅ | Helper `e()`; vistas `clientes/form`, `clientes/index`, `clientes/show`, `proveedores/index` escapadas; `login.php` y `alerts.php` ya no inyectan HTML/JS; controladores guardan datos sin codificar. Migración corrida en local y producción: **12 filas revisadas, 0 con entidades**. | 29/11/2026 |
+| 0.8 | Deshabilitar registro público | ✅ | `AuthController::register()` redirige al login salvo `ALLOW_PUBLIC_REGISTRATION=true` en `.env`. Verificado en producción: `/auth/register` → **302 a `/auth/login`**. | 29/11/2026 |
 
 ### Detalle de la migración de datos (0.7)
 
@@ -50,24 +50,105 @@ El script solo decodifica `clientes` y `proveedores`, informa fila por fila y no
 
 ## Cierre de Fase 0
 
-Fase 0 queda cerrada cuando todos los ítems queden en ✅. Hoy falta:
+Fase 0 **cerrada el 29/11/2026**. Todos los ítems en ✅.
 
-- [ ] **0.2 Rotar credenciales** (MySQL maestra/tenant y SMTP). Actualizar `.env`, probar login, un PDF y un envío de mail. Asumir comprometido el `.env` que estuvo accesible en local.
-- [ ] **0.3 Revisar access logs** de cPanel por pedidos a `.env`, `error_log`, `*.sql`, `composer.*` y `.git`. Si hubo algún 200 sobre esos archivos antes del fix, tratarlo como incidente y revisar cambios en la base.
-- [ ] **0.5 Matriz de roles**: commitear el cambio a `isTenantAdmin()` en `ConfiguracionesController.php` y `header.php` (si no, `USUARIO` sigue pudiendo entrar a Configuraciones), crear un `USUARIO` y un `VISITOR` de prueba y verificar:
-  - `USUARIO`: `/empresa`, `/configuraciones`, `/email/config`, `/numeradores` → redirect a `/home`; `/clientes`, `/productos`, `/remitos` → 200.
-  - `VISITOR`: `create`/POST → redirect; listados y `/perfil` → 200.
-  - `ADMIN`: todo lo anterior → 200.
-- [ ] **0.7 Migración**: backup, `php app/helpers/migrar_entidades_clientes.php --dry-run`, revisar la salida y correr sin `--dry-run`.
-- [ ] **0.8 Registro**: `curl.exe -I https://erpcliente.dmtech.com.ar/auth/register` → 302 a `/auth/login` (o abrirlo en incógnito).
+- [x] **0.2 Rotar credenciales** (MySQL maestra/tenant y SMTP). Rotadas en local y producción; en local se agregó contraseña a `root` y se creó un usuario dedicado; probado login, PDF y mail.
+- [x] **0.3 Revisar access logs** de cPanel por pedidos a `.env`, `error_log`, `*.sql`, `composer.*`, `.git` y `_erp_backups`. Resultado: solo 403/302, **ningún 200**.
+- [x] **0.5 Matriz de roles**: cambio a `isTenantAdmin()` en `ConfiguracionesController.php` y `header.php` commiteado en `ae5dbb7`. Verificado en producción con `VISITOR`: no ve el menú Empresa y los accesos directos redirigen; Activar/Inactivar funciona.
+- [x] **0.7 Migración**: corrida en local y producción con backup: **12 filas revisadas, 0 con entidades**.
+- [x] **0.8 Registro**: verificado en producción: `/auth/register` → 302 a `/auth/login`.
 - [ ] **Higiene**: borrar `public/error_log` viejo (1,5 MB) y el `error_log` de la raíz si existe; opcionalmente borrar `erpcliente/old_htaccess.bak`.
-- [ ] **Producción**: `composer audit` sin avisos; `composer show dompdf/dompdf phpoffice/phpspreadsheet` con 3.1.6 / 5.12.0; `php -v` confirmando la versión; `storage/php_error.log` sin fatales.
+- [x] **Producción**: `composer audit` sin avisos; `dompdf` 3.1.6 / `phpspreadsheet` 5.12.0; PHP 8.5. Los `Deprecation Notice` que muestra Composer vienen del phar de Composer, no del ERP; revisar `storage/php_error.log` por deprecations de la app.
 
-Cuando estén todos, cambiar los estados a ✅ y agregar la fecha de cierre en la bitácora.
+Cuando esté 0.3, cambiar el estado y agregar la fecha de cierre en la bitácora.
+
+---
+
+## Verificación de backups y logs (0.3)
+
+### El 403 de `_erp_backups` es correcto
+
+`GET https://erpcliente.dmtech.com.ar/_erp_backups/erp_.../dmtechsy_app_master.sql` devuelve 403 porque:
+
+- `_erp_backups` está en `/home/dmtechsy/_erp_backups`, **fuera** del DocumentRoot (`/home/dmtechsy/erpcliente/public`): el request ni siquiera llega al archivo.
+- Además, el `.htaccess` bloquea cualquier `.sql` por extensión (`RewriteRule \.(...|sql|...)(?:/|$) [F]`), por eso da 403 y no un 404.
+
+Comprobaciones:
+
+```bash
+realpath ~/_erp_backups
+realpath ~/erpcliente/public
+# no debe haber uno dentro del otro
+
+ls -ld ~/_erp_backups
+chmod 700 ~/_erp_backups
+chmod 600 ~/_erp_backups/*/*.sql
+chmod 600 ~/erpcliente/.env
+```
+
+- `curl.exe -I "https://erpcliente.dmtech.com.ar/_erp_backups/"` → 403/404, nunca 200.
+- Revisar en cPanel → Domains que **ningún** dominio tenga DocumentRoot `/home/dmtechsy` (si alguno lo tiene, los backups quedan expuestos). En ese caso, mover `_erp_backups` fuera o agregar un `.htaccess` con `Require all denied` dentro de la carpeta.
+
+### Access logs
+
+cPanel → **Metrics → Raw Access Logs**, descargar el log del dominio. O por terminal:
+
+```bash
+ls ~/logs ~/access-logs 2>/dev/null
+zgrep -Ei '\.env|error_log|\.sql|composer\.(json|lock)|\.git|_erp_backups' ~/logs/* ~/access-logs/* 2>/dev/null | head -50
+```
+
+Buscar respuestas ` 200 ` sobre esas rutas antes del 28/11. Si aparece alguna, tratarlo como incidente: credenciales ya rotadas + revisión de cambios inesperados en la base.
+
+En PowerShell, después de descargar el log:
+
+```powershell
+Select-String -Path .\erpcliente.dmtech.com.ar.log -Pattern '\.env|error_log|\.sql|composer\.(json|lock)|\.git|_erp_backups'
+```
+
+---
+
+## Logs PHP por tenant (adelanto de 1.9)
+
+`configurarLogPhp()` en `app/config/config.php` enruta el `error_log` de PHP:
+
+- Antes de conectar el tenant: `storage/logs/php-YYYY-MM-DD.log`.
+- Después de `Auth::setTenant()` o de la conexión en `Router`: `storage/empresa_{id}/logs/php-YYYY-MM-DD.log`.
+- `Auth::clearTenant()` vuelve al global.
+
+Se llama en `app/bootstrap.php` (global), `Auth::setTenant/clearTenant` y `Router`. El log de aplicación (`empresaLog`) sigue en `storage/empresa_{id}/logs/YYYY-MM-DD.log`.
+
+Para errores **antes** de `bootstrap.php` (parse/fatal), configurar el `error_log` del SAPI fuera de `public/`:
+
+```ini
+; public/.user.ini (o MultiPHP INI Editor)
+display_errors = Off
+log_errors = On
+error_log = /home/dmtechsy/erpcliente/storage/logs/php_error.log
+```
+
+Crear el directorio y borrar el archivo viejo:
+
+```bash
+mkdir -p ~/erpcliente/storage/logs
+chmod 775 ~/erpcliente/storage/logs
+rm -f ~/erpcliente/public/error_log ~/erpcliente/error_log
+```
+
+Si `public/error_log` se vuelve a crear, el `.user.ini` no está siendo leído: usar MultiPHP INI Editor o reiniciar PHP-FPM (`.user.ini` se cachea ~5 min).
 
 ---
 
 ## Bitácora
+
+### 29/11/2026 — Verificación en producción y cierre de 0.2, 0.5, 0.7 y 0.8
+
+- Credenciales MySQL/SMTP rotadas en local y producción; en local `root` quedó con contraseña y se creó un usuario dedicado para desarrollo.
+- Migración 0.7 corrida en local y producción: **12 filas revisadas, 0 actualizadas**.
+- `/auth/register` en producción → **302 a `/auth/login`**.
+- `VISITOR` en producción: no ve el menú Empresa y los accesos directos redirigen con el mensaje de permisos; Activar/Inactivar funciona.
+- `composer show` en producción: `dompdf` 3.1.6 y `phpspreadsheet` 5.12.0. Los `Deprecation Notice` son del phar de Composer bajo PHP 8.5, no del ERP.
+- Backup: `/_erp_backups/...sql` → 403 (fuera del DocumentRoot + bloqueo de `.sql`). `/_erp_backups/` → 302 a `/` (el Router lo trata como ruta inexistente), `/.env` y `/error_log` → 403. Falta solo revisar los access logs (0.3).
 
 ### 28/11/2026 — 0.1 Hardening de despliegue
 
@@ -125,20 +206,26 @@ Se quitaron los `use function Safe\error_log;` de `Cliente`, `Cuentacorrientecli
 - `login.php` escapa el error y `headerlogin.php` carga SweetAlert2 (antes los mensajes de `select-tenant` podían fallar por `Swal` indefinido).
 - Registro público deshabilitado por defecto; se habilita con `ALLOW_PUBLIC_REGISTRATION=true` en `.env`.
 
+### 29/11/2026 — Fase 0 cerrada y logs PHP por tenant
+
+- Access logs de producción revisados: `.env`, `error_log`, `.sql`, `_erp_backups` y `.git` dieron **403/302**, ningún 200. **0.3 ✅** y Fase 0 cerrada (8/8).
+- Nuevo `configurarLogPhp()`: el `error_log` de PHP va a `storage/logs/php-YYYY-MM-DD.log` antes de conectar el tenant y a `storage/empresa_{id}/logs/php-YYYY-MM-DD.log` después; `Auth::clearTenant()` vuelve al global.
+- Probado local: bootstrap → global; `Auth::setTenant(2)` → `storage/empresa_2/logs/`; `clearTenant()` → global.
+- Para errores previos al bootstrap, `.user.ini`/MultiPHP debe apuntar a `storage/logs/php_error.log`. El `public/error_log` viejo se puede borrar.
+
 ---
 
-## Pendientes de despliegue y verificación
+## Estado de despliegue
 
-1. **Commit/push/pull** de los archivos de esta fase. Ojo: `app/controllers/ConfiguracionesController.php` y `app/views/layout/header.php` todavía tienen el cambio a `isTenantAdmin()` **sin commitear** (mezclado con el módulo de listas de precios); si no se commitea, 0.5 queda a medias. `AGENTS.md` también tiene cambios propios sin commitear.
-2. **Actualizar `vendor/` en producción**: `composer.lock` cambió, así que después del pull hay que correr `composer install --no-dev --optimize-autoloader` en el servidor (o subir el `vendor/` actualizado si no hay Composer en cPanel). Sin esto, producción sigue con dompdf 3.1.4.
-3. **Correr la migración 0.7** en producción con backup previo (`--dry-run` primero).
-4. **Pruebas manuales por rol** (con usuarios de prueba):
-   - `ADMIN`: `/empresa`, `/configuraciones`, `/email/config`, `/numeradores` → 200.
-   - `USUARIO`: las mismas rutas → redirect a `/home` con mensaje; `/clientes`, `/productos`, `/remitos` → 200.
-   - `VISITOR`: `/clientes/create` y cualquier POST → redirect a `/home`; `/clientes`, `/productos`, `/remitos` (listados) → 200; `/perfil` → 200.
-   - **Baja de usuario:** con el usuario demo logueado en un navegador, desde otro navegador con ADMIN ir a Empresa → Usuarios → **Inactivar**. En el navegador del demo, el siguiente click debe llevar al login. Repetir con **Quitar de la empresa** (debe ir a select-tenant/login) y con borrado del usuario maestro (debe ir al login).
-   - `/auth/register` → redirect al login.
-5. **0.2 y 0.3** (usuario): rotar credenciales y revisar access logs.
+**Fase 0 cerrada el 29/11/2026 (8/8).**
+
+Último cambio pendiente de desplegar: **logs PHP por tenant** (`configurarLogPhp()` en `app/config/config.php`, `bootstrap.php`, `Router` y `Auth`). Después del pull:
+
+1. Crear `storage/logs` y apuntar `.user.ini` o MultiPHP INI Editor a `storage/logs/php_error.log` (para errores previos al bootstrap).
+2. Borrar `public/error_log` y el `error_log` de la raíz si existen.
+3. Verificar que un error de un request con tenant aparezca en `storage/empresa_{id}/logs/php-YYYY-MM-DD.log` y que un request sin tenant use `storage/logs/php-YYYY-MM-DD.log`.
+
+`composer install` en producción ya está hecho (dompdf 3.1.6 / phpspreadsheet 5.12.0).
 
 ---
 
@@ -206,7 +293,7 @@ Si los tres casos funcionan, la baja de usuarios queda cerrada.
 | 1.4 | Barrido de `e()` en el resto de las vistas (remitos, notas de pedido, presupuestos, devoluciones, PDFs) | ⬜ |
 | 1.5 | Adjuntos: MIME real siempre, `attachment` por defecto, `nosniff` | ⬜ |
 | 1.7 | Rate limit de login + política de contraseñas + MFA para SUPERADMIN | ⬜ |
-| 1.9 | Manejador global de errores + logs fuera del webroot | ⬜ |
+| 1.9 | Logs fuera del webroot + manejador global de errores | 🟡 Logs PHP por tenant listos (`configurarLogPhp`); falta manejador global |
 | 2.3 | Tabla `audit_log` + alertas de eventos de seguridad | ⬜ |
 
 ---

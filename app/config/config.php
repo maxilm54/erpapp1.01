@@ -220,3 +220,31 @@ function empresaLog(string $mensaje, string $nivel = 'INFO'): void
 
     file_put_contents($filename, $entry, FILE_APPEND | LOCK_EX);
 }
+
+/**
+ * Redirige el error_log de PHP al storage del tenant (o al global si todavia
+ * no hay empresa conectada). Se llama en bootstrap, en Auth::setTenant y en
+ * el Router despues de conectar la BD.
+ *
+ * Resultado:
+ *   - storage/logs/php-YYYY-MM-DD.log
+ *   - storage/empresa_{id}/logs/php-YYYY-MM-DD.log
+ *
+ * El .htaccess de storage/ bloquea el acceso HTTP a estos archivos.
+ */
+function configurarLogPhp(?int $tenantId = null): void
+{
+    $dir = ($tenantId !== null && $tenantId > 0)
+        ? BASE_PATH . "/storage/empresa_{$tenantId}/logs"
+        : BASE_PATH . "/storage/logs";
+
+    if (!is_dir($dir)) {
+        @mkdir($dir, 0775, true);
+    }
+
+    if (!is_dir($dir) || !is_writable($dir)) {
+        return;
+    }
+
+    ini_set('error_log', $dir . '/php-' . date('Y-m-d') . '.log');
+}

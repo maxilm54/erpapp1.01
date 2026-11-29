@@ -47,6 +47,13 @@ class Router
             // Conectar la BD del tenant ANTES de instanciar controladores
             // (porque los constructores crean modelos que llaman Database::getInstance())
             $tenantDb = Auth::getTenantDb();
+
+            // Los errores PHP de este request van al log de la empresa,
+            // incluso el mensaje de conexión del Router.
+            if (Auth::hasTenant() && function_exists('configurarLogPhp')) {
+                configurarLogPhp((int)Auth::getTenantId());
+            }
+
             if (Auth::hasTenant() && !Database::isTenantConnectedTo($tenantDb)) {
                 error_log("[Router] Conectando tenant: {$tenantDb}");
                 Database::connectTenant(

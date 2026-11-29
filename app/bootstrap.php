@@ -40,6 +40,9 @@ if($develop === 1 || $host === 'localhost' || filter_var(str_replace(':80', '', 
 require_once BASE_PATH . '/app/config/env.php';
 require_once BASE_PATH . '/app/config/config.php';
 
+// Antes de conectar el tenant, los errores van a storage/logs/.
+configurarLogPhp();
+
 /**
  * Autoload Composer
  */

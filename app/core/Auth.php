@@ -59,6 +59,10 @@ class Auth{
         $_SESSION['tenant_host']     = $host;
         $_SESSION['_tenant_connected'] = $dbname;
 
+        if (function_exists('configurarLogPhp')) {
+            configurarLogPhp($tenantId);
+        }
+
         Database::connectTenant($dbname, $host);
 
         // Sincronizar el usuario actual al tenant (para foreign keys)
@@ -81,6 +85,11 @@ class Auth{
         unset($_SESSION['_tenant_connected']);
 
         Database::disconnectTenant();
+
+        // Volver al log global (fuera del storage de la empresa).
+        if (function_exists('configurarLogPhp')) {
+            configurarLogPhp();
+        }
     }
 
     /**
