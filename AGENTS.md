@@ -25,7 +25,7 @@
   php -l app/models/Foo.php
   ```
   La verificación real es manual en el navegador contra el tenant.
-- `APP_DEBUG` **nunca se define** → `display_errors` está siempre off. Los errores PHP van al `error_log` de Apache (archivo `error_log` en la raíz, sin trackear). Log por tenant: `storage/empresa_{tenantId}/logs/YYYY-MM-DD.log` vía `empresaLog($msg, $nivel)`.
+- `APP_DEBUG` **nunca se define** → `display_errors` está siempre off. `configurarLogPhp()` (`app/config/config.php`) redirige el `error_log` de PHP: antes de conectar el tenant a `storage/logs/php-YYYY-MM-DD.log`, y después a `storage/empresa_{tenantId}/logs/php-YYYY-MM-DD.log` (se llama en `bootstrap.php`, `Auth::setTenant/clearTenant` y `Router`). Log de aplicación por tenant: `storage/empresa_{tenantId}/logs/YYYY-MM-DD.log` vía `empresaLog($msg, $nivel)`. `storage/.htaccess` bloquea el acceso HTTP. Para errores **antes** de `bootstrap.php` (parse/fatal), el `error_log` tiene que apuntar fuera de `public/` por `.user.ini` o MultiPHP INI Editor.
 - **Para validar SQL contra la BD real sin tocar datos**: abrir un PDO con `PDO::ATTR_EMULATE_PREPARES => false` y llamar `$pdo->prepare($sql)` **sin ejecutar**. El server parsea la sentencia (COM_STMT_PREPARE) y devuelve error si la tabla o columna no existe, sin modificar nada. Es la única forma de chequear referencias a columnas en este repo (no hay tests). Ojo: el SQL armado por interpolación (`$placeholders`, `{$depositoFilter}`, `" . $var`) no se puede validar así.
 - La BD de desarrollo está viva: master `app_master` + tenants `tenant_pistachos` (#2), `tenant_dmtech` (#8) y `gefamec` (#14, BD `tenant_gerfamec`), todos en `schema_version = 49`.
 
