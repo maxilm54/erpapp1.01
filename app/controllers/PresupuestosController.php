@@ -9,6 +9,7 @@ require_once BASE_PATH.'/app/models/Campopersonalizado.php';
 require_once BASE_PATH.'/app/models/Adjunto.php';
 require_once BASE_PATH.'/app/models/Notapedido.php';
 require_once BASE_PATH.'/app/models/Receta.php';
+require_once BASE_PATH.'/app/models/ListaPrecio.php';
 require_once BASE_PATH.'/app/services/MailService.php';
 
 class PresupuestosController extends Controller
@@ -53,9 +54,59 @@ class PresupuestosController extends Controller
         return $fecha;
     }
 
+    /**
+     * Lista de precios elegida en el form. Solo se guarda si la configuracion
+     * usar_listas_precios esta activa; si el id no es valido cae a la base.
+     */
+    private function listaPrecioDesdePost(): ?int
+    {
+        if (!(new Configuracion())->activa('usar_listas_precios', false)) {
+            return null;
+        }
+
+        $model = new ListaPrecio();
+        $id = (int)($_POST['lista_precio_id'] ?? 0);
+
+        if ($id > 0) {
+            $lista = $model->find($id);
+            if ($lista && (int)$lista['activo'] === 1) {
+                return $id;
+            }
+        }
+
+        $base = $model->asegurarBase();
+        return !empty($base['id']) ? (int)$base['id'] : null;
+    }
+
+    /**
+     * Datos para el selector de listas del form de presupuesto.
+     */
+    private function datosListasPrecios(): array
+    {
+        $usar = (new Configuracion())->activa('usar_listas_precios', false);
+        $model = new ListaPrecio();
+        $base = $model->asegurarBase();
+        $listas = $usar ? $model->all() : [];
+
+        $preciosPorLista = [];
+        if ($usar) {
+            foreach ($listas as $lista) {
+                $preciosPorLista[(string)$lista['id']] = $model->preciosMapa((int)$lista['id']);
+            }
+        }
+
+        return [
+            'usarListasPrecios' => $usar,
+            'listasPrecios' => $listas,
+            'preciosPorLista' => $preciosPorLista,
+            'listaPrecioBaseId' => (int)($base['id'] ?? 0),
+            'listaPrecioSeleccionada' => (int)($base['id'] ?? 0),
+        ];
+    }
+
     public function create()
     {
-        $this->view('presupuestos/form', [
+        $this->view('presupuestos/form', array_merge([
             'clientes'  => (new Cliente())->allactive(),
             'productos' => (new Producto())->all(),
             'usarNomenclador' => (new Configuracion())->activa('usar_nomenclador', true),
@@ -63,7 +114,7 @@ class PresupuestosController extends Controller
             'usarRecetasLibres' => (new Configuracion())->activa('usar_recetas_libres', false),
             'cpCampos'  => (new Campopersonalizado())->porModulo('PRESUPUESTO'),
             'cpValores' => [],
-        ]);
+        ], $this->datosListasPrecios()));
     }
 
     public function store()
@@ -91,7 +142,8 @@ class PresupuestosController extends Controller
                     'items'        => $items,
                     'observaciones'=> $_POST['observaciones'] ?? '',
                     'fecha_entrega'=> $this->fechaEntregaDesdePost(),
-                    'vencimiento'  => $this->vencimientoDesdePost()
+                    'vencimiento'  => $this->vencimientoDesdePost(),
+                    'lista_precio_id' => $this->listaPrecioDesdePost()
                 ]);
 
                 // Campos personalizados del formulario (config Empresa -> Configuraciones)
@@ -142,7 +194,19 @@ class PresupuestosController extends Controller
             die('Presupuesto no editable');
         }
 
-        $this->view('presupuestos/form', [
+        $datosListas = $this->datosListasPrecios();
+        $listaSeleccionada = (int)($pr['lista_precio_id'] ?? 0);
+        if ($datosListas['usarListasPrecios'] && $listaSeleccionada > 0) {
+            $idsActivos = array_map('intval', array_column($datosListas['listasPrecios'], 'id'));
+            if (!in_array($listaSeleccionada, $idsActivos, true)) {
+                $listaSeleccionada = $datosListas['listaPrecioBaseId'];
+            }
+        } else {
+            $listaSeleccionada = $datosListas['listaPrecioBaseId'];
+        }
+        $datosListas['listaPrecioSeleccionada'] = $listaSeleccionada;
+
+        $this->view('presupuestos/form', array_merge([
             'presupuesto' => $pr,
             'clientes'    => (new Cliente())->all(),
             'productos'   => (new Producto())->all(),
@@ -151,7 +215,7 @@ class PresupuestosController extends Controller
             'usarRecetasLibres' => (new Configuracion())->activa('usar_recetas_libres', false),
             'cpCampos'    => (new Campopersonalizado())->porModulo('PRESUPUESTO'),
             'cpValores'   => (new Campopersonalizado())->valoresMapa('PRESUPUESTO', (int)$id),
-        ]);
+        ], $datosListas));
     }
 
     public function update($id)
@@ -187,7 +251,8 @@ class PresupuestosController extends Controller
                     'items'        => $items,
                     'observaciones'=> $_POST['observaciones'] ?? '',
                     'fecha_entrega'=> $this->fechaEntregaDesdePost(),
-                    'vencimiento'  => $this->vencimientoDesdePost()
+                    'vencimiento'  => $this->vencimientoDesdePost(),
+                    'lista_precio_id' => $this->listaPrecioDesdePost()
                 ]);
 
                 // Campos personalizados del formulario (config Empresa -> Configuraciones)
@@ -238,10 +303,17 @@ class PresupuestosController extends Controller
             }
         }
 
+        $listaPrecioNombre = null;
+        if (!empty($pr['lista_precio_id'])) {
+            $listaPrecio = (new ListaPrecio())->find((int)$pr['lista_precio_id']);
+            $listaPrecioNombre = $listaPrecio['nombre'] ?? null;
+        }
+
         $this->view('presupuestos/show', [
             'presupuesto' => $pr,
             'usarRecetasLibres' => $usarRecetasLibres,
             'recetasLibres' => $recetasLibres,
+            'listaPrecioNombre' => $listaPrecioNombre,
         ]);
     }
 
@@ -311,6 +383,7 @@ class PresupuestosController extends Controller
                     'items'          => $items,
                     'observaciones'  => $presupuesto['observaciones'] ?? '',
                     'fecha_entrega'  => $presupuesto['fecha_entrega'] ?? null,
+                    'lista_precio_id' => $presupuesto['lista_precio_id'] ?? null,
                 ]);
 
                 // El presupuesto queda asignado a esta NP: no vuelve a aparecer en

@@ -54,6 +54,12 @@ if (!isset($soloRecetaLibre)) {
     </div>
 <?php endif; ?>
 
+<?php if (!empty($listaPrecioNombre)): ?>
+    <div class="mb-3">
+        <strong>Lista de precios:</strong> <?= htmlspecialchars($listaPrecioNombre) ?>
+    </div>
+<?php endif; ?>
+
 <?php if ($np['observaciones']): ?>
 <p><strong>Observaciones:</strong> <?= nl2br($np['observaciones']) ?></p>
 <?php endif ?>

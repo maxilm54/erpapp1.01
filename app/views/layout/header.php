@@ -57,6 +57,7 @@ ABM
 <li><a class="dropdown-item" href="<?= BASE_URL ?>/clientes">Clientes</a></li>
 <li><a class="dropdown-item" href="<?= BASE_URL ?>/proveedores">Proveedores</a></li>
 <li><a class="dropdown-item" href="<?= BASE_URL ?>/productos">Productos</a></li>
+<li><a class="dropdown-item" href="<?= BASE_URL ?>/listasprecios">Listas de precios</a></li>
 <li><a class="dropdown-item" href="<?= BASE_URL ?>/materiasprimas">Materias primas</a></li>
 <li><hr class="dropdown-divider"></li>
 <li><a class="dropdown-item" href="<?= BASE_URL ?>/unidadmedida">Unidades de Medida</a></li>
@@ -193,8 +194,8 @@ Movimientos
 <?php endif; ?>
 <?php endif; ?>
 
-<!-- EMPRESA (solo tenant admins: gestion de su empresa) -->
-<?php if (Auth::check() && Auth::hasTenant() && !Auth::isSuperAdmin() && Auth::isEmpresaAdmin()): ?>
+<!-- EMPRESA (solo ADMIN del tenant: gestion de su empresa) -->
+<?php if (Auth::check() && Auth::hasTenant() && !Auth::isSuperAdmin() && Auth::isTenantAdmin()): ?>
 <li class="nav-item dropdown">
 <a class="nav-link dropdown-toggle" data-bs-toggle="dropdown" href="#">
 Empresa

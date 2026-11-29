@@ -102,6 +102,12 @@ $esManual = empty($remito['idNpRem']);
                         <td class="text-muted"><strong>Usuario:</strong></td>
                         <td><?= htmlspecialchars($remito['UserRem']) ?></td>
                     </tr>
+                    <?php if (!empty($listaPrecioNombre)): ?>
+                    <tr>
+                        <td class="text-muted"><strong>Lista de precios:</strong></td>
+                        <td><?= htmlspecialchars($listaPrecioNombre) ?></td>
+                    </tr>
+                    <?php endif; ?>
                     <tr>
                         <td class="text-muted"><strong>Entrega:</strong></td>
                         <td>

@@ -14,7 +14,7 @@ class ConfiguracionesController extends Controller
     {
         Auth::requireLogin();
         Auth::requireTenant();
-        if (!Auth::isEmpresaAdmin()) {
+        if (!Auth::isTenantAdmin()) {
             $_SESSION['error'] = 'No tenes permiso para administrar la configuracion.';
             header('Location: ' . BASE_URL . '/home');
             exit;
@@ -43,6 +43,7 @@ class ConfiguracionesController extends Controller
             'usarProductosRecetas' => $config->activa('usar_productos_recetas', false),
             'npGenerarProduccion' => $config->activa('np_generar_produccion', false),
             'usarRecetasLibres' => $config->activa('usar_recetas_libres', false),
+            'usarListasPrecios' => $config->activa('usar_listas_precios', false),
             'camposPorModulo' => $camposPorModulo,
         ]);
     }
@@ -86,6 +87,9 @@ class ConfiguracionesController extends Controller
                     break;
                 case 'usar_recetas_libres':
                     $config->set('usar_recetas_libres', !empty($_POST['usar_recetas_libres']) ? '1' : '0');
+                    break;
+                case 'usar_listas_precios':
+                    $config->set('usar_listas_precios', !empty($_POST['usar_listas_precios']) ? '1' : '0');
                     break;
             }
 

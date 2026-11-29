@@ -9,6 +9,7 @@ require_once BASE_PATH.'/app/models/Deposito.php';
 require_once BASE_PATH.'/app/models/Reservaproductonp.php';
 require_once BASE_PATH.'/app/models/Adjunto.php';
 require_once BASE_PATH.'/app/models/Receta.php';
+require_once BASE_PATH.'/app/models/ListaPrecio.php';
 require_once BASE_PATH.'/app/services/MailService.php';
 
 class NotasPedidoController extends Controller
@@ -31,7 +32,7 @@ class NotasPedidoController extends Controller
     // ➕ Crear
     public function create()
     {
-        $this->view('notas_pedido/form', [
+        $this->view('notas_pedido/form', array_merge([
             'clientes'     => $this->np->clientes(),
             'presupuestos' => [],
             'usarNomenclador' => (new Configuracion())->activa('usar_nomenclador', true),
@@ -39,7 +40,33 @@ class NotasPedidoController extends Controller
             'usarRecetasLibres' => (new Configuracion())->activa('usar_recetas_libres', false),
             'cpCampos'     => (new Campopersonalizado())->porModulo('NOTA_PEDIDO'),
             'cpValores'    => [],
-        ]);
+        ], (new ListaPrecio())->contextoFormulario()));
+    }
+
+    /**
+     * Lista de precios para una NP cargada sin presupuesto. Si viene con
+     * presupuesto, la lista queda en null porque los precios ya vienen del PR.
+     */
+    private function listaPrecioManualDesdePost(): ?int
+    {
+        if (!empty($_POST['presupuesto_id'])) {
+            return null;
+        }
+        if (!(new Configuracion())->activa('usar_listas_precios', false)) {
+            return null;
+        }
+
+        $model = new ListaPrecio();
+        $id = (int)($_POST['lista_precio_id'] ?? 0);
+        if ($id > 0) {
+            $lista = $model->find($id);
+            if ($lista && (int)$lista['activo'] === 1) {
+                return $id;
+            }
+        }
+
+        $base = $model->asegurarBase();
+        return !empty($base['id']) ? (int)$base['id'] : null;
     }
 
     // 💾 Guardar
@@ -64,7 +91,8 @@ class NotasPedidoController extends Controller
                     'usuario_id'   => $_SESSION['user_id'],
                     'items'        => $_POST['items'] ?? [],
                     'observaciones' => $_POST['observaciones'] ?? '',
-                    'fecha_entrega' => $fechaEntrega
+                    'fecha_entrega' => $fechaEntrega,
+                    'lista_precio_id' => $this->listaPrecioManualDesdePost()
                 ]);
 
                 // Campos personalizados: primero heredar los del presupuesto elegido
@@ -190,6 +218,12 @@ class NotasPedidoController extends Controller
             error_log('[NotaPedido reservas] ' . $e->getMessage());
         }
 
+        $listaPrecioNombre = null;
+        if (!empty($np['lista_precio_id'])) {
+            $listaPrecio = (new ListaPrecio())->find((int)$np['lista_precio_id']);
+            $listaPrecioNombre = $listaPrecio['nombre'] ?? null;
+        }
+
         $this->view('notas_pedido/show', compact(
             'np',
             'npProduccion',
@@ -201,7 +235,8 @@ class NotasPedidoController extends Controller
             'usarRecetasLibres',
             'soloRecetaLibre',
             'puedeProduccionLibre',
-            'recetasLibres'
+            'recetasLibres',
+            'listaPrecioNombre'
         ));
     }
 

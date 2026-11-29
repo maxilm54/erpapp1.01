@@ -22,11 +22,11 @@
 | 0.1 | Bloquear `.env`, `error_log`, dumps, backups y directorios internos por HTTP | ✅ | `.htaccess` de raíz + `public/.htaccess`. En producción: `.env` 404, `error_log` 403, `.htaccess` 403, `uploads/*.php` 403. Se agregó `.user.ini` para logs fuera de `public/`. | 28/11/2026 |
 | 0.2 | Rotar credenciales MySQL (master/tenants) y SMTP | ⏳ | Pendiente de ejecutar en cPanel/hosting. Asumir comprometido el `.env` que estuvo accesible en local. | — |
 | 0.3 | Revisar logs de acceso por pedidos a `.env`, `error_log` y `*.sql` | ⏳ | Pendiente de revisar los *access logs* de cPanel. | — |
-| 0.4 | Actualizar dependencias vulnerables y `composer audit` | 🟡 | `dompdf` 3.1.4 → **3.1.6**; `phpspreadsheet` 5.9.0 → **5.12.0**; `composer audit`: *No security vulnerability advisories found*. Se removió `thecodingmachine/safe` (dependencia transitiva que ya no se usa) y sus 4 imports en modelos. Falta `composer install` en producción. | 28/11/2026 |
-| 0.5 | Endurecer roles: Empresa/Config/Email/Numeradores solo `ADMIN`; `VISITOR` solo lectura | 🟡 | `EmpresaController`, `ConfiguracionesController`, `EmailController` y `NumeradoresController` exigen `isTenantAdmin()`. Menú Empresa visible solo para ADMIN. `Router` bloquea POST y métodos mutantes a `VISITOR` (excepto `PerfilController`). Falta desplegar y probar con un usuario de cada rol. | 28/11/2026 |
-| 0.6 | Sesión segura y usuarios desactivados | 🟡 | `session_regenerate_id(true)` en login; `User::findByEmail()` filtra `activo = 1`; `Auth::requireLogin()` revalida `activo` **y la pertenencia al tenant** (`user_tenant` + empresa activa) en cada request; si lo desactivaron, lo borraron, lo sacaron de la empresa o se desactivó la empresa, destruye la sesión. `logout()` limpia sesión y cookie. Además, `EmpresaController` tiene **Activar/Inactivar** (POST + CSRF) y `removeUser` pasó a POST + CSRF. Falta desplegar y probar. | 28/11/2026 |
-| 0.7 | XSS almacenado en clientes/proveedores y mensajes flash | 🟡 | Helper `e()`; vistas `clientes/form`, `clientes/index`, `clientes/show`, `proveedores/index` escapadas; `login.php` y `alerts.php` ya no inyectan HTML/JS; controladores guardan datos sin codificar. Script de migración `app/helpers/migrar_entidades_clientes.php` (dry-run OK). Falta desplegar y correrlo en producción con backup. | 28/11/2026 |
-| 0.8 | Deshabilitar registro público | 🟡 | `AuthController::register()` redirige al login salvo `ALLOW_PUBLIC_REGISTRATION=true` en `.env`. Verificado en local: `/auth/register` → 302 a `/auth/login`. Falta desplegar. | 28/11/2026 |
+| 0.4 | Actualizar dependencias vulnerables y `composer audit` | ✅ | `dompdf` 3.1.4 → **3.1.6**; `phpspreadsheet` 5.9.0 → **5.12.0**; `composer audit`: *No security vulnerability advisories found*. Se removió `thecodingmachine/safe` (dependencia transitiva que ya no se usa) y sus 4 imports en modelos. Actualizado también en producción. | 28/11/2026 |
+| 0.5 | Endurecer roles: Empresa/Config/Email/Numeradores solo `ADMIN`; `VISITOR` solo lectura | 🟡 | `EmpresaController`, `EmailController` y `NumeradoresController` exigen `isTenantAdmin()` y ya están commiteados. `Router` bloquea POST y métodos mutantes a `VISITOR`. Falta commitear el cambio a `isTenantAdmin()` en `ConfiguracionesController.php` y `header.php` (está en el working tree, mezclado con el módulo de listas de precios) y correr la matriz de roles. | 28/11/2026 |
+| 0.6 | Sesión segura y usuarios desactivados | ✅ | `session_regenerate_id(true)` en login; `User::findByEmail()` filtra `activo = 1`; `Auth::requireLogin()` revalida `activo` **y la pertenencia al tenant** (`user_tenant` + empresa activa) en cada request; si lo desactivaron, lo borraron, lo sacaron de la empresa o se desactivó la empresa, destruye la sesión. `logout()` limpia sesión y cookie. `EmpresaController` tiene **Activar/Inactivar** (POST + CSRF) y `removeUser` pasó a POST + CSRF. Probado en local y producción: al inactivar/eliminar, la sesión se corta en la siguiente operación. | 28/11/2026 |
+| 0.7 | XSS almacenado en clientes/proveedores y mensajes flash | 🟡 | Helper `e()`; vistas `clientes/form`, `clientes/index`, `clientes/show`, `proveedores/index` escapadas; `login.php` y `alerts.php` ya no inyectan HTML/JS; controladores guardan datos sin codificar. Script de migración `app/helpers/migrar_entidades_clientes.php` (dry-run OK). Código desplegado; falta correr la migración en producción con backup. | 28/11/2026 |
+| 0.8 | Deshabilitar registro público | 🟡 | `AuthController::register()` redirige al login salvo `ALLOW_PUBLIC_REGISTRATION=true` en `.env`. Verificado en local: `/auth/register` → 302 a `/auth/login`. Código desplegado; falta verificar la ruta en producción. | 28/11/2026 |
 
 ### Detalle de la migración de datos (0.7)
 
@@ -45,6 +45,25 @@ php app/helpers/migrar_entidades_clientes.php
 ```
 
 El script solo decodifica `clientes` y `proveedores`, informa fila por fila y no toca filas sin entidades.
+
+---
+
+## Cierre de Fase 0
+
+Fase 0 queda cerrada cuando todos los ítems queden en ✅. Hoy falta:
+
+- [ ] **0.2 Rotar credenciales** (MySQL maestra/tenant y SMTP). Actualizar `.env`, probar login, un PDF y un envío de mail. Asumir comprometido el `.env` que estuvo accesible en local.
+- [ ] **0.3 Revisar access logs** de cPanel por pedidos a `.env`, `error_log`, `*.sql`, `composer.*` y `.git`. Si hubo algún 200 sobre esos archivos antes del fix, tratarlo como incidente y revisar cambios en la base.
+- [ ] **0.5 Matriz de roles**: commitear el cambio a `isTenantAdmin()` en `ConfiguracionesController.php` y `header.php` (si no, `USUARIO` sigue pudiendo entrar a Configuraciones), crear un `USUARIO` y un `VISITOR` de prueba y verificar:
+  - `USUARIO`: `/empresa`, `/configuraciones`, `/email/config`, `/numeradores` → redirect a `/home`; `/clientes`, `/productos`, `/remitos` → 200.
+  - `VISITOR`: `create`/POST → redirect; listados y `/perfil` → 200.
+  - `ADMIN`: todo lo anterior → 200.
+- [ ] **0.7 Migración**: backup, `php app/helpers/migrar_entidades_clientes.php --dry-run`, revisar la salida y correr sin `--dry-run`.
+- [ ] **0.8 Registro**: `curl.exe -I https://erpcliente.dmtech.com.ar/auth/register` → 302 a `/auth/login` (o abrirlo en incógnito).
+- [ ] **Higiene**: borrar `public/error_log` viejo (1,5 MB) y el `error_log` de la raíz si existe; opcionalmente borrar `erpcliente/old_htaccess.bak`.
+- [ ] **Producción**: `composer audit` sin avisos; `composer show dompdf/dompdf phpoffice/phpspreadsheet` con 3.1.6 / 5.12.0; `php -v` confirmando la versión; `storage/php_error.log` sin fatales.
+
+Cuando estén todos, cambiar los estados a ✅ y agregar la fecha de cierre en la bitácora.
 
 ---
 
@@ -80,6 +99,12 @@ Se quitaron los `use function Safe\error_log;` de `Cliente`, `Cuentacorrientecli
 - **Baja correcta:** se agregó `EmpresaController::toggleUser()` (POST + CSRF) y botones **Activar/Inactivar** en `empresa/users.php`. `removeUser` (quitar de la empresa) también pasó a POST + CSRF. El superadmin (`UsersController`) ahora sincroniza el `activo` a la copia de cada tenant. Un `ADMIN` de tenant no puede inactivar, editar ni quitar a un `SUPERADMIN`.
 - **Prueba local:** con el usuario 2 asignado al tenant 2, una sesión apuntando al tenant 8 se limpia y redirige; una sesión apuntando al tenant 2 sigue válida.
 
+### 28/11/2026 — Verificación en producción
+
+- Dependencias actualizadas en producción (`dompdf` 3.1.6 / `phpspreadsheet` 5.12.0) y PHP 8.5.
+- Sesiones: al **inactivar** o **eliminar/quitar** un usuario, la sesión se corta en la siguiente operación. Probado en local y producción.
+- Con esto **0.4** y **0.6** pasan a ✅.
+
 ### 28/11/2026 — 0.5 Roles y 0.6 Sesión
 
 - `EmpresaController::requireEmpresaAdmin()` ahora exige `ADMIN` (antes solo tenant).
@@ -104,7 +129,7 @@ Se quitaron los `use function Safe\error_log;` de `Cliente`, `Cuentacorrientecli
 
 ## Pendientes de despliegue y verificación
 
-1. **Commit/push/pull** de los archivos de esta fase. Ojo: `app/controllers/ConfiguracionesController.php`, `app/views/layout/header.php` y `AGENTS.md` ya tenían cambios propios sin commitear; se editaron encima. Revisar el diff antes de commitear.
+1. **Commit/push/pull** de los archivos de esta fase. Ojo: `app/controllers/ConfiguracionesController.php` y `app/views/layout/header.php` todavía tienen el cambio a `isTenantAdmin()` **sin commitear** (mezclado con el módulo de listas de precios); si no se commitea, 0.5 queda a medias. `AGENTS.md` también tiene cambios propios sin commitear.
 2. **Actualizar `vendor/` en producción**: `composer.lock` cambió, así que después del pull hay que correr `composer install --no-dev --optimize-autoloader` en el servidor (o subir el `vendor/` actualizado si no hay Composer en cPanel). Sin esto, producción sigue con dompdf 3.1.4.
 3. **Correr la migración 0.7** en producción con backup previo (`--dry-run` primero).
 4. **Pruebas manuales por rol** (con usuarios de prueba):

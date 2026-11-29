@@ -23,6 +23,26 @@
     <select name="presupuesto_id" id="presupuesto_id" class="form-control mb-3">
         <option value="">Sin presupuesto</option>
     </select>
+
+    <?php if (!empty($usarListasPrecios)): ?>
+    <div id="lista_precio_wrap" class="mb-3">
+        <label>Lista de precios</label>
+        <select name="lista_precio_id" id="lista_precio_id" class="form-control">
+            <?php foreach (($listasPrecios ?? []) as $lista): ?>
+                <option value="<?= (int)$lista['id'] ?>"
+                    <?= (int)($listaPrecioSeleccionada ?? 0) === (int)$lista['id'] ? 'selected' : '' ?>>
+                    <?= htmlspecialchars($lista['nombre']) ?>
+                    <?= (int)$lista['es_base'] === 1 ? ' (base)' : '' ?>
+                </option>
+            <?php endforeach; ?>
+        </select>
+        <div class="small text-muted">
+            Se usa para los productos que agregues manualmente. Si elegís un presupuesto,
+            los precios vienen de ese presupuesto.
+        </div>
+    </div>
+    <?php endif; ?>
+
     <div id="campos_presupuesto" class="alert alert-info py-2 small d-none">
         <strong><i class="bi bi-card-list"></i> Información adicional del presupuesto</strong>
         <ul id="campos_presupuesto_lista" class="mb-0 ps-3"></ul>
@@ -123,6 +143,17 @@ const NOMENCLADORES = <?= json_encode(
     }, [])
 , JSON_UNESCAPED_UNICODE) ?>;
 const USAR_NOMENCLADOR = <?= json_encode($usarNomenclador ?? true) ?>;
+const PRECIOS_LISTAS = <?= json_encode($preciosPorLista ?? [], JSON_UNESCAPED_UNICODE) ?>;
+
+function precioDeLista(p) {
+    if (!p) return 0;
+    const select = document.getElementById('lista_precio_id');
+    if (!select || !select.value || select.disabled) {
+        return p.precio_venta;
+    }
+    const precios = PRECIOS_LISTAS[select.value] || {};
+    return precios[p.id] !== undefined ? precios[p.id] : p.precio_venta;
+}
 
 function nomencladorCliente() {
     if (!USAR_NOMENCLADOR) return null;
@@ -155,6 +186,13 @@ setTimeout(actualizarHintNomenclador, 0);
 
 document.getElementById('presupuesto_id').addEventListener('change', function () {
     const presupuestoId = this.value;
+
+    const listaWrap = document.getElementById('lista_precio_wrap');
+    const listaSelect = document.getElementById('lista_precio_id');
+    if (listaWrap && listaSelect) {
+        listaWrap.classList.toggle('d-none', !!presupuestoId);
+        listaSelect.disabled = !!presupuestoId;
+    }
 
     if (!presupuestoId) {
         limpiarDetalle();
@@ -349,6 +387,14 @@ document.getElementById('btn_agregar_libre').addEventListener('click', function 
     const clienteId = this.value;
     const select = document.getElementById('presupuesto_id');
 
+    // Al cambiar de cliente se resetea el presupuesto: la lista vuelve a estar disponible.
+    const listaWrap = document.getElementById('lista_precio_wrap');
+    const listaSelect = document.getElementById('lista_precio_id');
+    if (listaWrap && listaSelect) {
+        listaWrap.classList.remove('d-none');
+        listaSelect.disabled = false;
+    }
+
     select.innerHTML = '<option value="">Cargando...</option>';
 
     if (!clienteId) {
@@ -403,7 +449,7 @@ function mostrarResultados(productos) {
         const item = document.createElement('button');
         item.type = 'button';
         item.className = 'list-group-item list-group-item-action';
-        item.textContent = `${p.nombre} ($${p.precio_venta})`;
+        item.textContent = `${p.nombre} ($${precioDeLista(p)})`;
 
         item.onclick = () => seleccionarProducto(p);
         cont.appendChild(item);
@@ -474,7 +520,8 @@ function agregarLinea(p) {
             <input type="number" step="0.01" min="0"
                    name="items[${p.id}][precio]"
                    class="form-control"
-                   value="${p.precio_venta}"
+                   value="${precioDeLista(p)}"
+                   data-producto-id="${p.id}"
                    required>
         </td>
         <td class="text-center">
@@ -488,6 +535,22 @@ function agregarLinea(p) {
 // 🗑 Eliminar línea
 function eliminarLinea(id) {
     document.getElementById(`prod-${id}`).remove();
+}
+
+// Al cambiar la lista se recalculan los precios de las lineas cargadas
+// manualmente (las lineas traidas de un presupuesto son readonly y no llevan
+// el atributo data-producto-id).
+const listaPrecioSelect = document.getElementById('lista_precio_id');
+if (listaPrecioSelect) {
+    listaPrecioSelect.addEventListener('change', function () {
+        const precios = PRECIOS_LISTAS[this.value] || {};
+        document.querySelectorAll('#detalle input[data-producto-id]').forEach(function (input) {
+            const productoId = input.getAttribute('data-producto-id');
+            if (precios[productoId] !== undefined) {
+                input.value = precios[productoId];
+            }
+        });
+    });
 }
 
 // ❗ Validación antes de enviar

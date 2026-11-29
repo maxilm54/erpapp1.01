@@ -103,13 +103,14 @@ class NotaPedido extends Model
         try {
         $stmt = $this->db->prepare("
             INSERT INTO notas_pedido
-            (cliente_id, presupuesto_id, usuario_id, observaciones, fecha_entrega)
-            VALUES (:c, :p, :u, :o, :fe)
+            (cliente_id, presupuesto_id, lista_precio_id, usuario_id, observaciones, fecha_entrega)
+            VALUES (:c, :p, :lp, :u, :o, :fe)
         ");
 
         $stmt->execute([
             'c' => $data['cliente_id'],
             'p' => $presupuestoId,
+            'lp' => !empty($data['lista_precio_id']) ? (int)$data['lista_precio_id'] : null,
             'u' => $data['usuario_id'],
             'o' => $data['observaciones'],
             'fe' => $data['fecha_entrega'] ?? null

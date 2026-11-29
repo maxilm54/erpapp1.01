@@ -363,12 +363,16 @@ if (!$remito) {
             $observaciones = $this->conObservacionesConSeries($items, $observaciones);
 
             // 1️⃣ Cabecera
+            $stmtLp = $this->db->prepare("SELECT lista_precio_id FROM notas_pedido WHERE id = ?");
+            $stmtLp->execute([$notaPedidoId]);
+            $listaPrecioNp = $stmtLp->fetchColumn() ?: null;
+
             $stmt = $this->db->prepare("
                 INSERT INTO remitos_salida
-                (numero, nota_pedido_id, usuario_id, observaciones)
-                VALUES (?, ?, ?, ?)
+                (numero, nota_pedido_id, lista_precio_id, usuario_id, observaciones)
+                VALUES (?, ?, ?, ?, ?)
             ");
-            $stmt->execute([$numero, $notaPedidoId, $usuarioId, $observaciones]);
+            $stmt->execute([$numero, $notaPedidoId, $listaPrecioNp, $usuarioId, $observaciones]);
 
             $remitoId = (int)$this->db->lastInsertId();
             error_log('Remito de Salida creado con ID: ' . $remitoId . ' - ' . __FILE__ . ':' . __LINE__);
@@ -664,6 +668,7 @@ if (!$remito) {
                 remsal.cliente_email, remsal.cliente_telefono, remsal.cliente_localidad,
                 remsal.firmado, remsal.firmado_at,
                 remsal.entregado, remsal.entregado_at,
+                remsal.lista_precio_id,
                 ue.nombre AS EntregadoPor
              FROM remitos_salida remsal
              LEFT JOIN notas_pedido np ON np.id = remsal.nota_pedido_id
@@ -797,7 +802,8 @@ if (!$remito) {
         array $items,
         array $itemsManuales = [],
         array $clienteData = [],
-        ?string $observaciones = null
+        ?string $observaciones = null,
+        ?int $listaPrecioId = null
     ): int {
         try {
             $this->db->beginTransaction();
@@ -847,13 +853,14 @@ if (!$remito) {
 
             $stmt = $this->db->prepare("
                 INSERT INTO remitos_salida
-                (numero, nota_pedido_id, cliente_id, usuario_id, observaciones,
+                (numero, nota_pedido_id, lista_precio_id, cliente_id, usuario_id, observaciones,
                  cliente_nombre, cliente_cuit, cliente_direccion, cliente_email,
                  cliente_telefono, cliente_localidad)
-                VALUES (?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                VALUES (?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ");
             $stmt->execute([
                 $numero,
+                $listaPrecioId,
                 $clienteId,
                 $usuarioId,
                 $observaciones,
@@ -1022,6 +1029,7 @@ if (!$remito) {
                 r.cliente_telefono AS telefono,
                 r.cliente_localidad AS localidad,
                 r.nota_pedido_id AS idNpRem,
+                r.lista_precio_id,
                 r.observaciones AS obsRemRem,
                 r.created_at AS fecha,
                 r.pdf_path,

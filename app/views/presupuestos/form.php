@@ -32,6 +32,26 @@ $action = $isEdit
             </div>
         </div>
 
+        <!-- Lista de precios (config Empresa -> Configuraciones) -->
+        <?php if (!empty($usarListasPrecios)): ?>
+        <div class="mb-3" style="max-width: 480px;">
+            <label class="form-label">Lista de precios</label>
+            <select name="lista_precio_id" id="lista_precio_id" class="form-select" required>
+                <?php foreach (($listasPrecios ?? []) as $lista): ?>
+                    <option value="<?= (int)$lista['id'] ?>"
+                        <?= (int)($listaPrecioSeleccionada ?? 0) === (int)$lista['id'] ? 'selected' : '' ?>>
+                        <?= htmlspecialchars($lista['nombre']) ?>
+                        <?= (int)$lista['es_base'] === 1 ? ' (base)' : '' ?>
+                    </option>
+                <?php endforeach; ?>
+            </select>
+            <div class="form-text">
+                El precio de los productos se completa con la lista elegida y se puede modificar línea por línea.
+                Al cambiar la lista se recalculan los precios de las líneas cargadas.
+            </div>
+        </div>
+        <?php endif; ?>
+
         <!-- Fecha de entrega comprometida (opcional) -->
         <div class="mb-3">
             <label class="form-label">Fecha de entrega comprometida <small class="text-muted">(opcional)</small></label>
@@ -166,7 +186,8 @@ $action = $isEdit
                                 <input type="number" step="<?= $stepCantidad ?>" min="<?= $stepCantidad ?>" name="items[<?= $idx ?>][cantidad]" value="<?= $item['cantidad'] ?>" class="form-control" required>
                             </td>
                             <td>
-                                <input type="number" step="0.01" name="items[<?= $idx ?>][precio]" value="<?= $item['precio'] ?>" class="form-control" required>
+                                <input type="number" step="0.01" name="items[<?= $idx ?>][precio]" value="<?= $item['precio'] ?>" class="form-control" required
+                                       <?= !empty($item['producto_id']) ? 'data-producto-id="' . (int)$item['producto_id'] . '"' : '' ?>>
                             </td>
                             <td class="text-center">
                                 <button type="button" class="btn btn-danger btn-sm" onclick="this.closest('tr').remove()">&times;</button>
@@ -215,6 +236,7 @@ const NOMENCLADORES = <?= json_encode(
     }, [])
 , JSON_UNESCAPED_UNICODE) ?>;
 const USAR_NOMENCLADOR = <?= json_encode($usarNomenclador ?? true) ?>;
+const PRECIOS_LISTAS = <?= json_encode($preciosPorLista ?? [], JSON_UNESCAPED_UNICODE) ?>;
 </script>
 <script>
 let productoSeleccionado = null;
@@ -229,6 +251,16 @@ function nomencladorCliente() {
     if (!USAR_NOMENCLADOR) return null;
     const id = document.getElementById('cliente_id').value;
     return id && NOMENCLADORES[id] ? NOMENCLADORES[id] : null;
+}
+
+// Precio del producto segun la lista elegida (fallback: precio del producto)
+function precioDeLista(producto) {
+    const select = document.getElementById('lista_precio_id');
+    if (!select || !select.value) {
+        return producto.precio_venta;
+    }
+    const precios = PRECIOS_LISTAS[select.value] || {};
+    return precios[producto.id] !== undefined ? precios[producto.id] : producto.precio_venta;
 }
 
 function actualizarHintNomenclador() {
@@ -327,7 +359,7 @@ btnAgregar.addEventListener('click', function () {
             <input type="number" step="${stepCantidad}" min="${minCantidad}" name="items[${index}][cantidad]" class="form-control" required>
         </td>
         <td>
-            <input type="number" step="0.01" name="items[${index}][precio]" value="${productoSeleccionado.precio_venta}" class="form-control" required>
+            <input type="number" step="0.01" name="items[${index}][precio]" value="${precioDeLista(productoSeleccionado)}" class="form-control" data-producto-id="${productoSeleccionado.id}" required>
         </td>
         <td class="text-center">
             <button type="button" class="btn btn-danger btn-sm">&times;</button>
@@ -344,6 +376,26 @@ btnAgregar.addEventListener('click', function () {
     productoSeleccionado = null;
     btnAgregar.disabled = true;
 });
+
+// Al cambiar la lista se recalculan los precios de las lineas con producto.
+// Despues de elegir la lista, los precios se pueden editar a mano linea por
+// linea; esas ediciones se respetan hasta que se vuelva a cambiar la lista.
+const selectListaPrecio = document.getElementById('lista_precio_id');
+if (selectListaPrecio) {
+    selectListaPrecio.addEventListener('change', function () {
+        const precios = PRECIOS_LISTAS[this.value] || {};
+        document.querySelectorAll('#tabla_detalle tbody tr').forEach(function (fila) {
+            const ref = fila.querySelector('input[data-producto-id]');
+            const precio = fila.querySelector('input[name$="[precio]"]');
+            if (!ref || !precio) return;
+
+            const productoId = ref.getAttribute('data-producto-id');
+            if (precios[productoId] !== undefined) {
+                precio.value = precios[productoId];
+            }
+        });
+    });
+}
 
 // 🆓 Agregar producto libre (no existe en la base)
 function escapeHtml(texto) {

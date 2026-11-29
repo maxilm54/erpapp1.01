@@ -6,6 +6,8 @@ require_once BASE_PATH.'/app/models/Cliente.php';
 require_once BASE_PATH.'/app/models/Deposito.php';
 require_once BASE_PATH.'/app/models/Reservaproductonp.php';
 require_once BASE_PATH.'/app/models/Campopersonalizado.php';
+require_once BASE_PATH.'/app/models/Configuracion.php';
+require_once BASE_PATH.'/app/models/ListaPrecio.php';
 require_once BASE_PATH.'/app/services/MailService.php';
 class RemitosSalidaController extends Controller
 {
@@ -318,9 +320,16 @@ class RemitosSalidaController extends Controller
             die('Remito no encontrado');
         } 
 
+        $listaPrecioNombre = null;
+        if (!empty($remito['lista_precio_id'])) {
+            $listaPrecio = (new ListaPrecio())->find((int)$remito['lista_precio_id']);
+            $listaPrecioNombre = $listaPrecio['nombre'] ?? null;
+        }
+
         $this->view('remitos_salida/show', [
             'remito' => $remito,
-            'csrf' => Csrf::generate()
+            'csrf' => Csrf::generate(),
+            'listaPrecioNombre' => $listaPrecioNombre
         ]);
     }
 
@@ -366,11 +375,33 @@ class RemitosSalidaController extends Controller
         $clientes = $this->cli->allactive();
         $productos = $this->getProductos();
 
-        $this->view('remitos_salida/form_manual', [
+        $this->view('remitos_salida/form_manual', array_merge([
             'clientes' => $clientes,
             'productos' => $productos,
             'depositos' => (new Deposito())->allSeleccionables(false)
-        ]);
+        ], (new ListaPrecio())->contextoFormulario()));
+    }
+
+    /**
+     * Lista elegida para un remito manual (solo si la config esta activa).
+     */
+    private function listaPrecioManualDesdePost(): ?int
+    {
+        if (!(new Configuracion())->activa('usar_listas_precios', false)) {
+            return null;
+        }
+
+        $model = new ListaPrecio();
+        $id = (int)($_POST['lista_precio_id'] ?? 0);
+        if ($id > 0) {
+            $lista = $model->find($id);
+            if ($lista && (int)$lista['activo'] === 1) {
+                return $id;
+            }
+        }
+
+        $base = $model->asegurarBase();
+        return !empty($base['id']) ? (int)$base['id'] : null;
     }
 
     /**
@@ -460,7 +491,8 @@ class RemitosSalidaController extends Controller
                 $itemsNormalizados,
                 $itemsManualesDecodificados,
                 $clienteData,
-                $_POST['observaciones'] ?? null
+                $_POST['observaciones'] ?? null,
+                $this->listaPrecioManualDesdePost()
             );
 
             $this->model->generarYGuardarPdf($id);

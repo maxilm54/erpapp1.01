@@ -18,6 +18,8 @@ require_once BASE_PATH . '/app/core/Model.php';
  *   - usar_recetas_libres: '1' | '0' — permite crear recetas para lineas
  *     libres (sin producto) de presupuestos y notas de pedido. La receta
  *     queda atada a la linea y se usa como cotizador y para producir el item.
+ *   - usar_listas_precios: '1' | '0' — habilita elegir una lista de precios
+ *     al crear un presupuesto. Apagada, cada linea usa productos.precio_venta.
  */
 class Configuracion extends Model
 {

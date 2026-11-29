@@ -35,6 +35,43 @@
     </div>
 </div>
 
+<!-- Listas de precios -->
+<div class="card mb-3">
+    <div class="card-header bg-primary text-white">
+        <h5 class="mb-0"><i class="bi bi-tags"></i> Listas de precios</h5>
+    </div>
+    <div class="card-body">
+        <form method="POST" action="<?= BASE_URL ?>/configuraciones/guardar">
+            <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(Csrf::generate()) ?>">
+            <input type="hidden" name="guardar" value="usar_listas_precios">
+
+            <div class="form-check form-switch mb-2">
+                <input class="form-check-input" type="checkbox" role="switch" id="usar_listas_precios"
+                       name="usar_listas_precios" value="1" <?= $usarListasPrecios ? 'checked' : '' ?>>
+                <label class="form-check-label fw-semibold" for="usar_listas_precios">
+                    Usar listas de precios al generar presupuestos
+                </label>
+            </div>
+            <p class="text-muted mb-2 small">
+                Con esta opción activa, al crear o editar un presupuesto se elige una
+                <strong>lista de precios</strong> y el precio de cada producto se toma de esa lista
+                (se puede seguir modificando línea por línea). También se puede elegir en una
+                <strong>Nota de Pedido sin presupuesto</strong> y en un <strong>remito manual</strong>.
+                Apagada, se usa directamente el <strong>precio de venta del producto</strong>.
+                Siempre existe una <strong>Lista Base</strong>, que refleja el precio de venta del producto.
+            </p>
+            <a href="<?= BASE_URL ?>/listasprecios" class="btn btn-outline-primary btn-sm">
+                <i class="bi bi-list-ul"></i> Administrar listas de precios
+            </a>
+
+            <div class="mt-3">
+                <button class="btn btn-success"><i class="bi bi-save"></i> Guardar</button>
+                <a href="<?= BASE_URL ?>/home" class="btn btn-secondary">Volver</a>
+            </div>
+        </form>
+    </div>
+</div>
+
 <!-- Adjuntos en documentos -->
 <div class="card mb-3">
     <div class="card-header bg-secondary text-white">

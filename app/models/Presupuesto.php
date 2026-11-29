@@ -115,15 +115,16 @@ class Presupuesto extends Model
         try { 
             //cabecera
             $stmt = $this->db->prepare(
-                "INSERT INTO presupuestos (cliente_id, usuario_id, observaciones, fecha_entrega, vencimiento)
-                 VALUES (:c, :u, :obs, :fe, :v)"
+                "INSERT INTO presupuestos (cliente_id, usuario_id, observaciones, fecha_entrega, vencimiento, lista_precio_id)
+                 VALUES (:c, :u, :obs, :fe, :v, :lista)"
             );
             $stmt->execute([
                 'c'   => $data['cliente_id'],
                 'u'   => $_SESSION['user_id'],
                 'obs' => $data['observaciones'] ?? '',
                 'fe'  => $data['fecha_entrega'] ?? null,
-                'v'   => $data['vencimiento'] ?? null
+                'v'   => $data['vencimiento'] ?? null,
+                'lista' => !empty($data['lista_precio_id']) ? (int)$data['lista_precio_id'] : null
             ]);
 
             $presupuestoId = (int)$this->db->lastInsertId();
@@ -206,13 +207,14 @@ class Presupuesto extends Model
 
             $this->db->prepare(
                 "UPDATE presupuestos
-                 SET cliente_id = ?, observaciones = ?, fecha_entrega = ?, vencimiento = ?
+                 SET cliente_id = ?, observaciones = ?, fecha_entrega = ?, vencimiento = ?, lista_precio_id = ?
                  WHERE id = ? AND estado = 'BORRADOR'"
             )->execute([
                 $data['cliente_id'],
                 $data['observaciones'] ?? '',
                 $data['fecha_entrega'] ?? null,
                 $data['vencimiento'] ?? null,
+                !empty($data['lista_precio_id']) ? (int)$data['lista_precio_id'] : null,
                 $id
             ]);
 

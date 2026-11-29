@@ -112,6 +112,26 @@ $clientes = $clientes ?? [];
             </div>
         </div>
         <div class="card-body">
+            <?php if (!empty($usarListasPrecios)): ?>
+            <div class="row mb-3">
+                <div class="col-md-5">
+                    <label for="lista_precio_id" class="form-label">Lista de precios</label>
+                    <select id="lista_precio_id" name="lista_precio_id" class="form-select">
+                        <?php foreach (($listasPrecios ?? []) as $lista): ?>
+                            <option value="<?= (int)$lista['id'] ?>"
+                                <?= (int)($listaPrecioSeleccionada ?? 0) === (int)$lista['id'] ? 'selected' : '' ?>>
+                                <?= htmlspecialchars($lista['nombre']) ?>
+                                <?= (int)$lista['es_base'] === 1 ? ' (base)' : '' ?>
+                            </option>
+                        <?php endforeach; ?>
+                    </select>
+                    <div class="form-text">
+                        Se usa para los productos que agregues. Los servicios manuales mantienen su precio.
+                    </div>
+                </div>
+            </div>
+            <?php endif; ?>
+
             <div id="sinProductos" class="text-center text-muted py-4">
                 <i class="bi bi-inbox" style="font-size: 2rem;"></i>
                 <p class="mt-2">No hay items seleccionados. Haga clic en "Buscar Producto" o "Agregar Servicio".</p>
@@ -216,6 +236,7 @@ $clientes = $clientes ?? [];
 </div>
 
 <script>
+const PRECIOS_LISTAS = <?= json_encode($preciosPorLista ?? [], JSON_UNESCAPED_UNICODE) ?>;
 document.addEventListener('DOMContentLoaded', function() {
     const form = document.getElementById('formRemitoManual');
     const tipoExistente = document.getElementById('tipoExistente');
@@ -223,6 +244,7 @@ document.addEventListener('DOMContentLoaded', function() {
     const divExistente = document.getElementById('clienteExistente');
     const divOcasional = document.getElementById('clienteOcasional');
     const selectCliente = document.getElementById('cliente_id');
+    const selectListaPrecio = document.getElementById('lista_precio_id');
     const tbody = document.getElementById('productosBody');
     const sinProductos = document.getElementById('sinProductos');
     const contenedorTabla = document.getElementById('contenedorTabla');
@@ -235,6 +257,24 @@ document.addEventListener('DOMContentLoaded', function() {
     let productosSeleccionados = {};
     // Items manuales (servicios sin producto): array de {descripcion, cantidad, precio}
     let itemsManuales = [];
+
+    function precioDeLista(productoId, fallback) {
+        if (!selectListaPrecio || !selectListaPrecio.value) return fallback;
+        const precios = PRECIOS_LISTAS[selectListaPrecio.value] || {};
+        return precios[productoId] !== undefined ? precios[productoId] : fallback;
+    }
+
+    if (selectListaPrecio) {
+        selectListaPrecio.addEventListener('change', function () {
+            const precios = PRECIOS_LISTAS[this.value] || {};
+            Object.keys(productosSeleccionados).forEach(function (id) {
+                if (precios[id] !== undefined) {
+                    productosSeleccionados[id].precio = parseFloat(precios[id]) || 0;
+                }
+            });
+            renderTabla();
+        });
+    }
 
     function formatMoney(val) {
         return '$ ' + val.toLocaleString('es-AR', {minimumFractionDigits: 2, maximumFractionDigits: 2});
@@ -281,7 +321,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     }
                     let html = '';
                     data.forEach(function(p) {
-                        const precio = parseFloat(p.precio_venta) || 0;
+                        const precio = parseFloat(precioDeLista(p.id, p.precio_venta)) || 0;
                         const stock = parseFloat(p.stock) || 0;
                         const sinStock = stock <= 0;
                         const yaSeleccionado = productosSeleccionados[p.id];

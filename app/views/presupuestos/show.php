@@ -71,6 +71,9 @@ $aprobadoVencido = !empty($presupuesto['aprobado_at'])
 
     <div class="mb-3">
         <strong>Cliente:</strong> <?= htmlspecialchars($presupuesto['razon_social']) ?><br>
+        <?php if (!empty($listaPrecioNombre)): ?>
+        <strong>Lista de precios:</strong> <?= htmlspecialchars($listaPrecioNombre) ?><br>
+        <?php endif; ?>
         <strong>Fecha:</strong> <?= date('d/m/Y', strtotime($presupuesto['created_at'])) ?><br>
         <?php if (!empty($presupuesto['fecha_entrega'])): ?>
         <strong>Entrega comprometida:</strong> <?= date('d/m/Y', strtotime($presupuesto['fecha_entrega'])) ?><br>
