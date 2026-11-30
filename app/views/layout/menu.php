@@ -5,7 +5,12 @@
  *
  * Ocultar el menu es solo cosmetico: el Router valida cada ruta con
  * Access::permitidoParaRuta().
+ *
+ * Se ejecuta dentro de una funcion anonima para no pisar variables del
+ * controlador/vista (por ejemplo $items, $item o $grupo) por compartir el
+ * mismo scope al hacer require desde el layout.
  */
+(function () {
 if (!Auth::check() || !Auth::hasTenant() || Auth::isSuperAdmin()) {
     return;
 }
@@ -56,3 +61,4 @@ foreach ($catalogo['menu'] as $grupo) {
     </li>
     <?php
 }
+})();

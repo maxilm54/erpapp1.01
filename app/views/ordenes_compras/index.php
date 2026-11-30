@@ -18,10 +18,18 @@
     </tr>
     </thead>
     <tbody>
-    <?php foreach ($items as $oc): ?>
+    <?php if (empty($items)): ?>
     <tr>
-        <td><?= $oc['id'] ?></td>
-        <td><?= htmlspecialchars($oc['razon_social']) ?></td>
+        <td colspan="6" class="text-center text-muted py-4">
+            No hay órdenes de compra cargadas.
+        </td>
+    </tr>
+    <?php else: ?>
+    <?php foreach ($items as $oc): ?>
+    <?php $ocId = (int)($oc['id'] ?? $oc['id_orden_compra'] ?? $oc['id_oc'] ?? $oc['orden_compra_id'] ?? $oc['id_orden'] ?? $oc['id_ordencompra'] ?? $oc['orden_id'] ?? 0); ?>
+    <tr>
+        <td><?= $ocId > 0 ? $ocId : '—' ?></td>
+        <td><?= htmlspecialchars($oc['razon_social'] ?? ('Proveedor #' . (int)($oc['proveedor_id'] ?? 0))) ?></td>
         <td><?= date('d/m/Y', strtotime($oc['created_at'])) ?></td>
         <td><?= !empty($oc['fecha_entrega']) ? date('d/m/Y', strtotime($oc['fecha_entrega'])) : '&mdash;' ?></td>
         <td>
@@ -29,8 +37,8 @@
                 <span class="badge bg-secondary">PENDIENTE</span>
             <?php endif; ?>
 
-            <?php if (($oc['estado'] !== 'PENDIENTE' && $oc['estado'] !== 'RECIBIDA'&& $oc['estado'] !== 'ANULADA') || $oc['estado'] === 'PARCIAL'): ?>
-                <a href="<?= BASE_URL ?>/ingresosmercaderia/create/<?= $oc['id'] ?>"
+            <?php if ($ocId > 0 && (($oc['estado'] !== 'PENDIENTE' && $oc['estado'] !== 'RECIBIDA' && $oc['estado'] !== 'ANULADA') || $oc['estado'] === 'PARCIAL')): ?>
+                <a href="<?= BASE_URL ?>/ingresosmercaderia/create/<?= $ocId ?>"
                 class="btn btn-sm btn-primary">
                 Ingresar mercadería
                 </a>
@@ -44,25 +52,26 @@
             <?php endif; ?>
         </td>
         <td>
-        <a href="<?= BASE_URL ?>/ordenescompra/show/<?= $oc['id'] ?>"
+        <?php if ($ocId > 0): ?>
+        <a href="<?= BASE_URL ?>/ordenescompra/show/<?= $ocId ?>"
         class="btn btn-sm btn-info">
         Ver
         </a>
 
         <?php if ($oc['estado'] === 'PENDIENTE'): ?>
-            <a href="<?= BASE_URL ?>/ordenescompra/edit/<?= $oc['id'] ?>"
+            <a href="<?= BASE_URL ?>/ordenescompra/edit/<?= $ocId ?>"
             class="btn btn-sm btn-warning">
             Editar
             </a>
 
-            <form method="POST" action="<?= BASE_URL ?>/ordenescompra/aprobar/<?= $oc['id'] ?>" class="d-inline">
+            <form method="POST" action="<?= BASE_URL ?>/ordenescompra/aprobar/<?= $ocId ?>" class="d-inline">
                 <input type="hidden" name="csrf_token" value="<?= Csrf::generate() ?>">
                 <button type="submit" class="btn btn-sm btn-success"
                         onclick="return confirm('¿Aprobar esta orden?');">
                 Aprobar
                 </button>
             </form>
-            <form method="POST" action="<?= BASE_URL ?>/ordenescompra/anular/<?= $oc['id'] ?>" class="d-inline">
+            <form method="POST" action="<?= BASE_URL ?>/ordenescompra/anular/<?= $ocId ?>" class="d-inline">
                 <input type="hidden" name="csrf_token" value="<?= Csrf::generate() ?>">
                 <button type="submit" class="btn btn-sm btn-danger"
                         onclick="return confirm('¿Anular esta orden?');">
@@ -70,9 +79,13 @@
                 </button>
             </form>
         <?php endif; ?>
+        <?php else: ?>
+            <span class="text-muted small">Sin ID</span>
+        <?php endif; ?>
     </td>
     </tr>
     <?php endforeach; ?>
+    <?php endif; ?>
     </tbody>
     </table>
 </div>

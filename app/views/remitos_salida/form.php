@@ -17,6 +17,7 @@ foreach (($np['detalle'] ?? []) as $lineaNpForm) {
 <p><strong>Cliente:</strong> <?= htmlspecialchars($np['cliente_nombre']) ?></p>
 
 <form method="post">
+<input type="hidden" name="csrf_token" value="<?= e($csrf ?? Csrf::generate()) ?>">
 <div class="mb-3">
     <label class="form-label">Depósito de origen</label>
     <select name="deposito_id" id="deposito_origen" class="form-select" required>

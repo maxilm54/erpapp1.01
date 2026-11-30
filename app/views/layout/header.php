@@ -26,11 +26,11 @@
 <span class="navbar-text text-light me-3 d-none d-md-inline-block">
     <a href="<?= BASE_URL ?>" class="text-light text-decoration-none">
     <?php
-    $logoPath = empresaLogoPath();
-    $empresa = config('empresa');
-    if ($logoPath && file_exists($logoPath) && !empty($empresa['logo'])):
+    $headerLogoPath = empresaLogoPath();
+    $headerEmpresa = config('empresa');
+    if ($headerLogoPath && file_exists($headerLogoPath) && !empty($headerEmpresa['logo'])):
     ?>
-        <img src="<?= e($empresa['logo']) ?>"
+        <img src="<?= e($headerEmpresa['logo']) ?>"
              alt="Logo" style="height: 30px; margin-right: 5px; vertical-align: middle;">
     <?php else: ?>
         <i class="bi bi-building"></i>
@@ -67,7 +67,7 @@
 <li class="nav-item dropdown">
 <a class="nav-link dropdown-toggle" href="#" id="userDropdown" role="button" data-bs-toggle="dropdown" aria-expanded="false">
 <i class="bi bi-person-circle"></i>
-<?php $u = Auth::getCurrentUser(); echo htmlspecialchars($u['nombre'] ?? 'Usuario'); ?>
+<?php $headerUser = Auth::getCurrentUser(); echo htmlspecialchars($headerUser['nombre'] ?? 'Usuario'); ?>
 </a>
 <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="userDropdown">
 <li><a class="dropdown-item" href="<?= BASE_URL ?>/perfil">Mi Perfil</a></li>

@@ -163,32 +163,30 @@ class RemitosSalidaController extends Controller
         public function create($notaPedidoId) // llamo al form para remitar una NP
     {
         validarId($notaPedidoId, BASE_URL . '/remitossalida');
-        $np = $this->np->findWithPendientes((int)$notaPedidoId); // obtengo la np con los pendientes de remito desde el modelo notas pedido
-        $cli_act = $this->cli->cliactive((int)$np['id_cliente']);
-        if($cli_act['activo']===0){
-            $_SESSION['error'] = 'Cliente Inactivo, No se puede remitar';
-            error_log('Cliente Inactivo, No se puede remitar');
-            header("Location: " . BASE_URL . "/notaspedido");
-            exit;
+        $np = $this->np->findWithPendientes((int)$notaPedidoId);
 
-        }
-        error_log(print_r($np, true).'-'.__FILE__.'-'.__LINE__); // guardo un registro de la infoque me devuelve el modelo
-        if (!$np ) { // si no existe o hay alguna error en la variable devuelvo el error, dejo un log y redirijo
-            $_SESSION['error'] = 'Nota de Pedido, inexistente';
-            error_log('Nota de Pedido, inexistente');
-            header("Location: " . BASE_URL . "/notaspedido");
+        if (!$np) {
+            $_SESSION['error'] = 'Nota de Pedido #' . (int)$notaPedidoId . ' inexistente.';
+            header('Location: ' . BASE_URL . '/notaspedido');
             exit;
         }
-        if (!$np || $np['estado'] !== 'APROBADA') { //si np es nulo o no esta aprobada alerto redirijo y dejo el log
-            $_SESSION['error'] = 'Nota de Pedido # '.$notaPedidoId .' No Aprobada o Anulada';
-            error_log('Nota de Pedido, no aprobada: ID '.$notaPedidoId.' Estado: '.$np['estado'].'-'.__FILE__.'-'.__LINE__);
-            header("Location: " . BASE_URL . "/notaspedido");
+
+        $cli_act = $this->cli->cliactive((int)$np['id_cliente']);
+        if (!$cli_act || (int)($cli_act['activo'] ?? 0) === 0) {
+            $_SESSION['error'] = 'Cliente inactivo: no se puede remitar.';
+            header('Location: ' . BASE_URL . '/notaspedido');
+            exit;
+        }
+
+        if ($np['estado'] !== 'APROBADA') {
+            $_SESSION['error'] = 'Nota de Pedido #' . (int)$notaPedidoId . ' no aprobada o anulada.';
+            header('Location: ' . BASE_URL . '/notaspedido');
             exit;
         }
         //hasta aqui si no hay errores sigo con el form
 
         if ($_SERVER['REQUEST_METHOD'] === 'POST') { //cuando desde el form envio el post inicio el proceso de generacion del remito
-            error_log('POST recibido para crear Remito de Salida: ' . print_r($_POST, true) . ' - ' . __FILE__ . ':' . __LINE__);
+            error_log('POST recibido para crear Remito de Salida');
             try {
                 $hayProductos = !empty($_POST['items']);
                 $hayLibres = false;

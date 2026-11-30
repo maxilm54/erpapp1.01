@@ -5,12 +5,29 @@ class OrdenCompra extends Model
     protected string $table = 'ordenes_compra';
     public function all()
     {
-        return $this->db->query(
-            "SELECT oc.*, p.razon_social
+        $stmt = $this->db->query(
+            "SELECT oc.*,
+                    COALESCE(p.razon_social, CONCAT('Proveedor #', COALESCE(oc.proveedor_id, 0))) AS razon_social
              FROM ordenes_compra oc
-             JOIN proveedores p ON p.id = oc.proveedor_id
+             LEFT JOIN proveedores p ON p.id = oc.proveedor_id
              ORDER BY oc.created_at DESC"
-        )->fetchAll();
+        );
+        $rows = $stmt->fetchAll();
+
+        foreach ($rows as &$row) {
+            if (empty($row['id'])) {
+                $row['id'] = $row['id_orden_compra']
+                    ?? $row['id_oc']
+                    ?? $row['orden_compra_id']
+                    ?? $row['id_orden']
+                    ?? $row['id_ordencompra']
+                    ?? $row['orden_id']
+                    ?? null;
+            }
+        }
+        unset($row);
+
+        return $rows;
     }
 
     public function create(array $data): int
@@ -117,7 +134,6 @@ class OrdenCompra extends Model
         );
         $stmt->execute([$id]);
         $orden = $stmt->fetch(PDO::FETCH_ASSOC);
-        error_log('OrdenCompra::findWithDetalle, orden obtenida: '.print_r($orden, true).'-'.__FILE__.'-'.__LINE__);
 
         if (!$orden) {
             return null;
@@ -159,7 +175,6 @@ class OrdenCompra extends Model
         );
         $stmt->execute([$id]);
         $orden['detalle'] = $stmt->fetchAll(PDO::FETCH_ASSOC);
-        error_log('OrdenCompra::findWithDetalle, detalle obtenido: '.print_r($orden['detalle'], true).'-'.__FILE__.'-'.__LINE__);
         // el retorno es $orden y $orden['detalle']
         return $orden;
     }

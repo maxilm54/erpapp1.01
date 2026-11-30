@@ -196,6 +196,12 @@ class OrdenesCompraController extends Controller
         validarId($id, BASE_URL . '/ordenescompra');
         $orden = $this->oc->findWithDetalle($id);
 
+        if (!$orden) {
+            $_SESSION['error'] = 'La orden de compra #' . (int)$id . ' no existe.';
+            header('Location: ' . BASE_URL . '/ordenescompra');
+            exit;
+        }
+
         require_once BASE_PATH . '/app/models/Facturacompra.php';
         $facturaModel = new FacturaCompra();
 

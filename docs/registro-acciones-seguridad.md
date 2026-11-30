@@ -243,6 +243,15 @@ Se quitaron los `use function Safe\error_log;` de `Cliente`, `Cuentacorrientecli
 - **1.10 Warnings:** `$alertasStock` fuera del `compact` y `stock_actual` → `stock` en el dashboard.
 - **Tests locales:** PasswordPolicy (corta/sin número/válida), LoginAttempt (0→1→0), timeout (sesión expirada), session_version (mismatch cierra), handler de excepciones (página 500), `php -l` en 318 archivos.
 
+### 30/11/2026 — Correcciones OC y remito desde NP
+
+- **OC inexistente:** `OrdenescompraController::show()` ahora valida `findWithDetalle()` y redirige a `/ordenescompra` con el error “La orden de compra #X no existe” en vez de renderizar una vista vacía.
+- **Causa raíz de listados vacíos:** `views/layout/menu.php` usaba `$items` en el mismo scope que la vista (se incluye con `require` desde el header) y pisaba el `$items` que pasaba el controlador. Afectaba a OC, proveedores, materias primas, listas de precios, categorías y unidades. Se aisló todo el menú en una función anónima y se prefijaron las variables del header (`$headerEmpresa`, `$headerUser`, `$headerLogoPath`).
+- **Listado de OC:** `OrdenCompra::all()` usa `LEFT JOIN proveedores` y muestra `Proveedor #N` si el proveedor ya no existe, para no perder órdenes del listado. La vista resuelve el id con fallbacks (`id`, `id_orden_compra`, `id_oc`, `orden_compra_id`, etc.), muestra la fila aunque falte el id (con las acciones deshabilitadas) y tiene un estado vacío explícito. Se quitaron los `error_log` que volcaban la OC y su detalle.
+- **Remito desde NP:** `views/remitos_salida/form.php` no incluía `csrf_token`; se agregó. El middleware CSRF global bloqueaba el POST.
+- **Validaciones del remito:** `create($npId)` valida primero que la NP exista, luego cliente activo y estado APROBADA, antes de acceder a sus datos. Se quitaron logs de `$np`/`$_POST` completos.
+- Verificado local: OC 8 renderiza; OC 999999 redirige con warning; el formulario de remito de la NP 11 renderiza un token de 64 caracteres. Request completo de `/ordenescompra`: DmTech 19 filas (incluye la OC 29), Pistachos 6 filas y Gefamec estado vacío; `/proveedores`, `/materiasprimas` y `/listasprecios` sin warnings.
+
 ---
 
 ## Estado de despliegue
