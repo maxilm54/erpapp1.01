@@ -124,6 +124,7 @@ class Auth{
         }
 
         $_SESSION['tenant_rol'] = strtoupper((string)($rolClave ?: ($_SESSION['user_rol'] ?? 'USUARIO')));
+        $_SESSION['last_activity'] = time();
         self::resetRolEfectivo();
 
         if (function_exists('configurarLogPhp')) {
@@ -194,12 +195,44 @@ class Auth{
         return self::getRolEfectivo() === 'VISITOR';
     }
 
+    private static function esAjax(): bool
+    {
+        return strtolower($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '') === 'fetch'
+            || str_contains($_SERVER['HTTP_ACCEPT'] ?? '', 'application/json');
+    }
+
     public static function requireLogin(): void
     {
         if (!self::check()) {
             header('Location: ' . BASE_URL . '/auth/login');
             exit;
         }
+
+        // Expirar por inactividad (30 min por defecto, configurable).
+        $timeout = defined('SESSION_IDLE_TIMEOUT') ? (int)SESSION_IDLE_TIMEOUT : 1800;
+        if (isset($_SESSION['last_activity'])
+            && (time() - (int)$_SESSION['last_activity']) > $timeout) {
+            self::clearTenant();
+            unset(
+                $_SESSION['user_id'],
+                $_SESSION['user_nombre'],
+                $_SESSION['user_rol'],
+                $_SESSION['tenant_rol'],
+                $_SESSION['last_activity']
+            );
+            $_SESSION['error'] = 'Tu sesión expiró por inactividad. Volvé a iniciar sesión.';
+
+            if (self::esAjax()) {
+                http_response_code(401);
+                header('Content-Type: application/json');
+                echo json_encode(['ok' => false, 'error' => 'Sesión expirada']);
+                exit;
+            }
+
+            header('Location: ' . BASE_URL . '/auth/login');
+            exit;
+        }
+        $_SESSION['last_activity'] = time();
 
         // Revalidar en cada request: si desactivaron al usuario, la sesion
         // muere aunque el ID siga en la cookie.
@@ -216,6 +249,29 @@ class Auth{
             }
             header('Location: ' . BASE_URL . '/auth/login');
             exit;
+        }
+
+        // Si cambio la contraseña, la version de sesion se incrementa y las
+        // sesiones viejas (otros navegadores) quedan invalidadas.
+        $sessionVersion = (int)($user['session_version'] ?? 1);
+        if (isset($_SESSION['session_version'])) {
+            if ((int)$_SESSION['session_version'] !== $sessionVersion) {
+                self::clearTenant();
+                unset($_SESSION['user_id'], $_SESSION['user_nombre'], $_SESSION['user_rol'], $_SESSION['tenant_rol'], $_SESSION['last_activity']);
+                $_SESSION['error'] = 'Tu contraseña cambió. Volvé a iniciar sesión.';
+
+                if (self::esAjax()) {
+                    http_response_code(401);
+                    header('Content-Type: application/json');
+                    echo json_encode(['ok' => false, 'error' => 'Sesión expirada']);
+                    exit;
+                }
+
+                header('Location: ' . BASE_URL . '/auth/login');
+                exit;
+            }
+        } else {
+            $_SESSION['session_version'] = $sessionVersion;
         }
 
         // Si hay un tenant en sesion, verificar que el usuario siga asignado

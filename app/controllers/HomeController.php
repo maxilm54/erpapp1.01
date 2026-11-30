@@ -140,7 +140,6 @@ class HomeController extends Controller
             'totalVendido',
             'topProducidos',
             'totalProducido',
-            'alertasStock',
             'productosStock',
             'materiasPrimasStock'
         ));

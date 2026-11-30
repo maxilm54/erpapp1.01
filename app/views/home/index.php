@@ -106,7 +106,7 @@
             <?php
                 if($mp['stock_critico']>$mp['stock']){
                     $estado = StockHelper::estado(
-                    $mp['stock_actual'],
+                    $mp['stock'],
                     $mp['stock_minimo'],
                     $mp['stock_critico'],
                     0

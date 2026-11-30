@@ -106,24 +106,39 @@ class Adjunto extends Model
                 . implode(', ', $permitidas));
         }
 
-        $mime = mb_substr((string)($file['type'] ?? ''), 0, 100);
-        if (self::esModuloAbm($modulo) && function_exists('finfo_open')) {
+        $mimeCliente = mb_substr((string)($file['type'] ?? ''), 0, 100);
+        $mimeReal = '';
+
+        if (function_exists('finfo_open')) {
             $finfo = new finfo(FILEINFO_MIME_TYPE);
             $mimeReal = (string)$finfo->file((string)$file['tmp_name']);
+        }
+
+        if ($mimeReal !== '') {
+            $peligrosos = [
+                'text/html', 'application/xhtml+xml', 'image/svg+xml',
+                'application/javascript', 'text/javascript',
+                'application/x-php', 'text/x-php',
+            ];
+            if (in_array($mimeReal, $peligrosos, true)) {
+                throw new Exception('El contenido del archivo no es válido como adjunto.');
+            }
+        }
+
+        if (self::esModuloAbm($modulo)) {
             $mimesOk = [
                 'pdf'  => ['application/pdf'],
                 'jpg'  => ['image/jpeg'],
                 'jpeg' => ['image/jpeg'],
                 'png'  => ['image/png'],
             ][$ext] ?? [];
-            if ($mimesOk && !in_array($mimeReal, $mimesOk, true)) {
+            if ($mimesOk && $mimeReal !== '' && !in_array($mimeReal, $mimesOk, true)) {
                 throw new Exception('El contenido del archivo no coincide con su extension (.'
                     . $ext . ').');
             }
-            if ($mimeReal !== '') {
-                $mime = $mimeReal;
-            }
         }
+
+        $mime = $mimeReal !== '' ? $mimeReal : $mimeCliente;
 
         $dir = empresaStoragePath('adjuntos/' . strtoupper($modulo) . '/' . $documentoId);
         if (!is_dir($dir)) {

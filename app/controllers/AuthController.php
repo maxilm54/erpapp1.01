@@ -1,6 +1,7 @@
 <?php
 require_once BASE_PATH.'/app/core/Controller.php';
 require_once BASE_PATH.'/app/models/User.php';
+require_once BASE_PATH.'/app/models/LoginAttempt.php';
 require_once BASE_PATH.'/app/core/Csrf.php';
 require_once BASE_PATH.'/app/helpers/MailHelper.php';
 require_once BASE_PATH.'/app/core/Role.php';
@@ -64,26 +65,42 @@ class AuthController extends Controller{
                 exit;
             }
 
-            $userModel = new User();
-            $user = $userModel->findByEmail($_POST['email']);
+            $email    = trim((string)($_POST['email'] ?? ''));
+            $password = (string)($_POST['password'] ?? '');
+            $ip       = (string)($_SERVER['REMOTE_ADDR'] ?? '');
+            $intentos = new LoginAttempt();
 
-            if (!$user || !$user['email_verificado']) {
-                error_log('Intento de inicio de sesion con credenciales inválidas o email no verificado: ' . $_POST['email']);
-                $_SESSION['error'] = 'Credenciales inválidas o email no verificado.';
-                header('Location: ' . BASE_URL . '/auth/login');
-                exit;
+            try {
+                if ($intentos->contarFallos($email, $ip) >= 5) {
+                    error_log('Login bloqueado por demasiados intentos desde ' . $ip);
+                    $_SESSION['error'] = 'Demasiados intentos fallidos. Esperá 15 minutos e intentá de nuevo.';
+                    header('Location: ' . BASE_URL . '/auth/login');
+                    exit;
+                }
+            } catch (Throwable $e) {
+                // Migracion 008 pendiente: no bloquear el login.
             }
 
-            if (!password_verify($_POST['password'], $user['password_hash'])) {
+            $userModel = new User();
+            $user = $userModel->findByEmail($email);
+
+            if (!$user || !$user['email_verificado']
+                || !password_verify($password, $user['password_hash'])
+                || (int)($user['activo'] ?? 0) !== 1) {
+                try {
+                    $intentos->registrar($email, $ip, false);
+                } catch (Throwable $e) {
+                    // Sin tabla de intentos: el login sigue funcionando.
+                }
+                error_log('Login fallido desde ' . $ip);
                 $_SESSION['error'] = 'Credenciales inválidas.';
                 header('Location: ' . BASE_URL . '/auth/login');
                 exit;
             }
 
-            if ((int)($user['activo'] ?? 0) !== 1) {
-                $_SESSION['error'] = 'Credenciales inválidas o usuario desactivado.';
-                header('Location: ' . BASE_URL . '/auth/login');
-                exit;
+            try {
+                $intentos->limpiar($email, $ip);
+            } catch (Throwable $e) {
             }
 
             // Login valido - regenerar el ID para evitar fijacion de sesion.
@@ -91,6 +108,8 @@ class AuthController extends Controller{
             $_SESSION['user_id'] = $user['id'];
             $_SESSION['user_nombre'] = $user['nombre'];
             $_SESSION['user_rol'] = $user['rol'];
+            $_SESSION['session_version'] = (int)($user['session_version'] ?? 1);
+            $_SESSION['last_activity'] = time();
 
             // El modal de notificaciones se muestra una vez por inicio de sesion
             $_SESSION['ver_notificaciones'] = true;

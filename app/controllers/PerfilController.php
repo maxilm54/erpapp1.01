@@ -3,6 +3,7 @@ require_once BASE_PATH . '/app/core/Controller.php';
 require_once BASE_PATH . '/app/core/Role.php';
 require_once BASE_PATH . '/app/models/User.php';
 require_once BASE_PATH . '/app/models/Notificacion.php';
+require_once BASE_PATH . '/app/helpers/PasswordPolicy.php';
 
 /**
  * "Mi Perfil": el usuario logueado ve y edita sus propios datos.
@@ -61,10 +62,13 @@ class PerfilController extends Controller
                 exit;
             }
 
-            if ($password !== '' && strlen($password) < 6) {
-                $_SESSION['error'] = 'La contrasena debe tener al menos 6 caracteres.';
-                header('Location: ' . BASE_URL . '/perfil');
-                exit;
+            if ($password !== '') {
+                $errorPassword = PasswordPolicy::validar($password);
+                if ($errorPassword !== null) {
+                    $_SESSION['error'] = $errorPassword;
+                    header('Location: ' . BASE_URL . '/perfil');
+                    exit;
+                }
             }
 
             if ($password !== '' && $password !== $confirm) {
@@ -83,6 +87,13 @@ class PerfilController extends Controller
             // Propagar el cambio a la copia del usuario en cada empresa (FK + nombre visible)
             foreach ($this->userModel->getTenantsForUser((int)$userId) as $t) {
                 $this->userModel->syncToTenant((int)$userId, $t['dbname'], $t['host'] ?: 'localhost');
+            }
+
+            // El cambio de contraseña incrementa session_version; mantener
+            // viva esta sesión y cerrar las demás.
+            $fresh = $this->userModel->findById((int)$userId);
+            if ($fresh) {
+                $_SESSION['session_version'] = (int)($fresh['session_version'] ?? 1);
             }
 
             $_SESSION['success'] = 'Perfil actualizado correctamente.';

@@ -65,6 +65,15 @@
 3. Asignar el permiso en **Empresa → Roles** a los roles que corresponda.
 4. Probar con un rol **con** y **sin** permiso: el menú debe ocultarlo y el Router debe denegar la URL directa. Si falta el catálogo, el Router usa el módulo del controlador y `editar` por defecto (y lo loguea).
 
+## Seguridad de login y sesión
+
+- **Rate limit:** `login_attempts` (master **008**) + `LoginAttempt`: 5 fallos por email+IP en 15 minutos bloquean el login; los mensajes son genéricos para no enumerar cuentas.
+- **Contraseñas:** `app/helpers/PasswordPolicy.php` exige mínimo 12, al menos una letra y un número, y rechaza una lista corta de claves comunes. Usarlo en altas y cambios (`EmpresaController`, `UsersController`, `PerfilController`).
+- **Timeout:** `SESSION_IDLE_TIMEOUT` (1800 s por defecto, configurable en `.env`). `Auth::requireLogin()` cierra la sesión por inactividad; los fetch reciben 401 JSON.
+- **Cambio de contraseña:** `users.session_version` (master **009**). `User::updateUser()` lo incrementa cuando hay password y `Auth::requireLogin()` invalida las sesiones viejas (otros navegadores).
+- **Errores:** `bootstrap.php` registra `set_exception_handler` + shutdown para fatales; se loguea en `storage/` y se muestra `views/errors/500.php`, nunca el stack trace.
+- **Adjuntos:** `finfo` real en todos los módulos, bloqueo de HTML/XHTML/SVG/JS, descarga como `attachment` salvo PDF/imágenes verificadas y `X-Content-Type-Options: nosniff`.
+
 ## Routing y naming
 
 - URL: `?url=controller/método/param1/param2`. El controlador es `ucfirst(primer segmento) . 'Controller'` y su archivo debe estar en `app/controllers/` con ese nombre exacto (`materiasprimas` → `MateriasprimasController`).

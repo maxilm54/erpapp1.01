@@ -100,10 +100,13 @@ class AdjuntosController extends Controller
         }
 
         $ext = strtolower(pathinfo($adj['nombre_original'], PATHINFO_EXTENSION));
-        $inline = in_array($ext, ['pdf', 'jpg', 'jpeg', 'png', 'gif', 'webp', 'txt'], true);
         $mime = $adj['mime'] ?: 'application/octet-stream';
+        $mimesInline = ['application/pdf', 'image/jpeg', 'image/png', 'image/gif', 'image/webp'];
+        $inline = in_array($ext, ['pdf', 'jpg', 'jpeg', 'png', 'gif', 'webp'], true)
+            && in_array($mime, $mimesInline, true);
 
-        header('Content-Type: ' . $mime);
+        header('X-Content-Type-Options: nosniff');
+        header('Content-Type: ' . ($inline ? $mime : 'application/octet-stream'));
         header('Content-Length: ' . filesize($ruta));
         header('Content-Disposition: ' . ($inline ? 'inline' : 'attachment')
             . '; filename="' . rawurlencode($adj['nombre_original']) . '"');

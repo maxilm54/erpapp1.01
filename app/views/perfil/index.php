@@ -33,14 +33,14 @@
                     <div class="mb-3">
                         <label for="password" class="form-label">Nueva contrasena</label>
                         <input type="password" class="form-control" id="password" name="password"
-                               minlength="6" autocomplete="new-password"
+                               minlength="12" autocomplete="new-password"
                                placeholder="Dejalo vacio para no cambiarla">
                     </div>
 
                     <div class="mb-3">
                         <label for="password_confirm" class="form-label">Repetir contrasena</label>
                         <input type="password" class="form-control" id="password_confirm" name="password_confirm"
-                               minlength="6" autocomplete="new-password"
+                               minlength="12" autocomplete="new-password"
                                placeholder="Dejalo vacio para no cambiarla">
                     </div>
 

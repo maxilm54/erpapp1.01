@@ -3,6 +3,7 @@ require_once BASE_PATH.'/app/core/Controller.php';
 require_once BASE_PATH.'/app/models/Tenant.php';
 require_once BASE_PATH.'/app/models/User.php';
 require_once BASE_PATH.'/app/core/Csrf.php';
+require_once BASE_PATH.'/app/helpers/PasswordPolicy.php';
 
 /**
  * Controller para gestion de empresa por parte del tenant admin/usuario.
@@ -165,6 +166,23 @@ class EmpresaController extends Controller{
                 exit;
             }
 
+            if (function_exists('finfo_open')) {
+                $finfo = new finfo(FILEINFO_MIME_TYPE);
+                $mime = (string)$finfo->file($_FILES['logo']['tmp_name']);
+                $mimes = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
+                if (!in_array($mime, $mimes, true)) {
+                    $_SESSION['error'] = 'El contenido del logo no es una imagen válida.';
+                    header('Location: ' . BASE_URL . '/empresa/edit');
+                    exit;
+                }
+            }
+
+            if (@getimagesize($_FILES['logo']['tmp_name']) === false) {
+                $_SESSION['error'] = 'El archivo no es una imagen válida.';
+                header('Location: ' . BASE_URL . '/empresa/edit');
+                exit;
+            }
+
             $filename = 'logo.' . $ext;
             $dest = $uploadDir . '/' . $filename;
 
@@ -255,8 +273,9 @@ class EmpresaController extends Controller{
                 exit;
             }
 
-            if (strlen($password) < 6) {
-                $_SESSION['error'] = 'La contrasena debe tener al menos 6 caracteres.';
+            $errorPassword = PasswordPolicy::validar($password);
+            if ($errorPassword !== null) {
+                $_SESSION['error'] = $errorPassword;
                 header('Location: ' . BASE_URL . '/empresa/create-user');
                 exit;
             }
@@ -493,10 +512,13 @@ class EmpresaController extends Controller{
                 ? $rolClave
                 : 'USUARIO';
 
-            if (!empty($password) && strlen($password) < 6) {
-                $_SESSION['error'] = 'La contrasena debe tener al menos 6 caracteres.';
-                header('Location: ' . BASE_URL . "/empresa/edit-user/{$userId}");
-                exit;
+            if (!empty($password)) {
+                $errorPassword = PasswordPolicy::validar($password);
+                if ($errorPassword !== null) {
+                    $_SESSION['error'] = $errorPassword;
+                    header('Location: ' . BASE_URL . "/empresa/edit-user/{$userId}");
+                    exit;
+                }
             }
 
             $userModel->updateUser($userId, [

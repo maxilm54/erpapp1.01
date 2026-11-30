@@ -21,8 +21,8 @@
         <label class="form-label">Contraseña <?= $user ? '(dejar vacío para no cambiar)' : '' ?></label>
         <input class="form-control" name="password" type="password"
                <?= $user ? '' : 'required' ?>
-               minlength="6"
-               placeholder="Mínimo 6 caracteres">
+               minlength="12"
+               placeholder="Mínimo 12 caracteres">
     </div>
 
     <div class="mb-3">

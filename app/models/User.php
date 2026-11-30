@@ -115,7 +115,21 @@ class User extends Model{
         $params[':id'] = $id;
 
         $stmt = $this->db->prepare($sql);
-        return $stmt->execute($params);
+        $ok = $stmt->execute($params);
+
+        // La version de sesion se incrementa aparte para no romper el update
+        // si la migracion 009 todavia no corrio.
+        if ($ok && !empty($data['password'])) {
+            try {
+                $this->db->prepare(
+                    "UPDATE users SET session_version = session_version + 1 WHERE id = :id"
+                )->execute(['id' => $id]);
+            } catch (Throwable $e) {
+                // Migracion 009 pendiente: las sesiones se invalidan al desplegarla.
+            }
+        }
+
+        return $ok;
     }
 
     public function deleteUser(int $id): bool{

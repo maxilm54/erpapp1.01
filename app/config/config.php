@@ -12,6 +12,8 @@ define('SMTP_SECURE', env('SMTP_SECURE'));
 define('SMTP_FROM', env('SMTP_FROM'));
 define('SMTP_FROM_NAME', env('SMTP_FROM_NAME'));
 define('FECHA_ACTUAL', date("Y-m-d H:i:s"));
+// Minutos de inactividad antes de cerrar la sesion (el .env puede pisarlo).
+define('SESSION_IDLE_TIMEOUT', (int)env('SESSION_IDLE_TIMEOUT', 1800));
 
 /**
  * Retorna configuración del sistema.

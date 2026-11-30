@@ -234,6 +234,15 @@ Se quitaron los `use function Safe\error_log;` de `Cliente`, `Cuentacorrientecli
 - **Documentación:** el alta de módulos en `app/config/permisos.php` quedó como paso obligatorio en `AGENTS.md`, `CONTEXT.md` y `README.md`.
 - `php -l` en **318 archivos: 0 errores**.
 
+### 30/11/2026 — 1.5, 1.7, 1.8, 1.9 y 1.10
+
+- **1.5 Adjuntos:** `finfo` para todos los módulos, bloqueo de `text/html`, XHTML, SVG y JavaScript, MIME real guardado en la BD; descarga con `X-Content-Type-Options: nosniff` y `attachment` salvo PDF/imágenes verificadas. Logo de empresa con MIME real + `getimagesize`.
+- **1.7 Login:** tabla master `login_attempts` (migración **008**), 5 fallos por email+IP en 15 minutos; mensajes genéricos para no enumerar cuentas. `PasswordPolicy`: mínimo 12, letra y número, lista corta de claves comunes; `minlength` de los formularios actualizado.
+- **1.8 Sesión:** `SESSION_IDLE_TIMEOUT` (30 min, configurable por `.env`), respuesta JSON 401 para AJAX. `users.session_version` (migración master **009**): cambiar la contraseña incrementa la versión y `Auth::requireLogin` cierra las sesiones viejas.
+- **1.9 Errores:** `set_exception_handler` + shutdown para fatales, log en el storage y página 500 genérica; nunca se muestra el stack trace.
+- **1.10 Warnings:** `$alertasStock` fuera del `compact` y `stock_actual` → `stock` en el dashboard.
+- **Tests locales:** PasswordPolicy (corta/sin número/válida), LoginAttempt (0→1→0), timeout (sesión expirada), session_version (mismatch cierra), handler de excepciones (página 500), `php -l` en 318 archivos.
+
 ---
 
 ## Estado de despliegue
@@ -245,11 +254,13 @@ Se quitaron los `use function Safe\error_log;` de `Cliente`, `Cuentacorrientecli
 1. **Backup** de la master y los tenants.
 2. **Pull + `composer install`** (en producción ya está: dompdf 3.1.6 / phpspreadsheet 5.12.0).
 3. **Admin → Migraciones:** aplicar **053** a todos los tenants.
-4. **Admin → Migraciones → Master:** aplicar **007** (`user_tenant.rol_clave` + backfill desde `users.rol`).
+4. **Admin → Migraciones → Master:** aplicar **007** (`user_tenant.rol_clave` + backfill), **008** (`login_attempts`) y **009** (`users.session_version`).
 5. **Primer request de cada tenant:** `Rol::asegurarSistema()` crea ADMIN/USUARIO/GERENTE_FINANCIERO/VISITOR y sus permisos por defecto.
 6. **Verificar:**
    - `SELECT id, dbname, schema_version FROM app_master.tenants;` → 53.
    - `SELECT user_id, tenant_id, rol_clave FROM app_master.user_tenant;` → backfill completo.
+   - `SELECT version, filename FROM app_master.master_migrations ORDER BY version;` → incluye 7, 8 y 9.
+   - `SHOW COLUMNS FROM app_master.users LIKE 'session_version';` y `SHOW TABLES FROM app_master LIKE 'login_attempts';`.
    - En cada tenant: `SELECT clave, nombre FROM roles;` → 4 roles de sistema.
    - Login ADMIN → menú completo; USUARIO → operaciones, sin finanzas/admin; GERENTE → finanzas + operación R; VISITOR → operación R, sin finanzas.
    - Empresa → Roles: crear un rol custom, asignarlo en Empresa → Usuarios y probar que no puede aprobar/editar según lo configurado.
@@ -342,11 +353,13 @@ Si los tres casos funcionan, la baja de usuarios queda cerrada.
 
 | ID | Acción | Estado |
 |---|---|---|
-| 1.1 | RBAC dinámico: roles por tenant, permisos `modulo.accion`, menú y middleware | ✅ Implementado; falta desplegar y correr migraciones 053/007 en producción |
-| 1.4 | Barrido de `e()` en el resto de las vistas (remitos, NP, presupuestos, devoluciones, PDFs) | ⬜ |
-| 1.5 | Adjuntos: MIME real siempre, `attachment` por defecto, `nosniff` | ⬜ |
-| 1.7 | Rate limit de login + política de contraseñas + MFA para SUPERADMIN | ⬜ |
-| 1.9 | Logs fuera del webroot + manejador global de errores | 🟡 Logs PHP por tenant listos (`configurarLogPhp`); falta manejador global |
+| 1.1 | RBAC dinámico: roles por tenant, permisos `modulo.accion`, menú y middleware | ✅ Implementado y verificado en producción (053/007) |
+| 1.4 | Barrido de `e()` en el resto de las vistas (remitos, NP, presupuestos, devoluciones, PDFs) | ⬜ Próximo paso |
+| 1.5 | Adjuntos: MIME real siempre, `attachment` por defecto, `nosniff` | ✅ Código listo; falta desplegar y probar |
+| 1.7 | Rate limit de login + política de contraseñas + MFA para SUPERADMIN | 🟡 Rate limit (5/15 min) y PasswordPolicy 12 listos; MFA pendiente |
+| 1.8 | Timeout de sesión + invalidar al cambiar contraseña | ✅ Timeout 30 min + `session_version` (cambio de contraseña cierra sesiones viejas) |
+| 1.9 | Logs fuera del webroot + manejador global de errores | ✅ Logs por tenant + manejador de excepciones/fatales con página 500 |
+| 1.10 | Warnings/deprecated | ✅ `$alertasStock` y `stock_actual` corregidos |
 | 2.3 | Tabla `audit_log` + alertas de eventos de seguridad | ⬜ |
 
 ---

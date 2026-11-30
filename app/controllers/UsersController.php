@@ -4,6 +4,7 @@ require_once BASE_PATH.'/app/models/User.php';
 require_once BASE_PATH.'/app/models/Tenant.php';
 require_once BASE_PATH.'/app/core/Csrf.php';
 require_once BASE_PATH.'/app/core/Role.php';
+require_once BASE_PATH.'/app/helpers/PasswordPolicy.php';
 
 class UsersController extends Controller{
 
@@ -69,8 +70,9 @@ class UsersController extends Controller{
                 exit;
             }
 
-            if (strlen($password) < 6) {
-                $_SESSION['error'] = 'La contraseña debe tener al menos 6 caracteres.';
+            $errorPassword = PasswordPolicy::validar($password);
+            if ($errorPassword !== null) {
+                $_SESSION['error'] = $errorPassword;
                 header('Location: ' . BASE_URL . '/users/create');
                 exit;
             }
@@ -170,10 +172,13 @@ class UsersController extends Controller{
                 exit;
             }
 
-            if (!empty($password) && strlen($password) < 6) {
-                $_SESSION['error'] = 'La contraseña debe tener al menos 6 caracteres.';
-                header('Location: ' . BASE_URL . "/users/edit/{$id}");
-                exit;
+            if (!empty($password)) {
+                $errorPassword = PasswordPolicy::validar($password);
+                if ($errorPassword !== null) {
+                    $_SESSION['error'] = $errorPassword;
+                    header('Location: ' . BASE_URL . "/users/edit/{$id}");
+                    exit;
+                }
             }
 
             $userModel->updateUser($id, [
