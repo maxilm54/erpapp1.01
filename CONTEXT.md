@@ -452,6 +452,20 @@ La anulación revierte según el estado: si está en tránsito devuelve al orige
 
 ## Cómo Agregar un Módulo Nuevo
 
+### 0. Registrar el módulo en el catálogo de permisos (obligatorio)
+
+Antes del ABM, agregá el módulo en **`app/config/permisos.php`**:
+
+- **`modulos`**: clave, label, grupo y acciones (`ver`, `crear`, `editar`, `eliminar`, etc.). Si es exclusivo de ADMIN, `solo_admin => true`.
+- **`menu`**: grupo e ítem(s) con `url` y `permiso` (normalmente `modulo.ver`; los "Nuevo" usan `modulo.crear`).
+- **`controladores`**: `NuevoController => nuevo`.
+- **`acciones_metodo`** / **`controladores_metodos`**: mapear los métodos que no siguen la convención (`index => ver`, `store => crear`, `delete => eliminar`, `aprobar => aprobar`, `anular => anular`, etc.). Para módulos con submenús (como Contabilidad) usar `controladores_metodos`.
+- **`defaults`**: si el módulo debe venir habilitado por defecto para USUARIO/GERENTE/VISITOR, agregarlo a los arrays correspondientes. ADMIN lo tiene implícito.
+
+Después, en **Empresa → Roles**, asigná el permiso a los roles que corresponda.
+
+Si falta este paso, el menú no muestra el módulo y el Router lo mapea al módulo del controlador con la acción `editar` por defecto (y lo loguea). No se puede considerar una ruta protegida.
+
 ### 1. Modelo (`app/models/NuevoModelo.php`)
 
 ```php

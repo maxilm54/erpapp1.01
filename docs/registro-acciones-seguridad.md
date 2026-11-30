@@ -230,6 +230,8 @@ Se quitaron los `use function Safe\error_log;` de `Cliente`, `Cuentacorrientecli
 - Menú dinámico `views/layout/menu.php`; se probó que ADMIN ve todo, USUARIO no ve finanzas/admin, GERENTE ve finanzas + operación R y VISITOR no ve finanzas.
 - Rol custom de prueba: podía crear presupuestos pero no aprobarlos, remitir pero no editar NP, y no veía usuarios/roles. Se eliminó al terminar.
 - **Fix:** `function_exists('Auth')` → `class_exists('Auth')` en `config.php`, `Access` y `Rol`; antes `config('empresa')` y `empresaLog()` caían siempre al fallback.
+- **Fix logo:** el header concatenaba `empresaUploadUrl('img_config')` + `config('empresa')['logo']` (que ya es una URL completa), duplicando el prefijo. Ahora usa directamente `config('empresa')['logo']`.
+- **Documentación:** el alta de módulos en `app/config/permisos.php` quedó como paso obligatorio en `AGENTS.md`, `CONTEXT.md` y `README.md`.
 - `php -l` en **318 archivos: 0 errores**.
 
 ---

@@ -219,29 +219,32 @@ app/
 
 | Rol | Constante | Descripción |
 |-----|-----------|------------|
-| Superadmin | `SUPERADMIN` | Acceso total: gestión de tenants, usuarios, migraciones. **No accede a los módulos de tenant** (`Auth::requireTenant()` lo redirige al panel admin). |
-| Administrador | `ADMIN` | Admin de la empresa (tenant): ABM, ventas, compras, stock, cobros, contabilidad. Puede administrar los usuarios de su empresa. |
-| Operario | `USUARIO` | Acceso a módulos operativos: ABM, ventas, compras, stock, cobros. |
-| Gerente Financiero | `GERENTE_FINANCIERO` | Acceso a módulo SDCOMP (comprobantes internos) + visualización. |
-| Visor | `VISITOR` | Solo lectura (pendiente de implementación completa). |
+| Superadmin | `SUPERADMIN` | Acceso total a la instalación: tenants, usuarios, migraciones y CtaCte de empresas. **No accede a los módulos de tenant** (`Auth::requireTenant()` lo redirige al panel admin). |
+| Administrador | `ADMIN` | Admin de una empresa: todo el tenant, incluidos usuarios y roles. Es **inmutable** y solo lo asigna el superadmin desde `/users`. |
+| Operario | `USUARIO` | Operación: ABM, ventas, compras, stock, producción y recetas. Sin finanzas, sin administración de usuarios/roles y sin empresa/configuración. |
+| Gerente Financiero | `GERENTE_FINANCIERO` | Finanzas en escritura (ctacte, cobros, cheques, contabilidad, gastos, facturas, órdenes de pago, SDCOMP, impuestos) y el resto de la operación en solo lectura. |
+| Visor | `VISITOR` | Solo lectura sobre módulos operativos. **Finanzas bloqueadas**, sin administración. |
+| Roles custom | (clave del tenant) | Cada empresa puede crear roles propios y elegir menú/submenú y acciones en **Empresa → Roles**. |
 
-> `SUPERADMIN` y `ADMIN` son roles **distintos**: el primero administra la instalación (tenants) y **no accede a los módulos de tenant**; el segundo administra una empresa. Definidos en `app/core/Role.php`.
+> `SUPERADMIN` y `ADMIN` son roles **distintos**: el primero administra la instalación (tenants) y **no accede a los módulos de tenant**; el segundo administra una empresa. El rol efectivo de un usuario **por empresa** sale de `user_tenant.rol_clave`; `users.rol` es solo el fallback global.
 
-### Permisos por Rol
+### Permisos dinámicos por empresa
 
-| Módulo | SUPERADMIN | ADMIN | USUARIO | GERENTE_FINANCIERO |
-|--------|-----------|-------|---------|-------------------|
-| ABM (clientes, productos, etc.) | ❌ | ✅ | ✅ | ❌ |
-| Ventas (NP, remitos) | ❌ | ✅ | ✅ | ❌ |
-| Compras (OC, ingresos) | ❌ | ✅ | ✅ | ❌ |
-| Stock | ❌ | ✅ | ✅ | ❌ |
-| Producción | ❌ | ✅ | ✅ | ❌ |
-| Cobros | ❌ | ✅ | ✅ | ❌ |
-| Contabilidad | ❌ | ✅ | ✅ | ❌ |
-| Cta. Corriente | ❌ | ✅ | ✅ | ❌ |
-| SDCOMP (comprobantes internos) | ❌ | ✅ | ❌ | ✅ |
-| Admin global (tenants, usuarios, migraciones) | ✅ | ❌ | ❌ | ❌ |
-| Empresa (info, usuarios propios) | ❌ | ✅ | ✅ | ❌ |
+Los permisos ya no son una matriz fija: cada tenant tiene roles y permisos en su propia BD (`roles` + `roles_permisos`), y el rol del usuario en esa empresa se guarda en `user_tenant.rol_clave`. Un permiso es `modulo.accion` (ej. `presupuestos.crear`, `presupuestos.aprobar`, `remitossalida.crear`, `notaspedido.editar`).
+
+Defaults de los roles de sistema (W = escritura, R = solo lectura, — = sin acceso):
+
+| Módulos | ADMIN | USUARIO | GERENTE | VISITOR |
+|---|---|---|---|---|
+| Operación: ABM, ventas, compras, stock, producción, recetas, adjuntos | W | W | R | R |
+| Finanzas: ctacte, cobros, cheques, contabilidad, créditos, gastos, facturas compra, órdenes pago, SDCOMP, cta cte empresa, impuestos | W | — | W | — |
+| Listas de precios | W | R | R | R |
+| Empresa, Configuraciones, Email, Numeradores | W | — | — | — |
+| Usuarios y Roles | W (solo ADMIN) | — | — | — |
+| Home y Perfil | W | W | W | W |
+| Panel global (tenants, migraciones) | SUPERADMIN | — | — | — |
+
+> **Nuevo módulo:** además de controlador, modelo y vista, hay que registrarlo en `app/config/permisos.php` (`modulos`, `menu`, `controladores` y `acciones_metodo`/`controladores_metodos` si el método no sigue la convención). Si falta, el menú no lo muestra y el Router lo mapea al módulo del controlador con la acción `editar` por defecto (y lo loguea). Después se asignan los permisos en **Empresa → Roles**.
 
 ---
 

@@ -27,9 +27,10 @@
     <a href="<?= BASE_URL ?>" class="text-light text-decoration-none">
     <?php
     $logoPath = empresaLogoPath();
-    if ($logoPath && file_exists($logoPath)):
+    $empresa = config('empresa');
+    if ($logoPath && file_exists($logoPath) && !empty($empresa['logo'])):
     ?>
-        <img src="<?= empresaUploadUrl('img_config') ?>/<?= htmlspecialchars(config('empresa')['logo'] ?? '') ?>"
+        <img src="<?= e($empresa['logo']) ?>"
              alt="Logo" style="height: 30px; margin-right: 5px; vertical-align: middle;">
     <?php else: ?>
         <i class="bi bi-building"></i>

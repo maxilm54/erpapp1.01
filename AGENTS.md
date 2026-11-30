@@ -53,6 +53,18 @@
 - Al agregar un módulo/acción: agregarlo a `permisos.php` (módulos + menú + controladores/acciones). Si falta, el Router usa el módulo del controlador y la acción `editar` por defecto y lo loguea.
 - **Ojo:** usar `class_exists('Auth')`, no `function_exists('Auth')`. `Auth` es una clase; el chequeo viejo con `function_exists` hacía que `config('empresa')` y `empresaLog()` cayeran siempre al fallback.
 
+### Checklist al agregar un módulo o acción
+
+1. Controlador en `app/controllers/XxxController.php`, modelo y vista en `app/views/xxx/`.
+2. **Registrarlo en `app/config/permisos.php`**:
+   - `modulos`: clave, label, grupo y acciones.
+   - `menu`: grupo e ítem(s) con `url` y `permiso`.
+   - `controladores`: `XxxController => xxx`.
+   - `acciones_metodo` o `controladores_metodos`: métodos que no siguen la convención (`index => ver`, `store => crear`, `aprobar => aprobar`, etc.).
+   - `defaults` si debe venir habilitado para USUARIO/GERENTE/VISITOR (ADMIN lo tiene implícito).
+3. Asignar el permiso en **Empresa → Roles** a los roles que corresponda.
+4. Probar con un rol **con** y **sin** permiso: el menú debe ocultarlo y el Router debe denegar la URL directa. Si falta el catálogo, el Router usa el módulo del controlador y `editar` por defecto (y lo loguea).
+
 ## Routing y naming
 
 - URL: `?url=controller/método/param1/param2`. El controlador es `ucfirst(primer segmento) . 'Controller'` y su archivo debe estar en `app/controllers/` con ese nombre exacto (`materiasprimas` → `MateriasprimasController`).
