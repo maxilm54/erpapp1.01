@@ -22,7 +22,7 @@
             <tbody>
             <?php foreach ($presupuestos as $p): ?>
                 <tr>
-                    <td><?= $p['id'] ?></td>
+                    <td><?= (int)$p['id'] ?></td>
                     <td><?= htmlspecialchars($p['razon_social']) ?></td>
                     <td><?= date('d/m/Y', strtotime($p['created_at'])) ?></td>
                     <td><?= !empty($p['fecha_entrega']) ? date('d/m/Y', strtotime($p['fecha_entrega'])) : '&mdash;' ?></td>
@@ -46,23 +46,23 @@
                             : ($p['estado'] === 'ANULADO' ? 'danger' : 'secondary');
                         ?>
                         <span class="badge bg-<?= $badgeEstado ?>">
-                            <?= $p['estado'] ?>
+                            <?= e($p['estado']) ?>
                         </span>
                     </td>
                     <td class="text-center">
-                        <a href="<?= BASE_URL ?>/presupuestos/show/<?= $p['id'] ?>" class="btn btn-sm btn-info">
+                        <a href="<?= BASE_URL ?>/presupuestos/show/<?= (int)$p['id'] ?>" class="btn btn-sm btn-info">
                             Ver
                         </a>
 
                         <?php if ($p['estado'] === 'BORRADOR'): ?>
-                            <a href="<?= BASE_URL ?>/presupuestos/edit/<?= $p['id'] ?>" class="btn btn-sm btn-warning">
+                            <a href="<?= BASE_URL ?>/presupuestos/edit/<?= (int)$p['id'] ?>" class="btn btn-sm btn-warning">
                                 Editar
                             </a>
                         <?php endif; ?>
 
                         <?php if ($p['estado'] !== 'ANULADO' && empty($p['nota_pedido_id'])): ?>
                             <form method="POST"
-                                  action="<?= BASE_URL ?>/presupuestos/anular/<?= $p['id'] ?>"
+                                  action="<?= BASE_URL ?>/presupuestos/anular/<?= (int)$p['id'] ?>"
                                   class="d-inline"
                                   onsubmit="return confirm('¿Anular el presupuesto #<?= (int)$p['id'] ?>? Queda el registro y no se puede revertir.');">
                                 <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(Csrf::generate()) ?>">

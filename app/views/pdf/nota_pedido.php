@@ -61,7 +61,7 @@
     <table class="header-tabla">
         <tr>
             <td class="hdr-izq">
-                <img src="<?= $logo ?>">
+                <img src="<?= htmlspecialchars((string)($logo ?? ''), ENT_QUOTES, 'UTF-8') ?>">
                 <div class="empresa-nombre"><?= htmlspecialchars($empresa['nombre']) ?></div>
                 <div class="empresa-datos">
                     <?= htmlspecialchars($empresa['direccion']) ?><br>
@@ -83,7 +83,7 @@
                 </div>
             </td>
             <td class="hdr-der">
-                <div class="doc-numero">N° <?= $np['id'] ?></div>
+                <div class="doc-numero">N° <?= (int)$np['id'] ?></div>
                 <div class="doc-fecha">Fecha: <?= date('d/m/Y', strtotime($np['created_at'])) ?></div>
                 <?php if (!empty($np['fecha_entrega'])): ?>
                 <div class="doc-fecha">Entrega: <?= date('d/m/Y', strtotime($np['fecha_entrega'])) ?></div>

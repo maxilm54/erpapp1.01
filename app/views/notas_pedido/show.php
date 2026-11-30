@@ -15,11 +15,11 @@ if (!isset($soloRecetaLibre)) {
         && !empty($npProduccion['evaluacion']['elegible']);
 }
 ?>
-<h1>Nota de Pedido #<?= $np['id'] ?></h1>
+<h1>Nota de Pedido #<?= (int)$np['id'] ?></h1>
 
-<p><strong>Cliente:</strong> <?= $np['razon_social'] ?></p>
+<p><strong>Cliente:</strong> <?= e($np['razon_social']) ?></p>
 <p>
-    <strong>Estado:</strong> <?= $np['estado'] ?>
+    <strong>Estado:</strong> <?= e($np['estado']) ?>
     <?php if (!empty($np['produccion_pendiente'])): ?>
         <span class="badge bg-warning text-dark ms-1">Pendiente de producir</span>
     <?php endif; ?>
@@ -42,9 +42,9 @@ if (!isset($soloRecetaLibre)) {
 <?php if (!empty($np['presupuesto_id'])): ?>
     <div class="mb-3">
         <strong>Presupuesto asociado:</strong>
-        <a href="<?= BASE_URL ?>/presupuestos/show/<?= $np['presupuesto_id'] ?>"
+        <a href="<?= BASE_URL ?>/presupuestos/show/<?= (int)$np['presupuesto_id'] ?>"
            class="btn btn-outline-primary btn-sm">
-            Ver Presupuesto #<?= $np['presupuesto_id'] ?>
+            Ver Presupuesto #<?= (int)$np['presupuesto_id'] ?>
             (<?= date('d/m/Y', strtotime($np['presupuesto_fecha'])) ?>)
         </a>
     </div>
@@ -61,7 +61,7 @@ if (!isset($soloRecetaLibre)) {
 <?php endif; ?>
 
 <?php if ($np['observaciones']): ?>
-<p><strong>Observaciones:</strong> <?= nl2br($np['observaciones']) ?></p>
+<p><strong>Observaciones:</strong> <?= nl2br(e($np['observaciones'])) ?></p>
 <?php endif ?>
 
 <?php $adjModulo = 'NOTA_PEDIDO'; $adjDocId = (int)$np['id'];
@@ -128,7 +128,7 @@ if (!isset($soloRecetaLibre)) {
                             <?php endif; ?>
                         <?php endif; ?>
                         <form method="POST"
-                              action="<?= BASE_URL ?>/notaspedido/agregar-producto/<?= $np['id'] ?>/<?= $d['id'] ?>"
+                              action="<?= BASE_URL ?>/notaspedido/agregar-producto/<?= (int)$np['id'] ?>/<?= (int)$d['id'] ?>"
                               class="d-inline"
                               onsubmit="return confirm('¿Agregar este producto a la base de productos? Después podrá editarlo en Productos.');">
                             <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(Csrf::generate()) ?>">
@@ -137,7 +137,7 @@ if (!isset($soloRecetaLibre)) {
                             </button>
                         </form>
                     <?php else: ?>
-                        <a href="<?= BASE_URL ?>/productos/update/<?= $d['producto_id'] ?>"
+                        <a href="<?= BASE_URL ?>/productos/update/<?= (int)$d['producto_id'] ?>"
                            class="btn btn-sm btn-outline-secondary">
                             <i class="bi bi-pencil"></i> Editar producto
                         </a>
@@ -479,16 +479,16 @@ if (!isset($soloRecetaLibre)) {
     </div>
 <?php endif ?>
 
-<a href="<?= BASE_URL ?>/notaspedido/pdf/<?= $np['id'] ?>" target="_blank"
+<a href="<?= BASE_URL ?>/notaspedido/pdf/<?= (int)$np['id'] ?>" target="_blank"
    class="btn btn-outline-danger">
    <i class="bi bi-file-pdf"></i> Descargar PDF
 </a>
-<a href="<?= BASE_URL ?>/notaspedido/regenerar-pdf/<?= $np['id'] ?>"
+<a href="<?= BASE_URL ?>/notaspedido/regenerar-pdf/<?= (int)$np['id'] ?>"
    class="btn btn-outline-warning"
    onclick="return confirm('¿Regenerar el PDF de la nota de pedido? Se sobreescribirá el actual.')">
    <i class="bi bi-arrow-clockwise"></i> Regenerar PDF
 </a>
-<a href="<?= BASE_URL ?>/notaspedido/reenviar/<?= $np['id'] ?>"
+<a href="<?= BASE_URL ?>/notaspedido/reenviar/<?= (int)$np['id'] ?>"
    class="btn btn-outline-primary"
    onclick="return confirm('¿Enviar nota de pedido por email al cliente?')">
    <i class="bi bi-envelope"></i> Enviar por Email

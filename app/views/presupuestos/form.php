@@ -1,8 +1,7 @@
 <?php
 $isEdit = isset($presupuesto);
-error_log($isEdit);
 $action = $isEdit
-    ? BASE_URL.'/presupuestos/update/'.$presupuesto['id']
+    ? BASE_URL.'/presupuestos/update/'.(int)$presupuesto['id']
     : BASE_URL.'/presupuestos/store';
 ?>
 
@@ -11,7 +10,7 @@ $action = $isEdit
         <?= $isEdit ? 'Editar Presupuesto' : 'Nuevo Presupuesto' ?>
     </h3>
 
-    <form method="POST" action="<?= $action ?>" enctype="multipart/form-data">
+    <form method="POST" action="<?= e($action) ?>" enctype="multipart/form-data">
         <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(Csrf::generate()) ?>">
         <!-- Cliente -->
         <div class="mb-3">
@@ -169,7 +168,7 @@ $action = $isEdit
                             <td>
                                 <?= htmlspecialchars($item['nombre']) ?>
                                 <?php if (!empty($item['producto_id'])): ?>
-                                    <input type="hidden" name="items[<?= $idx ?>][producto_id]" value="<?= $item['producto_id'] ?>">
+                                    <input type="hidden" name="items[<?= $idx ?>][producto_id]" value="<?= (int)$item['producto_id'] ?>">
                                 <?php else: ?>
                                     <span class="badge bg-info">Libre</span>
                                     <?php if (!empty($item['receta_id'])): ?>
@@ -183,10 +182,10 @@ $action = $isEdit
                                 <?php endif; ?>
                             </td>
                             <td>
-                                <input type="number" step="<?= $stepCantidad ?>" min="<?= $stepCantidad ?>" name="items[<?= $idx ?>][cantidad]" value="<?= $item['cantidad'] ?>" class="form-control" required>
+                                <input type="number" step="<?= $stepCantidad ?>" min="<?= $stepCantidad ?>" name="items[<?= $idx ?>][cantidad]" value="<?= (float)$item['cantidad'] ?>" class="form-control" required>
                             </td>
                             <td>
-                                <input type="number" step="0.01" name="items[<?= $idx ?>][precio]" value="<?= $item['precio'] ?>" class="form-control" required
+                                <input type="number" step="0.01" name="items[<?= $idx ?>][precio]" value="<?= (float)$item['precio'] ?>" class="form-control" required
                                        <?= !empty($item['producto_id']) ? 'data-producto-id="' . (int)$item['producto_id'] . '"' : '' ?>>
                             </td>
                             <td class="text-center">
@@ -226,7 +225,7 @@ $action = $isEdit
     </form>
 </div>
 <script>
-const PRODUCTOS = <?= json_encode($productos, JSON_UNESCAPED_UNICODE) ?>;
+const PRODUCTOS = <?= json_encode($productos, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
 // Nomenclador (sufijo de codigo) por cliente, desde el ABM de Clientes
 const NOMENCLADORES = <?= json_encode(
     array_reduce($clientes, function ($acc, $c) {
@@ -234,9 +233,9 @@ const NOMENCLADORES = <?= json_encode(
         if ($nom !== '') $acc[$c['id']] = $nom;
         return $acc;
     }, [])
-, JSON_UNESCAPED_UNICODE) ?>;
+, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
 const USAR_NOMENCLADOR = <?= json_encode($usarNomenclador ?? true) ?>;
-const PRECIOS_LISTAS = <?= json_encode($preciosPorLista ?? [], JSON_UNESCAPED_UNICODE) ?>;
+const PRECIOS_LISTAS = <?= json_encode($preciosPorLista ?? [], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
 </script>
 <script>
 let productoSeleccionado = null;
@@ -347,19 +346,20 @@ btnAgregar.addEventListener('click', function () {
     // Si el cliente usa nomenclador, el backend crea/usara la variante SKU-nom
     const nom = nomencladorCliente();
     const badgeVariante = nom
-        ? ` <span class="badge bg-secondary">${productoSeleccionado.sku}-${nom}</span>`
+        ? ` <span class="badge bg-secondary">${escapeHtml(productoSeleccionado.sku)}-${escapeHtml(nom)}</span>`
         : '';
+    const productoId = parseInt(productoSeleccionado.id, 10) || '';
 
     row.innerHTML = `
         <td>
-            ${productoSeleccionado.nombre}${badgeVariante}
-            <input type="hidden" name="items[${index}][producto_id]" value="${productoSeleccionado.id}">
+            ${escapeHtml(productoSeleccionado.nombre)}${badgeVariante}
+            <input type="hidden" name="items[${index}][producto_id]" value="${productoId}">
         </td>
         <td>
             <input type="number" step="${stepCantidad}" min="${minCantidad}" name="items[${index}][cantidad]" class="form-control" required>
         </td>
         <td>
-            <input type="number" step="0.01" name="items[${index}][precio]" value="${precioDeLista(productoSeleccionado)}" class="form-control" data-producto-id="${productoSeleccionado.id}" required>
+            <input type="number" step="0.01" name="items[${index}][precio]" value="${precioDeLista(productoSeleccionado)}" class="form-control" data-producto-id="${productoId}" required>
         </td>
         <td class="text-center">
             <button type="button" class="btn btn-danger btn-sm">&times;</button>
@@ -423,7 +423,7 @@ document.getElementById('btn_agregar_libre').addEventListener('click', function 
     }
 
     const nom = nomencladorCliente();
-    const badgeNom = (crear && nom) ? `<span class="badge bg-dark">SKU ...-${nom}</span>` : '';
+    const badgeNom = (crear && nom) ? `<span class="badge bg-dark">SKU ...-${escapeHtml(nom)}</span>` : '';
 
     const row = document.createElement('tr');
     row.innerHTML = `

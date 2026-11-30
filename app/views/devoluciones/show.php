@@ -18,16 +18,16 @@ $metodos = [
 ];
 ?>
 
-<h3><i class="bi bi-arrow-return-left"></i> Devolución #<?= $devolucion['numero'] ?></h3>
+<h3><i class="bi bi-arrow-return-left"></i> Devolución #<?= (int)$devolucion['numero'] ?></h3>
 
 <div class="mb-3">
     <?php
     $estadoInfo = $estados[$devolucion['estado']] ?? [$devolucion['estado'], 'secondary'];
     ?>
-    <span class="badge bg-<?= $estadoInfo[1] ?> fs-6"><?= $estadoInfo[0] ?></span>
+    <span class="badge bg-<?= $estadoInfo[1] ?> fs-6"><?= e($estadoInfo[0]) ?></span>
 
     <?php if ($devolucion['estado'] !== 'ANULADA'): ?>
-        <a href="<?= BASE_URL ?>/devoluciones/anular/<?= $devolucion['id'] ?>"
+        <a href="<?= BASE_URL ?>/devoluciones/anular/<?= (int)$devolucion['id'] ?>"
            class="btn btn-outline-danger btn-sm ms-2"
            onclick="return confirm('¿Está seguro de anular esta devolución?')">
             <i class="bi bi-x-circle"></i> Anular
@@ -79,7 +79,7 @@ $metodos = [
                 <table class="table table-sm table-borderless mb-0">
                     <tr>
                         <td class="text-muted" style="width:130px"><strong>Número:</strong></td>
-                        <td>DEV-<?= str_pad($devolucion['numero'], 6, '0', STR_PAD_LEFT) ?></td>
+                        <td>DEV-<?= str_pad((string)(int)$devolucion['numero'], 6, '0', STR_PAD_LEFT) ?></td>
                     </tr>
                     <tr>
                         <td class="text-muted"><strong>Fecha:</strong></td>
@@ -89,7 +89,7 @@ $metodos = [
                         <td class="text-muted"><strong>Remito:</strong></td>
                         <td>
                             <?php if ($devolucion['remito_id']): ?>
-                                <a href="<?= BASE_URL ?>/remitossalida/show/<?= $devolucion['remito_id'] ?>">#<?= $devolucion['remito_numero'] ?? $devolucion['remito_id'] ?></a>
+                                <a href="<?= BASE_URL ?>/remitossalida/show/<?= (int)$devolucion['remito_id'] ?>">#<?= e($devolucion['remito_numero'] ?? $devolucion['remito_id']) ?></a>
                             <?php else: ?>
                                 -
                             <?php endif; ?>
@@ -152,7 +152,7 @@ $metodos = [
                 <tr>
                     <td class="text-muted"><?= $i++ ?></td>
                     <td><?= htmlspecialchars($item['producto_nombre']) ?></td>
-                    <td><span class="badge bg-<?= $condInfo[1] ?>"><?= $condInfo[0] ?></span></td>
+                    <td><span class="badge bg-<?= $condInfo[1] ?>"><?= e($condInfo[0]) ?></span></td>
                     <td class="text-end"><?= number_format($cant, 2) ?></td>
                     <td class="text-end"><?= number_format((float)$item['cantidad_reingresa'], 2) ?></td>
                     <td class="text-end"><?= number_format((float)$item['cantidad_descarta'], 2) ?></td>
@@ -192,7 +192,7 @@ $metodos = [
                 $metInfo = $metodos[$r['metodo']] ?? [$r['metodo'], 'secondary'];
             ?>
                 <tr>
-                    <td><span class="badge bg-<?= $metInfo[1] ?>"><?= $metInfo[0] ?></span></td>
+                    <td><span class="badge bg-<?= $metInfo[1] ?>"><?= e($metInfo[0]) ?></span></td>
                     <td class="text-end fw-bold">$ <?= number_format((float)$r['monto'], 2, ',', '.') ?></td>
                     <td><?= htmlspecialchars($r['caja_nombre'] ?? '-') ?></td>
                     <td><?= htmlspecialchars($r['observaciones'] ?? '-') ?></td>
@@ -210,16 +210,16 @@ $metodos = [
         <i class="bi bi-arrow-left"></i> Volver
     </a>
     <?php if (!empty($devolucion['pdf_path'])): ?>
-        <a href="<?= BASE_URL ?>/devoluciones/pdf/<?= $devolucion['id'] ?>" target="_blank"
+        <a href="<?= BASE_URL ?>/devoluciones/pdf/<?= (int)$devolucion['id'] ?>" target="_blank"
            class="btn btn-outline-danger">
             <i class="bi bi-file-pdf"></i> Descargar PDF
         </a>
-        <a href="<?= BASE_URL ?>/devoluciones/regenerar-pdf/<?= $devolucion['id'] ?>"
+        <a href="<?= BASE_URL ?>/devoluciones/regenerar-pdf/<?= (int)$devolucion['id'] ?>"
            class="btn btn-outline-warning"
            onclick="return confirm('¿Regenerar el PDF? Se sobreescribirá el actual.')">
             <i class="bi bi-arrow-clockwise"></i> Regenerar PDF
         </a>
-        <a href="<?= BASE_URL ?>/devoluciones/reenviar/<?= $devolucion['id'] ?>"
+        <a href="<?= BASE_URL ?>/devoluciones/reenviar/<?= (int)$devolucion['id'] ?>"
            class="btn btn-outline-primary"
            onclick="return confirm('¿Reenviar devolución por email al cliente?')">
             <i class="bi bi-envelope"></i> Reenviar por Email

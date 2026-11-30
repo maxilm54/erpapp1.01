@@ -29,7 +29,7 @@ $fechaPago = date('d/m/Y', strtotime($pago['fecha']));
 <body>
 <div class="box">
     <div class="header">
-        <?php if (!empty($logo)): ?><img src="<?= $logo ?>" width="120" alt=""><br><?php endif; ?>
+        <?php if (!empty($logo)): ?><img src="<?= htmlspecialchars((string)$logo, ENT_QUOTES, 'UTF-8') ?>" width="120" alt=""><br><?php endif; ?>
         <strong><?= htmlspecialchars($emisor['nombre']) ?></strong>
         <div class="muted"><?= htmlspecialchars($emisor['email']) ?></div>
         <h2><span class="badge">X</span> Comprobante de pago <?= htmlspecialchars($nro) ?></h2>

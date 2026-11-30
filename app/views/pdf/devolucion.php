@@ -55,7 +55,7 @@
     <table class="header-tabla">
         <tr>
             <td class="hdr-izq">
-                <img src="<?= $logo ?>">
+                <img src="<?= htmlspecialchars((string)($logo ?? ''), ENT_QUOTES, 'UTF-8') ?>">
                 <div class="empresa-nombre"><?= htmlspecialchars($empresa['nombre']) ?></div>
                 <div class="empresa-datos">
                     <?= htmlspecialchars($empresa['direccion']) ?><br>
@@ -71,7 +71,7 @@
                 <div class="dev-numero">N° DEV-<?= str_pad($devolucion['numero'], 6, '0', STR_PAD_LEFT) ?></div>
                 <div class="dev-fecha">Fecha: <?= date('d/m/Y', strtotime($devolucion['created_at'])) ?></div>
                 <?php if ($devolucion['remito_numero']): ?>
-                <div class="dev-fecha">Remito: #<?= $devolucion['remito_numero'] ?></div>
+                <div class="dev-fecha">Remito: #<?= htmlspecialchars((string)$devolucion['remito_numero'], ENT_QUOTES, 'UTF-8') ?></div>
                 <?php endif; ?>
             </td>
         </tr>
@@ -154,7 +154,7 @@
         <tr>
             <td class="num"><?= $i++ ?></td>
             <td><?= htmlspecialchars($nombre) ?></td>
-            <td><?= $cond ?></td>
+            <td><?= htmlspecialchars((string)$cond, ENT_QUOTES, 'UTF-8') ?></td>
             <td class="num-col"><?= number_format($cant, 2, ',', '.') ?></td>
             <td class="num-col"><?= number_format((float)$d['cantidad_reingresa'], 2, ',', '.') ?></td>
             <td class="num-col"><?= number_format((float)$d['cantidad_descarta'], 2, ',', '.') ?></td>
@@ -185,7 +185,7 @@
     foreach ($devolucion['reembolsos'] as $r):
     ?>
         <tr>
-            <td><?= $metodosMap[$r['metodo']] ?? $r['metodo'] ?></td>
+            <td><?= htmlspecialchars((string)($metodosMap[$r['metodo']] ?? $r['metodo']), ENT_QUOTES, 'UTF-8') ?></td>
             <td class="num-col">$ <?= number_format((float)$r['monto'], 2, ',', '.') ?></td>
             <td><?= htmlspecialchars($r['caja_nombre'] ?? '-') ?></td>
         </tr>

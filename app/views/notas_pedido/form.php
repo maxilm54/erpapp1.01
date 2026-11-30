@@ -5,7 +5,7 @@
     <select name="cliente_id" id="cliente_id" class="form-control" required>
         <option value="">Seleccione cliente</option>
         <?php foreach ($clientes as $c): ?>
-            <option value="<?= $c['id'] ?>"><?= $c['razon_social'] ?></option>
+            <option value="<?= (int)$c['id'] ?>"><?= e($c['razon_social']) ?></option>
         <?php endforeach ?>
     </select>
     <div id="hint_nomenclador" class="small text-muted d-none">
@@ -141,9 +141,9 @@ const NOMENCLADORES = <?= json_encode(
         if ($nom !== '') $acc[$c['id']] = $nom;
         return $acc;
     }, [])
-, JSON_UNESCAPED_UNICODE) ?>;
+, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
 const USAR_NOMENCLADOR = <?= json_encode($usarNomenclador ?? true) ?>;
-const PRECIOS_LISTAS = <?= json_encode($preciosPorLista ?? [], JSON_UNESCAPED_UNICODE) ?>;
+const PRECIOS_LISTAS = <?= json_encode($preciosPorLista ?? [], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
 
 function precioDeLista(p) {
     if (!p) return 0;
@@ -278,17 +278,17 @@ function agregarLineaPresupuesto(p) {
 
     // Si el cliente usa nomenclador, el backend usara la variante SKU-nom
     const nom = nomencladorCliente();
-    const badgeVariante = nom ? ` <span class="badge bg-secondary">SKU ...-${nom}</span>` : '';
+    const badgeVariante = nom ? ` <span class="badge bg-secondary">SKU ...-${escapeHtml(nom)}</span>` : '';
 
     tr.innerHTML = `
         <td>
-            ${p.nombre}${badgeVariante}
-            <input type="hidden" name="items[${p.producto_id}][producto_id]" value="${p.producto_id}">
+            ${escapeHtml(p.nombre)}${badgeVariante}
+            <input type="hidden" name="items[${parseInt(p.producto_id, 10) || ''}][producto_id]" value="${parseInt(p.producto_id, 10) || ''}">
         </td>
         <td>
             <input type="number"
                    class="form-control"
-                   name="items[${p.producto_id}][cantidad]"
+                   name="items[${parseInt(p.producto_id, 10) || ''}][cantidad]"
                    value="${p.cantidad}"
                    step="${stepCantidad}"
                    min="${minCantidad}"
@@ -297,7 +297,7 @@ function agregarLineaPresupuesto(p) {
         <td>
             <input type="number"
                    class="form-control"
-                   name="items[${p.producto_id}][precio]"
+                   name="items[${parseInt(p.producto_id, 10) || ''}][precio]"
                    value="${p.precio}"
                    readonly>
         </td>
@@ -323,7 +323,7 @@ function agregarLineaLibre(nombre, cantidad, precio, crear, readonly, recetaId) 
     const key = 'libre_' + (++libreIndex);
     const conNom = crear && !readonly && document.getElementById('libre_nomenclador').checked;
     const nom = nomencladorCliente();
-    const badgeNom = conNom && nom ? `<span class="badge bg-dark">SKU ...-${nom}</span>` : '';
+    const badgeNom = conNom && nom ? `<span class="badge bg-dark">SKU ...-${escapeHtml(nom)}</span>` : '';
     const inputReceta = recetaId
         ? `<input type="hidden" name="items[${key}][receta_id]" value="${parseInt(recetaId, 10) || ''}">`
         : '';
@@ -503,29 +503,30 @@ function agregarLinea(p) {
 
     // Si el cliente usa nomenclador, el backend usara la variante SKU-nom
     const nom = nomencladorCliente();
-    const badgeVariante = nom && p.sku ? ` <span class="badge bg-secondary">${p.sku}-${nom}</span>` : '';
+    const badgeVariante = nom && p.sku ? ` <span class="badge bg-secondary">${escapeHtml(p.sku)}-${escapeHtml(nom)}</span>` : '';
+    const productoId = parseInt(p.id, 10) || '';
 
     tr.innerHTML = `
         <td>
-            ${p.nombre}${badgeVariante}
-            <input type="hidden" name="items[${p.id}][producto_id]" value="${p.id}">
+            ${escapeHtml(p.nombre)}${badgeVariante}
+            <input type="hidden" name="items[${productoId}][producto_id]" value="${productoId}">
         </td>
         <td>
             <input type="number" step="${stepCantidad}" min="${minCantidad}"
-                   name="items[${p.id}][cantidad]"
+                   name="items[${productoId}][cantidad]"
                    class="form-control"
                    required>
         </td>
         <td>
             <input type="number" step="0.01" min="0"
-                   name="items[${p.id}][precio]"
+                   name="items[${productoId}][precio]"
                    class="form-control"
                    value="${precioDeLista(p)}"
-                   data-producto-id="${p.id}"
+                   data-producto-id="${productoId}"
                    required>
         </td>
         <td class="text-center">
-            <button type="button" class="btn btn-danger btn-sm" onclick="eliminarLinea(${p.id})">×</button>
+            <button type="button" class="btn btn-danger btn-sm" onclick="eliminarLinea(${productoId})">×</button>
         </td>
     `;
 

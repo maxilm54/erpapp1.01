@@ -23,7 +23,7 @@ foreach (($np['detalle'] ?? []) as $lineaNpForm) {
     <select name="deposito_id" id="deposito_origen" class="form-select" required>
         <option value="">Seleccionar depósito...</option>
         <?php foreach ($depositos as $d): ?>
-        <option value="<?= $d['id'] ?>" data-nombre="<?= htmlspecialchars($d['nombre']) ?>"><?= htmlspecialchars($d['nombre']) ?></option>
+        <option value="<?= (int)$d['id'] ?>" data-nombre="<?= htmlspecialchars($d['nombre']) ?>"><?= htmlspecialchars($d['nombre']) ?></option>
         <?php endforeach; ?>
     </select>
     <?php if (!empty($reservasNp) && !empty($depositoReservadoNp)): ?>
@@ -85,7 +85,7 @@ foreach (($np['detalle'] ?? []) as $lineaNpForm) {
                                    step="0.01"
                                    min="0"
                                    max="<?= number_format($maxRemitirLinea, 3, '.', '') ?>"
-                                   name="items_manual[<?= $item['detalle_id'] ?>]"
+                                   name="items_manual[<?= (int)$item['detalle_id'] ?>]"
                                    class="form-control"
                                    value="<?= number_format($producidoLinea, 3, '.', '') ?>">
                             <?php if ($produccionNp && $producidoLibre <= 0): ?>
@@ -102,10 +102,10 @@ foreach (($np['detalle'] ?? []) as $lineaNpForm) {
                     $esSerie = !empty($item['usa_serie']);
                     $reservadoNp = (float)($reservasNp[$item['producto_id']]['disponible'] ?? 0);
                 ?>
-                <tr data-producto="<?= $item['producto_id'] ?>" data-serie="<?= $esSerie ? '1' : '0' ?>"
+                <tr data-producto="<?= (int)$item['producto_id'] ?>" data-serie="<?= $esSerie ? '1' : '0' ?>"
                     data-reservado="<?= $reservadoNp ?>" data-pendiente="<?= (float)$item['pendiente'] ?>">
                     <td>
-                        <?= htmlspecialchars($item['nombre']) ?> <small class="text-muted">(<?= $u ?>)</small>
+                        <?= htmlspecialchars($item['nombre']) ?> <small class="text-muted">(<?= e($u) ?>)</small>
                         <?php if ($esSerie): ?><span class="badge bg-danger">SERIE</span><?php endif; ?>
                         <?php if ($reservadoNp > 0): ?>
                             <span class="badge bg-warning text-dark">Reservado NP: <?= number_format($reservadoNp, 3, ',', '.') ?></span>
@@ -124,22 +124,22 @@ foreach (($np['detalle'] ?? []) as $lineaNpForm) {
                     <td>
                         <?php if ($esSerie): ?>
                         <!-- Producto con serie: selector múltiple de series disponibles -->
-                        <select name="items[<?= $item['producto_id'] ?>][series][]" 
-                                class="form-select form-select-sm series-select" 
+                        <select name="items[<?= (int)$item['producto_id'] ?>][series][]"
+                                class="form-select form-select-sm series-select"
                                 multiple size="3"
-                                data-producto="<?= $item['producto_id'] ?>"
+                                data-producto="<?= (int)$item['producto_id'] ?>"
                                 data-pendiente="<?= (int)$item['pendiente'] ?>"></select>
                         <small class="text-muted series-info">Seleccione el depósito para cargar series</small>
-                        <input type="hidden" name="items[<?= $item['producto_id'] ?>][cantidad]" value="0" class="qty-serie-hidden">
+                        <input type="hidden" name="items[<?= (int)$item['producto_id'] ?>][cantidad]" value="0" class="qty-serie-hidden">
                         <?php else: ?>
                         <input type="number"
                             step="<?= $step ?>"
                             min="0"
-                            max="<?= $item['pendiente'] ?>"
-                            name="items[<?= $item['producto_id'] ?>][cantidad]"
+                            max="<?= (float)$item['pendiente'] ?>"
+                            name="items[<?= (int)$item['producto_id'] ?>][cantidad]"
                             class="form-control qty-input" required>
                         <?php endif; ?>
-                        <input type="hidden" name="items[<?= $item['producto_id'] ?>][deposito_id]" value="" class="deposito-item">
+                        <input type="hidden" name="items[<?= (int)$item['producto_id'] ?>][deposito_id]" value="" class="deposito-item">
                     </td>
                 </tr>
             <?php $indice++; endforeach; ?>
@@ -166,7 +166,7 @@ foreach (($np['detalle'] ?? []) as $lineaNpForm) {
       require BASE_PATH . '/app/views/campos_personalizados/inputs.php'; ?>
 
 <button class="btn btn-success">Confirmar Remito</button>
-<a href="<?= BASE_URL ?>/notaspedido/show/<?= $np['id'] ?>" class="btn btn-secondary">Ver NP</a>
+<a href="<?= BASE_URL ?>/notaspedido/show/<?= (int)$np['id'] ?>" class="btn btn-secondary">Ver NP</a>
 
 </form>
 

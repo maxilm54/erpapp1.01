@@ -14,7 +14,7 @@
 
 <div class="box">
     <?php if (!empty($empresa['logo'])): ?>
-        <img src="<?= $empresa['logo'] ?>" width="120">
+        <img src="<?= htmlspecialchars((string)($empresa['logo'] ?? ''), ENT_QUOTES, 'UTF-8') ?>" width="120">
     <?php endif; ?>
     <div class="header">
         <h2>Nota de Devolución</h2>
@@ -23,8 +23,8 @@
     <p>Estimado/a <strong><?= htmlspecialchars($cliente_nombre) ?></strong>,</p>
 
     <p>
-        Le informamos que se ha procesado la <strong>Devolución N° DEV-<?= str_pad($numero, 6, '0', STR_PAD_LEFT) ?></strong>,
-        correspondiente al día <?= $fecha ?>.
+        Le informamos que se ha procesado la <strong>Devolución N° DEV-<?= str_pad((string)(int)$numero, 6, '0', STR_PAD_LEFT) ?></strong>,
+        correspondiente al día <?= htmlspecialchars((string)$fecha, ENT_QUOTES, 'UTF-8') ?>.
     </p>
 
     <?php if (!empty($motivo)): ?>
@@ -42,7 +42,7 @@
     <p>Saludos cordiales.</p>
 
     <div class="footer">
-        <?= $empresa['nombre'] ?> · <?= $empresa['email'] ?>
+        <?= htmlspecialchars((string)($empresa['nombre'] ?? ''), ENT_QUOTES, 'UTF-8') ?> · <?= htmlspecialchars((string)($empresa['email'] ?? ''), ENT_QUOTES, 'UTF-8') ?>
     </div>
 </div>
 

@@ -1,4 +1,4 @@
-<h3><i class="bi bi-x-circle"></i> Anular Devolución #DEV-<?= str_pad($devolucion['numero'], 6, '0', STR_PAD_LEFT) ?></h3>
+<h3><i class="bi bi-x-circle"></i> Anular Devolución #DEV-<?= str_pad((string)(int)$devolucion['numero'], 6, '0', STR_PAD_LEFT) ?></h3>
 
 <div class="alert alert-warning">
     <strong>¿Está seguro de anular esta devolución?</strong><br>
@@ -17,7 +17,7 @@
     <button type="button" class="btn btn-danger" onclick="confirmarAnulacionFinal()">
         <i class="bi bi-x-circle"></i> Confirmar Anulación
     </button>
-    <a href="<?= BASE_URL ?>/devoluciones/show/<?= $devolucion['id'] ?>" class="btn btn-secondary">Cancelar</a>
+    <a href="<?= BASE_URL ?>/devoluciones/show/<?= (int)$devolucion['id'] ?>" class="btn btn-secondary">Cancelar</a>
 </form>
 
 <script>

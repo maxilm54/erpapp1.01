@@ -2,15 +2,15 @@
 $esManual = empty($remito['idNpRem']);
 ?>
 
-<h3><i class="bi bi-truck"></i> Remito de Salida #<?= $remito['NumRem'] ?></h3>
+<h3><i class="bi bi-truck"></i> Remito de Salida #<?= (int)$remito['NumRem'] ?></h3>
 
 <div class="mb-3">
     <?php if ($esManual): ?>
         <span class="badge bg-info">REMITO MANUAL</span>
     <?php else: ?>
         <span class="badge bg-primary">REMITO CON NP</span>
-        <a href="<?= BASE_URL ?>/notaspedido/show/<?= $remito['idNpRem'] ?>" class="btn btn-sm btn-secondary ms-2">
-            <i class="bi bi-file-text"></i> Ver NP #<?= $remito['idNpRem'] ?>
+        <a href="<?= BASE_URL ?>/notaspedido/show/<?= (int)$remito['idNpRem'] ?>" class="btn btn-sm btn-secondary ms-2">
+            <i class="bi bi-file-text"></i> Ver NP #<?= (int)$remito['idNpRem'] ?>
         </a>
     <?php endif; ?>
     <?php if (empty($remito['entregado'])): ?>
@@ -92,7 +92,7 @@ $esManual = empty($remito['idNpRem']);
                 <table class="table table-sm table-borderless mb-0">
                     <tr>
                         <td class="text-muted" style="width:130px"><strong>Número:</strong></td>
-                        <td>#<?= $remito['NumRem'] ?></td>
+                        <td>#<?= (int)$remito['NumRem'] ?></td>
                     </tr>
                     <tr>
                         <td class="text-muted"><strong>Fecha:</strong></td>
@@ -191,16 +191,16 @@ $esManual = empty($remito['idNpRem']);
     <a href="<?= BASE_URL ?>/remitossalida" class="btn btn-secondary">
         <i class="bi bi-arrow-left"></i> Volver
     </a>
-    <a href="<?= BASE_URL ?>/remitossalida/pdf/<?= $remito['NumRem'] ?>" target="_blank"
+    <a href="<?= BASE_URL ?>/remitossalida/pdf/<?= (int)$remito['NumRem'] ?>" target="_blank"
        class="btn btn-outline-danger">
        <i class="bi bi-file-pdf"></i> Descargar PDF
     </a>
-    <a href="<?= BASE_URL ?>/remitossalida/regenerar-pdf/<?= $remito['NumRem'] ?>"
+    <a href="<?= BASE_URL ?>/remitossalida/regenerar-pdf/<?= (int)$remito['NumRem'] ?>"
        class="btn btn-outline-warning"
        onclick="return confirm('¿Regenerar el PDF del remito? Se sobreescribirá el actual.')">
        <i class="bi bi-arrow-clockwise"></i> Regenerar PDF
     </a>
-    <a href="<?= BASE_URL ?>/remitossalida/reenviar/<?= $remito['NumRem'] ?>"
+    <a href="<?= BASE_URL ?>/remitossalida/reenviar/<?= (int)$remito['NumRem'] ?>"
        class="btn btn-outline-primary"
        onclick="return confirm('¿Reenviar remito por email al cliente?')">
        <i class="bi bi-envelope"></i> Reenviar por Email

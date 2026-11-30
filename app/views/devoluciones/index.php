@@ -29,12 +29,12 @@
 
         <?php foreach ($devoluciones as $d): ?>
             <tr>
-                <td><?= $d['numero'] ?></td>
+                <td><?= (int)$d['numero'] ?></td>
                 <td><?= date('d/m/Y H:i', strtotime($d['created_at'])) ?></td>
                 <td><?= htmlspecialchars($d['nombre_cliente']) ?></td>
                 <td>
                     <?php if ($d['remito_id']): ?>
-                        <a href="<?= BASE_URL ?>/remitossalida/show/<?= $d['remito_id'] ?>">#<?= $d['remito_numero'] ?? $d['remito_id'] ?></a>
+                        <a href="<?= BASE_URL ?>/remitossalida/show/<?= (int)$d['remito_id'] ?>">#<?= e($d['remito_numero'] ?? $d['remito_id']) ?></a>
                     <?php else: ?>
                         -
                     <?php endif; ?>
@@ -48,11 +48,11 @@
                         default     => 'bg-secondary',
                     };
                     ?>
-                    <span class="badge <?= $badgeClass ?>"><?= $d['estado'] ?></span>
+                    <span class="badge <?= $badgeClass ?>"><?= e($d['estado']) ?></span>
                 </td>
                 <td><?= htmlspecialchars($d['nombre_usuario']) ?></td>
                 <td class="text-center">
-                    <a href="<?= BASE_URL ?>/devoluciones/show/<?= $d['id'] ?>"
+                    <a href="<?= BASE_URL ?>/devoluciones/show/<?= (int)$d['id'] ?>"
                        class="btn btn-sm btn-primary">
                         Ver
                     </a>

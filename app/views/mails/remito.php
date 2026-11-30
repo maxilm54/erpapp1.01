@@ -12,7 +12,7 @@
 <body>
 
 <div class="box">
-    <img src="<?= $empresa['logo'] ?>" width="120">
+    <img src="<?= htmlspecialchars((string)($empresa['logo'] ?? ''), ENT_QUOTES, 'UTF-8') ?>" width="120">
     <div class="header">
         <h2>Remito de Salida</h2>
     </div>
@@ -20,7 +20,7 @@
     <p>Estimado/a <strong><?= htmlspecialchars($cliente['razon_social']) ?></strong>,</p>
 
     <p>
-        Le enviamos adjunto el <strong>Remito N° <?= $remito['numero'] ?></strong>,
+        Le enviamos adjunto el <strong>Remito N° <?= (int)$remito['numero'] ?></strong>,
         correspondiente a la entrega realizada el día
         <?= date('d/m/Y', strtotime($remito['fecha'])) ?>.
     </p>
@@ -32,7 +32,7 @@
     <p>Saludos cordiales.</p>
 
     <div class="footer">
-        <?= $empresa['nombre'] ?> · <?= $empresa['email'] ?>
+        <?= htmlspecialchars((string)($empresa['nombre'] ?? ''), ENT_QUOTES, 'UTF-8') ?> · <?= htmlspecialchars((string)($empresa['email'] ?? ''), ENT_QUOTES, 'UTF-8') ?>
     </div>
 </div>
 

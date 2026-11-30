@@ -28,7 +28,7 @@ $nro = 'CD-' . str_pad((string)$registro['id'], 8, '0', STR_PAD_LEFT);
 <body>
 <div class="box">
     <div class="header">
-        <?php if (!empty($logo)): ?><img src="<?= $logo ?>" width="120" alt=""><br><?php endif; ?>
+        <?php if (!empty($logo)): ?><img src="<?= htmlspecialchars((string)$logo, ENT_QUOTES, 'UTF-8') ?>" width="120" alt=""><br><?php endif; ?>
         <strong><?= htmlspecialchars($emisor['nombre']) ?></strong>
         <div class="muted"><?= htmlspecialchars($emisor['email']) ?></div>
         <h2><span class="badge">X</span> Comprobante de deuda <?= htmlspecialchars($nro) ?></h2>

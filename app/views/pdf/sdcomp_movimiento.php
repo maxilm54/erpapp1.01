@@ -62,7 +62,7 @@
     <table class="header-tabla">
         <tr>
             <td class="hdr-izq">
-                <img src="<?= $logo ?>">
+                <img src="<?= htmlspecialchars((string)($logo ?? ''), ENT_QUOTES, 'UTF-8') ?>">
                 <div class="empresa-nombre"><?= htmlspecialchars($empresa['nombre']) ?></div>
                 <div class="empresa-datos">
                     <?= htmlspecialchars($empresa['direccion']) ?><br>
@@ -75,7 +75,7 @@
                 <div class="sdcomp-titulo">COMPROBANTE SIN CONTROL FISCAL</div>
             </td>
             <td class="hdr-der">
-                <div class="sdcomp-numero">N° <?= $mov['id'] ?></div>
+                <div class="sdcomp-numero">N° <?= (int)$mov['id'] ?></div>
                 <div class="sdcomp-fecha">Fecha: <?= date('d/m/Y', strtotime($mov['created_at'])) ?></div>
             </td>
         </tr>

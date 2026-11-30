@@ -66,7 +66,7 @@
     <table class="header-tabla">
         <tr>
             <td class="hdr-izq">
-                <img src="<?= $logo ?>">
+                <img src="<?= htmlspecialchars((string)($logo ?? ''), ENT_QUOTES, 'UTF-8') ?>">
                 <div class="empresa-nombre"><?= htmlspecialchars($empresa['nombre']) ?></div>
                 <div class="empresa-datos">
                     <?= htmlspecialchars($empresa['direccion']) ?><br>
@@ -79,7 +79,7 @@
                 <div class="remito-titulo">REMITO</div>
             </td>
             <td class="hdr-der">
-                <div class="remito-numero">N° <?= $remito['numero'] ?></div>
+                <div class="remito-numero">N° <?= (int)$remito['numero'] ?></div>
                 <div class="remito-fecha">Fecha: <?= date('d/m/Y', strtotime($remito['created_at'])) ?></div>
             </td>
         </tr>

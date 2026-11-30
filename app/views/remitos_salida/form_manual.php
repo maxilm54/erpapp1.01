@@ -22,7 +22,7 @@ $clientes = $clientes ?? [];
             <select name="deposito_id" id="depositoManual" class="form-select">
                 <option value="">Seleccionar depósito...</option>
                 <?php foreach ($depositos as $d): ?>
-                <option value="<?= $d['id'] ?>"><?= htmlspecialchars($d['nombre']) ?></option>
+                <option value="<?= (int)$d['id'] ?>"><?= htmlspecialchars($d['nombre']) ?></option>
                 <?php endforeach; ?>
             </select>
         </div>
@@ -56,7 +56,7 @@ $clientes = $clientes ?? [];
                         <select id="cliente_id" name="cliente_id" class="form-select">
                             <option value="">Seleccionar...</option>
                             <?php foreach ($clientes as $c): ?>
-                                <option value="<?= $c['id'] ?>"><?= htmlspecialchars($c['razon_social']) ?> <?= !empty($c['cuit']) ? '(CUIT: ' . $c['cuit'] . ')' : '' ?></option>
+                                <option value="<?= (int)$c['id'] ?>"><?= htmlspecialchars($c['razon_social']) ?> <?= !empty($c['cuit']) ? '(CUIT: ' . e($c['cuit']) . ')' : '' ?></option>
                             <?php endforeach; ?>
                         </select>
                     </div>
@@ -237,7 +237,7 @@ $clientes = $clientes ?? [];
 </div>
 
 <script>
-const PRECIOS_LISTAS = <?= json_encode($preciosPorLista ?? [], JSON_UNESCAPED_UNICODE) ?>;
+const PRECIOS_LISTAS = <?= json_encode($preciosPorLista ?? [], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
 document.addEventListener('DOMContentLoaded', function() {
     const form = document.getElementById('formRemitoManual');
     const tipoExistente = document.getElementById('tipoExistente');
@@ -351,8 +351,8 @@ document.addEventListener('DOMContentLoaded', function() {
                         const precioStyle = sinStock ? ' style="color: #dc3545;"' : ' style="color: #198754;"';
 
                         html += '<a href="#" class="' + itemClass + '" '
-                            + 'data-id="' + p.id + '" data-nombre="' + escHtml(p.nombre) + '" '
-                            + 'data-sku="' + escHtml(p.sku || '') + '" data-stock="' + stock + '" '
+                            + 'data-id="' + p.id + '" data-nombre="' + escAttr(p.nombre) + '" '
+                            + 'data-sku="' + escAttr(p.sku || '') + '" data-stock="' + stock + '" '
                             + 'data-precio="' + precio + '" data-serie="' + (p.usa_serie == 1 ? '1' : '0') + '"'
                             + (sinStock ? ' style="pointer-events: none; opacity: 0.7;"' : '') + '>'
                             + '<div class="d-flex justify-content-between align-items-center">'
@@ -614,8 +614,8 @@ document.addEventListener('DOMContentLoaded', function() {
                 // Producto con serie: enviar series seleccionadas
                 if (p.series && p.series.length > 0) {
                     html += '<input type="hidden" name="items[' + id + '][producto_id]" value="' + p.id + '">';
-                    html += '<input type="hidden" name="items[' + id + '][nombre]" value="' + escHtml(p.nombre) + '">';
-                    html += '<input type="hidden" name="items[' + id + '][sku]" value="' + escHtml(p.sku) + '">';
+                    html += '<input type="hidden" name="items[' + id + '][nombre]" value="' + escAttr(p.nombre) + '">';
+                    html += '<input type="hidden" name="items[' + id + '][sku]" value="' + escAttr(p.sku) + '">';
                     html += '<input type="hidden" name="items[' + id + '][cantidad]" value="' + p.series.length + '">';
                     html += '<input type="hidden" name="items[' + id + '][precio]" value="' + p.precio + '">';
                     html += '<input type="hidden" name="items[' + id + '][deposito_id]" value="' + (document.getElementById('depositoManual').value || '') + '">';
@@ -625,8 +625,8 @@ document.addEventListener('DOMContentLoaded', function() {
                 }
             } else if (p.cantidad > 0) {
                 html += '<input type="hidden" name="items[' + id + '][producto_id]" value="' + p.id + '">';
-                html += '<input type="hidden" name="items[' + id + '][nombre]" value="' + escHtml(p.nombre) + '">';
-                html += '<input type="hidden" name="items[' + id + '][sku]" value="' + escHtml(p.sku) + '">';
+                html += '<input type="hidden" name="items[' + id + '][nombre]" value="' + escAttr(p.nombre) + '">';
+                html += '<input type="hidden" name="items[' + id + '][sku]" value="' + escAttr(p.sku) + '">';
                 html += '<input type="hidden" name="items[' + id + '][cantidad]" value="' + p.cantidad + '">';
                 html += '<input type="hidden" name="items[' + id + '][precio]" value="' + p.precio + '">';
                 html += '<input type="hidden" name="items[' + id + '][deposito_id]" value="' + (document.getElementById('depositoManual').value || '') + '">';
@@ -643,11 +643,21 @@ document.addEventListener('DOMContentLoaded', function() {
         productosHidden.innerHTML = html;
     }
 
-    // Utilidad: escapar HTML
+    // Utilidad: escapar texto para HTML (contenido)
     function escHtml(str) {
         const div = document.createElement('div');
         div.textContent = str;
         return div.innerHTML;
+    }
+
+    // Utilidad: escapar texto para valores de atributos HTML
+    function escAttr(str) {
+        return String(str ?? '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
     }
 
     // Abrir modal de búsqueda
@@ -683,7 +693,7 @@ document.addEventListener('DOMContentLoaded', function() {
         ids.forEach(function(id) {
             const p = productosSeleccionados[id];
             if (p.cantidad > p.stock) {
-                errores.push(p.nombre + ' (Stock: ' + p.stock + ', Solicitado: ' + p.cantidad + ')');
+                errores.push(escHtml(p.nombre) + ' (Stock: ' + p.stock + ', Solicitado: ' + p.cantidad + ')');
             }
         });
 

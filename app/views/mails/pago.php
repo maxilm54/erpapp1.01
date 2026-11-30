@@ -10,7 +10,7 @@
     </style>
 </head>
 <body>
-<img src="<?= $empresa['logo'] ?>" width="120">
+<img src="<?= htmlspecialchars((string)($empresa['logo'] ?? ''), ENT_QUOTES, 'UTF-8') ?>" width="120">
 <div class="box">
     <div class="header">
         <h2>Comprobante de Pago</h2>

@@ -64,7 +64,7 @@ $fechaPago = ($partesPago[2] ?? '') . '/' . ($partesPago[1] ?? '') . '/' . ($par
     <table class="header-tabla">
         <tr>
             <td class="hdr-izq">
-                <?php if (!empty($logo)): ?><img src="<?= $logo ?>"><?php endif; ?>
+                <?php if (!empty($logo)): ?><img src="<?= htmlspecialchars((string)$logo, ENT_QUOTES, 'UTF-8') ?>"><?php endif; ?>
                 <div class="empresa-nombre"><?= htmlspecialchars($emisor['nombre']) ?></div>
                 <div class="empresa-datos">
                     <?= htmlspecialchars($emisor['email']) ?><br>

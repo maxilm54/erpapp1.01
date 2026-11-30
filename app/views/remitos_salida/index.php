@@ -33,7 +33,7 @@
         <?php foreach ($remitos as $r): ?>
             <?php $entregado = !empty($r['entregado']); ?>
             <tr>
-                <td><?= $r['id'] ?></td>
+                <td><?= (int)$r['id'] ?></td>
                 <td><?= date('d/m/Y H:i', strtotime($r['created_at'])) ?></td>
                 <td>
                     <span class="badge <?= ($r['tipo'] ?? 'NP') === 'MANUAL' ? 'bg-info' : 'bg-primary' ?>">
@@ -42,7 +42,7 @@
                 </td>
                 <td>
                     <?php if ($r['nota_pedido_id']): ?>
-                        <a href="<?= BASE_URL ?>/notaspedido/show/<?= $r['nota_pedido_id'] ?>">#<?= $r['nota_pedido_id'] ?></a>
+                        <a href="<?= BASE_URL ?>/notaspedido/show/<?= (int)$r['nota_pedido_id'] ?>">#<?= (int)$r['nota_pedido_id'] ?></a>
                     <?php else: ?>
                         -
                     <?php endif; ?>
@@ -57,7 +57,7 @@
                     <?php endif; ?>
                 </td>
                 <td class="text-center text-nowrap">
-                    <a href="<?= BASE_URL ?>/remitossalida/show/<?= $r['id'] ?>"
+                    <a href="<?= BASE_URL ?>/remitossalida/show/<?= (int)$r['id'] ?>"
                     class="btn btn-sm btn-primary">
                         Ver
                     </a>

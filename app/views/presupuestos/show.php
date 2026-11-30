@@ -10,15 +10,15 @@ $aprobadoVencido = !empty($presupuesto['aprobado_at'])
 ?>
 <div class="container-fluid">
     <div class="d-flex justify-content-between align-items-center mb-3">
-        <h3>Presupuesto #<?= $presupuesto['id'] ?></h3>
+        <h3>Presupuesto #<?= (int)$presupuesto['id'] ?></h3>
 
         <div>
             <?php if ($presupuesto['estado'] === 'BORRADOR'): ?>
-                <a href="<?= BASE_URL ?>/presupuestos/edit/<?= $presupuesto['id'] ?>"
+                <a href="<?= BASE_URL ?>/presupuestos/edit/<?= (int)$presupuesto['id'] ?>"
                    class="btn btn-warning">Editar</a>
 
                 <form id="formAprobarPresupuesto" method="POST"
-                      action="<?= BASE_URL ?>/presupuestos/aprobar/<?= $presupuesto['id'] ?>"
+                      action="<?= BASE_URL ?>/presupuestos/aprobar/<?= (int)$presupuesto['id'] ?>"
                       class="d-inline">
                     <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(Csrf::generate()) ?>">
                     <button type="submit" class="btn btn-success"
@@ -30,7 +30,7 @@ $aprobadoVencido = !empty($presupuesto['aprobado_at'])
 
             <?php if ($presupuesto['estado'] !== 'ANULADO' && !$tieneNpAsociada): ?>
                 <form method="POST"
-                      action="<?= BASE_URL ?>/presupuestos/anular/<?= $presupuesto['id'] ?>"
+                      action="<?= BASE_URL ?>/presupuestos/anular/<?= (int)$presupuesto['id'] ?>"
                       class="d-inline"
                       onsubmit="return confirm('¿Anular el presupuesto? Queda el registro y esta acción no se puede revertir.');">
                     <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(Csrf::generate()) ?>">
@@ -52,16 +52,16 @@ $aprobadoVencido = !empty($presupuesto['aprobado_at'])
                 <?php endif; ?>
             <?php endif; ?>
 
-            <a href="<?= BASE_URL ?>/presupuestos/pdf/<?= $presupuesto['id'] ?>" target="_blank"
+            <a href="<?= BASE_URL ?>/presupuestos/pdf/<?= (int)$presupuesto['id'] ?>" target="_blank"
                class="btn btn-outline-danger">
                <i class="bi bi-file-pdf"></i> Descargar PDF
             </a>
-            <a href="<?= BASE_URL ?>/presupuestos/regenerar-pdf/<?= $presupuesto['id'] ?>"
+            <a href="<?= BASE_URL ?>/presupuestos/regenerar-pdf/<?= (int)$presupuesto['id'] ?>"
                class="btn btn-outline-warning"
                onclick="return confirm('¿Regenerar el PDF del presupuesto? Se sobreescribirá el actual.')">
                <i class="bi bi-arrow-clockwise"></i> Regenerar PDF
             </a>
-            <a href="<?= BASE_URL ?>/presupuestos/reenviar/<?= $presupuesto['id'] ?>"
+            <a href="<?= BASE_URL ?>/presupuestos/reenviar/<?= (int)$presupuesto['id'] ?>"
                class="btn btn-outline-primary"
                onclick="return confirm('¿Enviar presupuesto por email al cliente?')">
                <i class="bi bi-envelope"></i> Enviar por Email
@@ -85,7 +85,7 @@ $aprobadoVencido = !empty($presupuesto['aprobado_at'])
             : ($presupuesto['estado'] === 'ANULADO' ? 'danger' : 'secondary');
         ?>
         <span class="badge bg-<?= $badgeEstado ?>">
-            <?= $presupuesto['estado'] ?>
+            <?= e($presupuesto['estado']) ?>
         </span>
 
         <br>
@@ -195,7 +195,7 @@ $aprobadoVencido = !empty($presupuesto['aprobado_at'])
                             <?php endif; ?>
                             <?php if ($presupuesto['estado'] !== 'ANULADO'): ?>
                                 <form method="POST"
-                                      action="<?= BASE_URL ?>/presupuestos/agregar-producto/<?= $presupuesto['id'] ?>/<?= $d['id'] ?>"
+                                      action="<?= BASE_URL ?>/presupuestos/agregar-producto/<?= (int)$presupuesto['id'] ?>/<?= (int)$d['id'] ?>"
                                       class="d-inline"
                                       onsubmit="return confirm('¿Agregar este producto a la base de productos? Después podrá editarlo en Productos.');">
                                     <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(Csrf::generate()) ?>">
@@ -207,7 +207,7 @@ $aprobadoVencido = !empty($presupuesto['aprobado_at'])
                                 <span class="text-muted small">Sin producto asociado</span>
                             <?php endif; ?>
                         <?php else: ?>
-                            <a href="<?= BASE_URL ?>/productos/update/<?= $d['producto_id'] ?>"
+                            <a href="<?= BASE_URL ?>/productos/update/<?= (int)$d['producto_id'] ?>"
                                class="btn btn-sm btn-outline-secondary">
                                 <i class="bi bi-pencil"></i> Editar producto
                             </a>

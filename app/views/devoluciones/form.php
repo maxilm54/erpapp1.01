@@ -123,7 +123,7 @@
                         <select id="cajaBancoExceso" class="form-select">
                             <option value="">Seleccionar...</option>
                             <?php foreach ($cajas as $c): ?>
-                                <option value="<?= $c['id'] ?>" data-saldo="<?= (float)$c['saldo_actual'] ?>">
+                                <option value="<?= (int)$c['id'] ?>" data-saldo="<?= (float)$c['saldo_actual'] ?>">
                                     <?= htmlspecialchars($c['nombre']) ?> (<?= number_format((float)$c['saldo_actual'], 2, ',', '.') ?>)
                                 </option>
                             <?php endforeach; ?>
@@ -156,7 +156,7 @@
                         <select id="cajaBancoSinDeuda" class="form-select">
                             <option value="">Seleccionar...</option>
                             <?php foreach ($cajas as $c): ?>
-                                <option value="<?= $c['id'] ?>" data-saldo="<?= (float)$c['saldo_actual'] ?>">
+                                <option value="<?= (int)$c['id'] ?>" data-saldo="<?= (float)$c['saldo_actual'] ?>">
                                     <?= htmlspecialchars($c['nombre']) ?> (<?= number_format((float)$c['saldo_actual'], 2, ',', '.') ?>)
                                 </option>
                             <?php endforeach; ?>
@@ -317,6 +317,15 @@ function actualizarReembolso() {
     }
 }
 
+function escapeHtml(texto) {
+    return String(texto ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
 function renderProductos(detalle) {
     const tbody = document.getElementById('bodyProductos');
     tbody.innerHTML = '';
@@ -326,12 +335,13 @@ function renderProductos(detalle) {
         const cantRemitida = parseFloat(item.CantRem || 0);
         const yaDevuelto = parseFloat(item.ya_devuelto || 0);
         const pendiente = parseFloat(item.pendiente_devolver || cantRemitida);
+        const productoId = parseInt(item.producto_id, 10) || '';
         const tr = document.createElement('tr');
         tr.innerHTML = `
             <td>
-                <input type="hidden" name="items[${item.producto_id}][precio]" value="${precio}">
-                <input type="hidden" name="items[${item.producto_id}][producto_id]" value="${item.producto_id}">
-                ${item.producto_nombre}
+                <input type="hidden" name="items[${productoId}][precio]" value="${precio}">
+                <input type="hidden" name="items[${productoId}][producto_id]" value="${productoId}">
+                ${escapeHtml(item.producto_nombre)}
                 <small class="text-muted">(Stock: ${stock})</small>
             </td>
             <td class="text-center">
@@ -339,14 +349,14 @@ function renderProductos(detalle) {
                 ${yaDevuelto > 0 ? '<br><small class="text-danger">Ya devuelto: ' + yaDevuelto.toFixed(2) + '</small>' : ''}
             </td>
             <td>
-                <input type="number" name="items[${item.producto_id}][cantidad]"
+                <input type="number" name="items[${productoId}][cantidad]"
                        class="form-control form-control-sm cantidad-input"
                        min="0" max="${pendiente}" step="0.01" value="0"
-                       data-precio="${precio}" data-producto="${item.producto_id}"
+                       data-precio="${precio}" data-producto="${productoId}"
                        ${pendiente <= 0 ? 'disabled' : ''}>
             </td>
             <td>
-                <select name="items[${item.producto_id}][condicion]" class="form-select form-select-sm condicion-input">
+                <select name="items[${productoId}][condicion]" class="form-select form-select-sm condicion-input">
                     <option value="BUEN_ESTADO">Buen Estado</option>
                     <option value="NUEVO">Nuevo</option>
                     <option value="ESTADO_REGULAR">Estado Regular</option>
@@ -355,17 +365,17 @@ function renderProductos(detalle) {
                 </select>
             </td>
             <td>
-                <input type="number" name="items[${item.producto_id}][reingresa]"
+                <input type="number" name="items[${productoId}][reingresa]"
                        class="form-control form-control-sm reingresa-input"
-                       min="0" step="0.01" value="0" data-producto="${item.producto_id}" readonly>
+                       min="0" step="0.01" value="0" data-producto="${productoId}" readonly>
             </td>
             <td>
-                <input type="number" name="items[${item.producto_id}][descarta]"
+                <input type="number" name="items[${productoId}][descarta]"
                        class="form-control form-control-sm descarta-input"
-                       min="0" step="0.01" value="0" data-producto="${item.producto_id}">
+                       min="0" step="0.01" value="0" data-producto="${productoId}">
             </td>
             <td class="text-end">$ ${precio.toFixed(2)}</td>
-            <td class="text-end subtotal-cell" data-producto="${item.producto_id}">$ 0,00</td>
+            <td class="text-end subtotal-cell" data-producto="${productoId}">$ 0,00</td>
         `;
         tbody.appendChild(tr);
     });
