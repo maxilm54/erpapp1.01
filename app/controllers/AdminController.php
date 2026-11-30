@@ -223,6 +223,7 @@ class AdminController extends Controller{
      */
     public function delete(int $id): void{
         $this->requireAdmin();
+        $this->requirePostCsrf(BASE_URL . '/admin/tenants');
 
         $tenantModel = new Tenant();
         $tenantModel->delete($id);
@@ -474,6 +475,7 @@ class AdminController extends Controller{
      */
     public function deleteUser(int $userId): void{
         $this->requireAdmin();
+        $this->requirePostCsrf(BASE_URL . '/admin/all-users');
 
         $userModel = new User();
         $userModel->deleteUser($userId);

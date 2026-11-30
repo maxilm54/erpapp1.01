@@ -228,6 +228,7 @@ class GastosController extends Controller{
     public function aprobar(int $id): void{
         Auth::requireLogin();
         Auth::requireTenant();
+        $this->requirePostCsrf(BASE_URL . '/gastos');
         $this->cambiarEstadoSeguro($id, 'APROBADO', 'aprobado');
     }
 
@@ -246,6 +247,7 @@ class GastosController extends Controller{
     public function anular(int $id): void{
         Auth::requireLogin();
         Auth::requireTenant();
+        $this->requirePostCsrf(BASE_URL . '/gastos');
         $this->cambiarEstadoSeguro($id, 'ANULADO', 'anulado');
     }
 

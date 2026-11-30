@@ -171,14 +171,16 @@ $estadoClass = $badgeClasses[$gasto['estado']] ?? 'bg-secondary';
                     <a href="<?= BASE_URL ?>/gastos/edit/<?= $gasto['id'] ?>" class="btn btn-warning">
                         <i class="bi bi-pencil"></i> Editar
                     </a>
-                    <a href="<?= BASE_URL ?>/gastos/aprobar/<?= $gasto['id'] ?>" class="btn btn-primary"
-                       onclick="return confirm('¿Aprobar este gasto?')">
-                        <i class="bi bi-check-circle"></i> Aprobar
-                    </a>
+                    <form method="POST" action="<?= BASE_URL ?>/gastos/aprobar/<?= e($gasto['id']) ?>" class="d-inline"
+                          onsubmit="return confirm('¿Aprobar este gasto?')">
+                        <input type="hidden" name="csrf_token" value="<?= e(Csrf::generate()) ?>">
+                        <button type="submit" class="btn btn-primary"><i class="bi bi-check-circle"></i> Aprobar</button>
+                    </form>
                 <?php endif; ?>
 
                 <?php if ($gasto['estado'] === 'APROBADO'): ?>
                     <form method="POST" action="<?= BASE_URL ?>/gastos/pagar/<?= $gasto['id'] ?>" id="formPagar">
+                        <input type="hidden" name="csrf_token" value="<?= e(Csrf::generate()) ?>">
                         <div class="mb-2">
                             <label for="caja_banco_id" class="form-label fw-bold">Caja/Banco *</label>
                             <select id="caja_banco_id" name="caja_banco_id" class="form-select form-select-sm" required>
@@ -199,10 +201,11 @@ $estadoClass = $badgeClasses[$gasto['estado']] ?? 'bg-secondary';
                 <?php endif; ?>
 
                 <?php if (in_array($gasto['estado'], ['BORRADOR', 'APROBADO'])): ?>
-                    <a href="<?= BASE_URL ?>/gastos/anular/<?= $gasto['id'] ?>" class="btn btn-outline-danger"
-                       onclick="return confirm('¿Anular este gasto? Esta acción no se puede deshacer.')">
-                        <i class="bi bi-x-circle"></i> Anular
-                    </a>
+                    <form method="POST" action="<?= BASE_URL ?>/gastos/anular/<?= e($gasto['id']) ?>" class="d-inline"
+                          onsubmit="return confirm('¿Anular este gasto? Esta acción no se puede deshacer.')">
+                        <input type="hidden" name="csrf_token" value="<?= e(Csrf::generate()) ?>">
+                        <button type="submit" class="btn btn-outline-danger"><i class="bi bi-x-circle"></i> Anular</button>
+                    </form>
                 <?php endif; ?>
             </div>
         </div>

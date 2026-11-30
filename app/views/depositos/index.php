@@ -29,8 +29,12 @@
             </td>
             <td><?= htmlspecialchars($d['descripcion'] ?? '') ?></td>
             <td>
-                <a href="<?= BASE_URL ?>/depositos/edit/<?= $d['id'] ?>" class="btn btn-sm btn-warning">Editar</a>
-                <a href="<?= BASE_URL ?>/depositos/delete/<?= $d['id'] ?>" class="btn btn-sm btn-danger btn-confirm">Desactivar</a>
+                <a href="<?= BASE_URL ?>/depositos/edit/<?= e($d['id']) ?>" class="btn btn-sm btn-warning">Editar</a>
+                <form method="POST" action="<?= BASE_URL ?>/depositos/delete/<?= e($d['id']) ?>" class="d-inline"
+                      onsubmit="return confirm('¿Desactivar este depósito?')">
+                    <input type="hidden" name="csrf_token" value="<?= e(Csrf::generate()) ?>">
+                    <button type="submit" class="btn btn-sm btn-danger">Desactivar</button>
+                </form>
             </td>
         </tr>
         <?php endforeach; ?>

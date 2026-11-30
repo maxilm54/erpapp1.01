@@ -70,6 +70,11 @@ class Router
                     $_SESSION[$syncKey] = true;
                 }
             }
+
+            // Crear/actualizar roles de sistema del tenant si faltan.
+            if (Auth::hasTenant() && class_exists('Access')) {
+                Access::init();
+            }
         }
 
         require_once $controllerFile;
@@ -89,26 +94,30 @@ class Router
                 Auth::requireTenant();
             }
 
-            // Fase 0: VISITOR es solo lectura. Bloquea POST y acciones
-            // mutantes aunque lleguen por GET. En Fase 1 lo reemplaza la
-            // matriz RBAC por modulo/accion.
-            if ($controllerName !== 'PerfilController' && Auth::isVisitor()) {
-                $metodosMutantes = [
-                    'create', 'store', 'update', 'edit', 'delete', 'activar',
-                    'inactivar', 'anular', 'cancelar', 'removeuser', 'deleteuser',
-                    'eliminar', 'subir', 'guardar', 'pagar', 'registrar', 'aprobar',
-                    'confirmar', 'cerrar', 'finalizar', 'iniciarproceso',
-                    'moverproceso', 'finalizarproceso', 'reservar', 'liberar',
-                ];
-                $esPost    = $_SERVER['REQUEST_METHOD'] === 'POST';
-                $esMutante = in_array(strtolower($method), $metodosMutantes, true);
+            // CSRF global: todo POST de modulos pasa por aca. Los controladores
+            // pueden seguir validando, pero esto cierra los que se olvidaron.
+            if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+                $token = $_POST['csrf_token'] ?? $_POST['csrf'] ?? $_SERVER['HTTP_X_CSRF_TOKEN'] ?? '';
 
-                if ($esPost || $esMutante) {
-                    $_SESSION['error'] = 'Tu rol es de solo lectura: no podés modificar datos.';
+                if (!Csrf::validate($token)) {
+                    $esAjax = strtolower($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '') === 'fetch'
+                        || str_contains($_SERVER['HTTP_ACCEPT'] ?? '', 'application/json');
+
+                    if ($esAjax) {
+                        http_response_code(419);
+                        header('Content-Type: application/json');
+                        echo json_encode(['ok' => false, 'error' => 'Token CSRF inválido o vencido.']);
+                        exit;
+                    }
+
+                    $_SESSION['error'] = 'Token CSRF inválido o vencido. Recargá la página e intentá de nuevo.';
                     header('Location: ' . BASE_URL . '/home');
                     exit;
                 }
             }
+
+            // El control de acceso real es por permisos (modulo.accion).
+            // El menu solo oculta links; esto es lo que bloquea.
         }
 
         if (!method_exists($controller, $method)) {
@@ -116,6 +125,13 @@ class Router
             error_log('El metodo no funciona: ' . $method);
             header('Location: ' . BASE_URL);
             exit();
+        }
+
+        if (!$isAuthRoute && class_exists('Access')
+            && !Access::permitidoParaRuta($controllerName, $method)) {
+            $_SESSION['error'] = 'No tenés permiso para esta sección.';
+            header('Location: ' . BASE_URL . '/home');
+            exit;
         }
 
         call_user_func_array([$controller, $method], $params);

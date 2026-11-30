@@ -441,18 +441,7 @@ class NotasPedidoController extends Controller
         exit;
     }
 
-    // ❌ Anular controlar y borrar este metodo viejo
-    public function anularviejo($id)
-    {
-        validarId($id, BASE_URL . '/notaspedido');
-        if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-            $this->np->anular($id, $_POST['motivo']);
-            header('Location: '.BASE_URL.'/notaspedido/show/'.$id);
-            exit;
-        }
-
-        $this->view('notas_pedido/anular', ['id' => $id]);
-    }
+    // anularviejo() se elimino en Fase 1.3: era un endpoint legacy sin CSRF.
     public function anular($id)
     {
         validarId($id, BASE_URL . '/notaspedido');

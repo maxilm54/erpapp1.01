@@ -24,7 +24,7 @@ function config(string $key)
     static $empresaTenantId = null;
 
     if ($key === 'empresa') {
-        $currentTenantId = (function_exists('Auth') && Auth::hasTenant()) ? Auth::getTenantId() : null;
+        $currentTenantId = (class_exists('Auth') && Auth::hasTenant()) ? Auth::getTenantId() : null;
         if (!$empresaLoaded || $empresaTenantId !== $currentTenantId) {
             $empresaLoaded = true;
             $empresaTenantId = $currentTenantId;
@@ -46,7 +46,7 @@ function config(string $key)
 function loadEmpresaConfig(): array
 {
     // Si no hay tenant seleccionado, usar defaults
-    if (!function_exists('Auth') || !Auth::hasTenant()) {
+    if (!class_exists('Auth') || !Auth::hasTenant()) {
         return empresaDefaults();
     }
 
@@ -88,7 +88,7 @@ function loadEmpresaFromDb(): array
         'telefono' => '', 'direccion' => '', 'logo' => '', 'logo_file' => null,
     ];
 
-    if (!function_exists('Auth') || !Auth::hasTenant()) {
+    if (!class_exists('Auth') || !Auth::hasTenant()) {
         return $defaults;
     }
 
@@ -203,7 +203,7 @@ function empresaUploadUrl(string $tipo): string
  */
 function empresaLog(string $mensaje, string $nivel = 'INFO'): void
 {
-    if (!function_exists('Auth') || !Auth::hasTenant()) {
+    if (!class_exists('Auth') || !Auth::hasTenant()) {
         error_log("[{$nivel}] {$mensaje}");
         return;
     }

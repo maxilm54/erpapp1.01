@@ -93,9 +93,17 @@
 <div class="d-flex gap-2">
     <a href="<?= BASE_URL ?>/transferencias" class="btn btn-secondary">Volver</a>
     <?php if ($transferencia['estado'] === 'EN_TRANSITO'): ?>
-    <a href="<?= BASE_URL ?>/transferencias/recibir/<?= $transferencia['id'] ?>" class="btn btn-success btn-confirm">Confirmar Recepción</a>
+    <form method="POST" action="<?= BASE_URL ?>/transferencias/recibir/<?= e($transferencia['id']) ?>" class="d-inline"
+          onsubmit="return confirm('¿Confirmar la recepción?')">
+        <input type="hidden" name="csrf_token" value="<?= e(Csrf::generate()) ?>">
+        <button type="submit" class="btn btn-success">Confirmar Recepción</button>
+    </form>
     <?php endif; ?>
     <?php if ($transferencia['estado'] !== 'ANULADA'): ?>
-    <a href="<?= BASE_URL ?>/transferencias/anular/<?= $transferencia['id'] ?>" class="btn btn-danger btn-confirm">Anular</a>
+    <form method="POST" action="<?= BASE_URL ?>/transferencias/anular/<?= e($transferencia['id']) ?>" class="d-inline"
+          onsubmit="return confirm('¿Anular esta transferencia?')">
+        <input type="hidden" name="csrf_token" value="<?= e(Csrf::generate()) ?>">
+        <button type="submit" class="btn btn-danger">Anular</button>
+    </form>
     <?php endif; ?>
 </div>

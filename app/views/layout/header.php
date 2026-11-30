@@ -47,175 +47,7 @@
 <div class="collapse navbar-collapse" id="menu">
 <ul class="navbar-nav me-auto">
 
-<!-- ABM -->
-<?php if (Auth::check()): ?>
-<li class="nav-item dropdown">
-<a class="nav-link dropdown-toggle" data-bs-toggle="dropdown" href="#">
-ABM
-</a>
-<ul class="dropdown-menu">
-<li><a class="dropdown-item" href="<?= BASE_URL ?>/clientes">Clientes</a></li>
-<li><a class="dropdown-item" href="<?= BASE_URL ?>/proveedores">Proveedores</a></li>
-<li><a class="dropdown-item" href="<?= BASE_URL ?>/productos">Productos</a></li>
-<li><a class="dropdown-item" href="<?= BASE_URL ?>/listasprecios">Listas de precios</a></li>
-<li><a class="dropdown-item" href="<?= BASE_URL ?>/materiasprimas">Materias primas</a></li>
-<li><hr class="dropdown-divider"></li>
-<li><a class="dropdown-item" href="<?= BASE_URL ?>/unidadmedida">Unidades de Medida</a></li>
-<li><a class="dropdown-item" href="<?= BASE_URL ?>/categoriamaterial">Categorías MP</a></li>
-</ul>
-</li>
-<?php endif; ?>
-
-<!-- Más secciones con verificación de login -->
-<?php if (Auth::check()): ?>
-<!-- VENTAS -->
-<li class="nav-item dropdown">
-<a class="nav-link dropdown-toggle" data-bs-toggle="dropdown" href="#">
-Ventas
-</a>
-<ul class="dropdown-menu">
-<li><a class="dropdown-item" href="<?= BASE_URL ?>/presupuestos/create">Nuevo PR</a></li>
-<li><a class="dropdown-item" href="<?= BASE_URL ?>/presupuestos">Presupuestos</a></li>
-<li><a class="dropdown-item" href="<?= BASE_URL ?>/notaspedido/create">Nueva NP</a></li>
-<li><a class="dropdown-item" href="<?= BASE_URL ?>/notaspedido">Notas de Pedidos</a></li>
-<li><a class="dropdown-item" href="<?= BASE_URL ?>/remitossalida">Remitos de Salida</a></li>
-<li><a class="dropdown-item" href="<?= BASE_URL ?>/remitossalida/create-manual"><i class="bi bi-plus-lg"></i> Remito Manual</a></li>
-<li><hr class="dropdown-divider"></li>
-<li><a class="dropdown-item" href="<?= BASE_URL ?>/devoluciones"><i class="bi bi-arrow-return-left"></i> Devoluciones</a></li>
-</ul>
-</li>
-<!-- COMPRAS -->
-<li class="nav-item dropdown">
-<a class="nav-link dropdown-toggle" data-bs-toggle="dropdown" href="#">
-Compras
-</a>
-<ul class="dropdown-menu">
-<li><a class="dropdown-item" href="<?= BASE_URL ?>/ordenescompra/create">Nueva OC</a></li>
-<li><a class="dropdown-item" href="<?= BASE_URL ?>/ordenescompra">Ordenes</a></li>
-<li><a class="dropdown-item" href="<?= BASE_URL ?>/ingresosmercaderia">Ingresos</a></li>
-<li><a class="dropdown-item" href="<?= BASE_URL ?>/ingresosmercaderia/showhist">Historial Ingresos</a></li>
-<li><hr class="dropdown-divider"></li>
-<li><a class="dropdown-item" href="<?= BASE_URL ?>/facturascompra">Facturas de compra</a></li>
-<li><a class="dropdown-item" href="<?= BASE_URL ?>/facturascompra/create"><i class="bi bi-plus-lg"></i> Nueva Factura de Compra</a></li>
-<li><a class="dropdown-item" href="<?= BASE_URL ?>/ordenespago">Órdenes de pago</a></li>
-</ul>
-</li>
-<!-- STOCK -->
-<li class="nav-item dropdown">
-<a class="nav-link dropdown-toggle" data-bs-toggle="dropdown" href="#">
-Stock
-</a>
-<ul class="dropdown-menu">
-    <li><a class="dropdown-item" href="<?= BASE_URL ?>/stock/productos">Stock Productos</a></li>
-    <li><a class="dropdown-item" href="<?= BASE_URL ?>/stock/materiasprimas">Stock Materias Primas</a></li>
-    <li><a class="dropdown-item" href="<?= BASE_URL ?>/ajustesstock">Movimientos</a></li>
-    <li><a class="dropdown-item" href="<?= BASE_URL ?>/ajustesstock/producto">Aj Producto</a></li>
-    <li><a class="dropdown-item" href="<?= BASE_URL ?>/ajustesstock/materiaprima">Aj Materia Prima</a></li>
-    <li><hr class="dropdown-divider"></li>
-    <li><a class="dropdown-item" href="<?= BASE_URL ?>/transferencias">Transferencias</a></li>
-    <li><a class="dropdown-item" href="<?= BASE_URL ?>/depositos">Depósitos</a></li>
-    <li><hr class="dropdown-divider"></li>
-    <li><a class="dropdown-item" href="<?= BASE_URL ?>/lotes"><i class="bi bi-calendar-x"></i> Lotes / Vencimientos</a></li>
-</ul>
-</li>
-<!-- PRODUCCIÓN -->
-<li class="nav-item dropdown">
-<a class="nav-link dropdown-toggle" data-bs-toggle="dropdown" href="#">
-Producción
-</a>
-<ul class="dropdown-menu">
-<li><a class="dropdown-item" href="<?= BASE_URL ?>/recetas">Recetas</a></li>
-<li><a class="dropdown-item" href="<?= BASE_URL ?>/ordenproduccion">Producción</a></li>
-<li><a class="dropdown-item" href="<?= BASE_URL ?>/ordenproduccion/np-pendientes">NP pendientes de producir</a></li>
-</ul>
-</li>
-
-<!-- CtaCte -->
-<li class="nav-item dropdown">
-<a class="nav-link dropdown-toggle" data-bs-toggle="dropdown" href="#">
-Movimientos
-</a>
-<ul class="dropdown-menu">
-<li><a class="dropdown-item" href="<?= BASE_URL ?>/ctacte">Movimientos</a></li>
-<li><a class="dropdown-item" href="<?= BASE_URL ?>/ctacte/cliente">Mov Cliente</a></li>
-</ul>
-</li>
-<!-- COBROS -->
-<li class="nav-item dropdown">
-<a class="nav-link dropdown-toggle" data-bs-toggle="dropdown" href="#">
-<i class="bi bi-cash-stack"></i> Cobros
-</a>
-<ul class="dropdown-menu">
-<li><a class="dropdown-item" href="<?= BASE_URL ?>/cobros"><i class="bi bi-list-ul"></i> Cobros</a></li>
-<li><a class="dropdown-item" href="<?= BASE_URL ?>/cobros/create"><i class="bi bi-plus-lg"></i> Nuevo Cobro</a></li>
-<li><hr class="dropdown-divider"></li>
-<li><a class="dropdown-item" href="<?= BASE_URL ?>/cobros/ventas-no-cobradas"><i class="bi bi-exclamation-triangle"></i> Ventas No Cobradas</a></li>
-<li><a class="dropdown-item" href="<?= BASE_URL ?>/cheques"><i class="bi bi-wallet2"></i> Cheques / Cartera</a></li>
-</ul>
-</li>
-<!-- CONTABILIDAD -->
-<li class="nav-item dropdown">
-<a class="nav-link dropdown-toggle" data-bs-toggle="dropdown" href="#">
-<i class="bi bi-wallet2"></i> Contabilidad
-</a>
-<ul class="dropdown-menu">
-<li><a class="dropdown-item" href="<?= BASE_URL ?>/gastos/dashboard"><i class="bi bi-graph-up"></i> Dashboard Gastos</a></li>
-<li><a class="dropdown-item" href="<?= BASE_URL ?>/gastos"><i class="bi bi-list-ul"></i> Gastos</a></li>
-<li><a class="dropdown-item" href="<?= BASE_URL ?>/gastos/create"><i class="bi bi-plus-lg"></i> Nuevo Gasto</a></li>
-<li><a class="dropdown-item" href="<?= BASE_URL ?>/cuentacorrienteempresa"><i class="bi bi-building"></i> Cta. Cte. Empresa</a></li>
-<li><hr class="dropdown-divider"></li>
-<li><a class="dropdown-item" href="<?= BASE_URL ?>/contabilidad/asientos"><i class="bi bi-journal-text"></i> Libro Diario</a></li>
-<li><a class="dropdown-item" href="<?= BASE_URL ?>/contabilidad/asientos/create"><i class="bi bi-plus-circle"></i> Nuevo Asiento</a></li>
-<li><a class="dropdown-item" href="<?= BASE_URL ?>/contabilidad/plan-cuentas"><i class="bi bi-diagram-3"></i> Plan de Cuentas</a></li>
-<li><hr class="dropdown-divider"></li>
-<li><a class="dropdown-item" href="<?= BASE_URL ?>/contabilidad/cajas"><i class="bi bi-bank"></i> Cajas y Bancos</a></li>
-<li><a class="dropdown-item" href="<?= BASE_URL ?>/creditos/dashboard"><i class="bi bi-cash-stack"></i> Dashboard Creditos</a></li>
-<li><a class="dropdown-item" href="<?= BASE_URL ?>/creditos"><i class="bi bi-bank"></i> Creditos Bancarios</a></li>
-<li><a class="dropdown-item" href="<?= BASE_URL ?>/contabilidad/conciliacion"><i class="bi bi-check2-all"></i> Conciliacion</a></li>
-<li><hr class="dropdown-divider"></li>
-<li><a class="dropdown-item" href="<?= BASE_URL ?>/contabilidad/balance"><i class="bi bi-balance-scale"></i> Balance General</a></li>
-<li><a class="dropdown-item" href="<?= BASE_URL ?>/contabilidad/resultados"><i class="bi bi-graph-up-arrow"></i> Estado de Resultados</a></li>
-<li><hr class="dropdown-divider"></li>
-<li><a class="dropdown-item" href="<?= BASE_URL ?>/contabilidad/impuestos"><i class="bi bi-receipt"></i> Impuestos (IVA)</a></li>
-</ul>
-</li>
-<!-- SDCOMP (solo ADMIN y GERENTE_FINANCIERO) -->
-<?php if (Auth::check() && Auth::canSeeSdcomp()): ?>
-<li class="nav-item dropdown">
-<a class="nav-link dropdown-toggle" data-bs-toggle="dropdown" href="#">
-<i class="bi bi-file-earmark-text"></i> Comprobantes
-</a>
-<ul class="dropdown-menu">
-<li><a class="dropdown-item" href="<?= BASE_URL ?>/sdcomp/dashboard"><i class="bi bi-speedometer2"></i> Dashboard</a></li>
-<li><a class="dropdown-item" href="<?= BASE_URL ?>/sdcomp"><i class="bi bi-list-ul"></i> Comprobantes</a></li>
-<li><a class="dropdown-item" href="<?= BASE_URL ?>/sdcomp/create"><i class="bi bi-plus-lg"></i> Nuevo Comprobante</a></li>
-</ul>
-</li>
-<?php endif; ?>
-<?php endif; ?>
-
-<!-- EMPRESA (solo ADMIN del tenant: gestion de su empresa) -->
-<?php if (Auth::check() && Auth::hasTenant() && !Auth::isSuperAdmin() && Auth::isTenantAdmin()): ?>
-<li class="nav-item dropdown">
-<a class="nav-link dropdown-toggle" data-bs-toggle="dropdown" href="#">
-Empresa
-</a>
-<ul class="dropdown-menu">
-<li><a class="dropdown-item" href="<?= BASE_URL ?>/empresa"><i class="bi bi-info-circle"></i> Mi Empresa</a></li>
-<li><a class="dropdown-item" href="<?= BASE_URL ?>/empresa/edit"><i class="bi bi-pencil"></i> Editar Empresa</a></li>
-<li><hr class="dropdown-divider"></li>
-<li><a class="dropdown-item" href="<?= BASE_URL ?>/empresa/users"><i class="bi bi-people"></i> Usuarios de mi Empresa</a></li>
-<li><a class="dropdown-item" href="<?= BASE_URL ?>/empresa/create-user"><i class="bi bi-person-plus"></i> Nuevo Usuario</a></li>
-<li><hr class="dropdown-divider"></li>
-<li><a class="dropdown-item" href="<?= BASE_URL ?>/numeradores"><i class="bi bi-list-ol"></i> Numeradores</a></li>
-<li><a class="dropdown-item" href="<?= BASE_URL ?>/configuraciones"><i class="bi bi-gear"></i> Configuraciones</a></li>
-<li><hr class="dropdown-divider"></li>
-<li><a class="dropdown-item" href="<?= BASE_URL ?>/email/config"><i class="bi bi-envelope-gear"></i> Config Email (SMTP)</a></li>
-<li><a class="dropdown-item" href="<?= BASE_URL ?>/email/templates"><i class="bi bi-envelope-paper"></i> Templates Email</a></li>
-<li><a class="dropdown-item" href="<?= BASE_URL ?>/email/historial"><i class="bi bi-clock-history"></i> Historial Envíos</a></li>
-</ul>
-</li>
-<?php endif; ?>
+<?php require __DIR__ . '/menu.php'; ?>
 
 <ul class="navbar-nav">
 <?php if (Auth::check()): ?>
@@ -242,7 +74,12 @@ Empresa
 <li><a class="dropdown-item" href="<?= BASE_URL ?>/admin"><i class="bi bi-shield-lock"></i> Panel Admin</a></li>
 <?php endif; ?>
 <li><hr class="dropdown-divider"></li>
-<li><a class="dropdown-item" href="<?= BASE_URL ?>/auth/logout">Salir</a></li>
+<li>
+    <form method="POST" action="<?= BASE_URL ?>/auth/logout" class="m-0">
+        <input type="hidden" name="csrf_token" value="<?= e(Csrf::generate()) ?>">
+        <button type="submit" class="dropdown-item">Salir</button>
+    </form>
+</li>
 </ul>
 </li>
 <?php endif; ?>

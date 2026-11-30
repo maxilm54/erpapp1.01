@@ -401,6 +401,7 @@ class RecetasController extends Controller
     public function delete(int $id_receta)
     {
         validarId($id_receta, BASE_URL . '/recetas');
+        $this->requirePostCsrf(BASE_URL . '/recetas');
         $this->model->delete((int)$id_receta);
         header('Location: '.BASE_URL.'/recetas');
         exit;
@@ -426,6 +427,7 @@ class RecetasController extends Controller
     public function inactivar(int $id_receta)
     {
         validarId($id_receta, BASE_URL . '/recetas');
+        $this->requirePostCsrf(BASE_URL . '/recetas');
         $this->model->inactivar((int)$id_receta);
         header('Location: '.BASE_URL.'/recetas');
         exit;

@@ -59,6 +59,7 @@ class UnidadmedidaController extends Controller
     public function delete(int $id): void
     {
         validarId($id, BASE_URL . '/unidadmedida');
+        $this->requirePostCsrf(BASE_URL . '/unidadmedida');
         $this->modelo->delete($id);
         header('Location: ' . BASE_URL . '/unidadmedida');
         exit;
@@ -67,6 +68,7 @@ class UnidadmedidaController extends Controller
     public function activar(int $id): void
     {
         validarId($id, BASE_URL . '/unidadmedida');
+        $this->requirePostCsrf(BASE_URL . '/unidadmedida');
         $this->modelo->activar($id);
         header('Location: ' . BASE_URL . '/unidadmedida');
         exit;

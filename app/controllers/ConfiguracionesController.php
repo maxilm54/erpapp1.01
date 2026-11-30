@@ -14,11 +14,7 @@ class ConfiguracionesController extends Controller
     {
         Auth::requireLogin();
         Auth::requireTenant();
-        if (!Auth::isTenantAdmin()) {
-            $_SESSION['error'] = 'No tenes permiso para administrar la configuracion.';
-            header('Location: ' . BASE_URL . '/home');
-            exit;
-        }
+        // El Router valida configuraciones.ver/editar por permiso.
     }
 
     public function index(): void

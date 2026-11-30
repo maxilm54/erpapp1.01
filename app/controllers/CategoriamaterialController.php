@@ -59,6 +59,7 @@ class CategoriamaterialController extends Controller
     public function delete(int $id): void
     {
         validarId($id, BASE_URL . '/categoriamaterial');
+        $this->requirePostCsrf(BASE_URL . '/categoriamaterial');
         $this->modelo->delete($id);
         header('Location: ' . BASE_URL . '/categoriamaterial');
         exit;
@@ -67,6 +68,7 @@ class CategoriamaterialController extends Controller
     public function activar(int $id): void
     {
         validarId($id, BASE_URL . '/categoriamaterial');
+        $this->requirePostCsrf(BASE_URL . '/categoriamaterial');
         $this->modelo->activar($id);
         header('Location: ' . BASE_URL . '/categoriamaterial');
         exit;

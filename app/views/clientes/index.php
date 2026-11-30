@@ -34,16 +34,20 @@
             <td>
                 <?php if($c['activo']): ?>
                     <a class="btn btn-sm btn-secondary"
-                    href="<?= BASE_URL ?>/clientes/show/<?= $c['id'] ?>">Ver</a>
+                    href="<?= BASE_URL ?>/clientes/show/<?= e($c['id']) ?>">Ver</a>
                     <a class="btn btn-sm btn-warning"
-                    href="<?= BASE_URL ?>/clientes/edit/<?= $c['id'] ?>">Editar</a>
-                    <a class="btn btn-sm btn-danger"
-                    href="<?= BASE_URL ?>/clientes/delete/<?= $c['id'] ?>"
-                    onclick="return confirm('¿Inactivar cliente?')">Inactivar</a>
+                    href="<?= BASE_URL ?>/clientes/edit/<?= e($c['id']) ?>">Editar</a>
+                    <form method="POST" action="<?= BASE_URL ?>/clientes/delete/<?= e($c['id']) ?>" class="d-inline"
+                          onsubmit="return confirm('¿Inactivar cliente?')">
+                        <input type="hidden" name="csrf_token" value="<?= e(Csrf::generate()) ?>">
+                        <button type="submit" class="btn btn-sm btn-danger">Inactivar</button>
+                    </form>
                 <?php else: ?>
-                    <a class="btn btn-sm btn-success"
-                    href="<?= BASE_URL ?>/clientes/activar/<?= $c['id'] ?>"
-                    onclick="return confirm('¿Activar cliente?')">Activar</a>
+                    <form method="POST" action="<?= BASE_URL ?>/clientes/activar/<?= e($c['id']) ?>" class="d-inline"
+                          onsubmit="return confirm('¿Activar cliente?')">
+                        <input type="hidden" name="csrf_token" value="<?= e(Csrf::generate()) ?>">
+                        <button type="submit" class="btn btn-sm btn-success">Activar</button>
+                    </form>
                 <?php endif; ?>
             </td>
             <td><?= $c['activo'] ? '<i class="bi bi-check-circle-fill"></i>' : '<i class="bi bi-ban"></i>' ?></td>

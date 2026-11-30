@@ -145,6 +145,7 @@ class CuentacorrienteempresaController extends Controller
     public function delete(int $id): void
     {
         validarId($id, BASE_URL . '/cuentacorrienteempresa');
+        $this->requirePostCsrf(BASE_URL . '/cuentacorrienteempresa');
 
         $movimiento = $this->modelo->findById($id);
         if ($movimiento && strtoupper((string)$movimiento['tipo']) === 'ENDOSO') {

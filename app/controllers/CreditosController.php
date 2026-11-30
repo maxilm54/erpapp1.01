@@ -300,7 +300,8 @@ class CreditosController extends Controller {
     public function cancelar(int $id): void{
         $this->requireModule();
 
-        if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST' || !Csrf::validate($_POST['csrf_token'] ?? '')) {
+            $_SESSION['error'] = 'Solicitud inválida.';
             header('Location: ' . BASE_URL . '/creditos');
             exit;
         }

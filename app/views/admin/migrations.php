@@ -2,6 +2,7 @@
     <h3><i class="bi bi-database"></i> <?= htmlspecialchars($title) ?></h3>
     <form method="POST" action="<?= BASE_URL ?>/admin/migrations-run-all" style="display:inline"
           onclick="return confirm('¿Aplicar migraciones pendientes a TODOS los tenants?')">
+        <input type="hidden" name="csrf_token" value="<?= e(Csrf::generate()) ?>">
         <button class="btn btn-warning">
             <i class="bi bi-play-circle"></i> Ejecutar Todas las Migraciones
         </button>

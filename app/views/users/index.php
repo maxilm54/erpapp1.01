@@ -53,16 +53,20 @@
                    <i class="bi bi-pencil"></i>
                 </a>
                 <?php if ($u['activo']): ?>
-                    <a class="btn btn-sm btn-outline-danger"
-                       href="<?= BASE_URL ?>/users/delete/<?= $u['id'] ?>"
-                       onclick="return confirm('¿Desactivar este usuario?')">
-                       <i class="bi bi-person-dash"></i>
-                    </a>
+                    <form method="POST" action="<?= BASE_URL ?>/users/delete/<?= e($u['id']) ?>" class="d-inline"
+                          onsubmit="return confirm('¿Desactivar este usuario?')">
+                        <input type="hidden" name="csrf_token" value="<?= e(Csrf::generate()) ?>">
+                        <button type="submit" class="btn btn-sm btn-outline-danger">
+                            <i class="bi bi-person-dash"></i>
+                        </button>
+                    </form>
                 <?php else: ?>
-                    <a class="btn btn-sm btn-outline-success"
-                       href="<?= BASE_URL ?>/users/activate/<?= $u['id'] ?>">
-                       <i class="bi bi-person-check"></i>
-                    </a>
+                    <form method="POST" action="<?= BASE_URL ?>/users/activate/<?= e($u['id']) ?>" class="d-inline">
+                        <input type="hidden" name="csrf_token" value="<?= e(Csrf::generate()) ?>">
+                        <button type="submit" class="btn btn-sm btn-outline-success">
+                            <i class="bi bi-person-check"></i>
+                        </button>
+                    </form>
                 <?php endif; ?>
             </td>
         </tr>

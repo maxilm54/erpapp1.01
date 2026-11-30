@@ -1,5 +1,6 @@
 <form method="POST" enctype="multipart/form-data"
       class="card p-4 shadow col-md-8 mx-auto">
+    <input type="hidden" name="csrf_token" value="<?= e(Csrf::generate()) ?>">
 
     <h4><?= $title ?></h4>
     <label class="form-control mb-2"><?= $producto['nombre'] ?></label>

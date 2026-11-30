@@ -11,6 +11,7 @@ $clientes = $clientes ?? [];
 <h3><i class="bi bi-truck"></i> Nuevo Remito Manual (sin NP)</h3>
 
 <form method="POST" action="<?= BASE_URL ?>/remitossalida/store-manual" id="formRemitoManual" class="mt-3">
+    <input type="hidden" name="csrf_token" value="<?= e(Csrf::generate()) ?>">
 
     <!-- Depósito de origen -->
     <div class="card mb-4">

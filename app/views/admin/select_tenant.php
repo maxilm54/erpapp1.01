@@ -24,9 +24,12 @@
             </div>
 
             <div class="text-center mt-3">
-                <a href="<?= BASE_URL ?>/auth/logout" class="text-muted">
-                    <i class="bi bi-arrow-left"></i> Cambiar de cuenta
-                </a>
+                <form method="POST" action="<?= BASE_URL ?>/auth/logout" class="d-inline">
+                    <input type="hidden" name="csrf_token" value="<?= e(Csrf::generate()) ?>">
+                    <button type="submit" class="btn btn-link text-muted p-0">
+                        <i class="bi bi-arrow-left"></i> Cambiar de cuenta
+                    </button>
+                </form>
             </div>
         </div>
     </div>

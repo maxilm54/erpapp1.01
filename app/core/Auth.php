@@ -3,6 +3,8 @@ require_once BASE_PATH . '/app/core/Role.php';
 require_once BASE_PATH . '/app/models/User.php';
 
 class Auth{
+    private static ?string $rolEfectivo = null;
+
     public static function check(): bool
     {
         return isset($_SESSION['user_id']);
@@ -49,15 +51,80 @@ class Auth{
     }
 
     /**
+     * Rol efectivo del request: el rol del usuario dentro de la empresa
+     * actual (user_tenant.rol_clave), o el rol global como fallback.
+     */
+    public static function getRolEfectivo(): string
+    {
+        if (self::$rolEfectivo !== null) {
+            return self::$rolEfectivo;
+        }
+
+        $user = self::getCurrentUser();
+        if (!$user) {
+            return self::$rolEfectivo = '';
+        }
+
+        $global = strtoupper((string)$user['rol']);
+        if ($global === 'SUPERADMIN') {
+            return self::$rolEfectivo = 'SUPERADMIN';
+        }
+
+        if (self::hasTenant()) {
+            $rol = $_SESSION['tenant_rol'] ?? null;
+            if ($rol) {
+                return self::$rolEfectivo = strtoupper((string)$rol);
+            }
+
+            $userModel = new User();
+            foreach ($userModel->getTenantsForUser((int)$user['id']) as $t) {
+                if ((int)$t['id'] === (int)self::getTenantId()) {
+                    $rol = strtoupper((string)($t['rol_clave'] ?: $global));
+                    $_SESSION['tenant_rol'] = $rol;
+                    return self::$rolEfectivo = $rol;
+                }
+            }
+        }
+
+        return self::$rolEfectivo = $global;
+    }
+
+    public static function resetRolEfectivo(): void
+    {
+        self::$rolEfectivo = null;
+        if (class_exists('Access')) {
+            Access::reset();
+        }
+    }
+
+    /**
      * Establece el tenant en sesión y conecta la BD.
      */
-    public static function setTenant(int $tenantId, string $dbname, string $nombre, string $host = 'localhost'): void
+    public static function setTenant(int $tenantId, string $dbname, string $nombre, string $host = 'localhost', ?string $rolClave = null): void
     {
         $_SESSION['tenant_id']       = $tenantId;
         $_SESSION['tenant_dbname']   = $dbname;
         $_SESSION['tenant_nombre']   = $nombre;
         $_SESSION['tenant_host']     = $host;
         $_SESSION['_tenant_connected'] = $dbname;
+
+        if ($rolClave === null && self::check()) {
+            try {
+                $stmt = Database::getMaster()->prepare(
+                    "SELECT rol_clave FROM user_tenant WHERE user_id = :user AND tenant_id = :tenant"
+                );
+                $stmt->execute([
+                    'user' => (int)$_SESSION['user_id'],
+                    'tenant' => $tenantId,
+                ]);
+                $rolClave = $stmt->fetchColumn() ?: null;
+            } catch (Throwable $e) {
+                $rolClave = null;
+            }
+        }
+
+        $_SESSION['tenant_rol'] = strtoupper((string)($rolClave ?: ($_SESSION['user_rol'] ?? 'USUARIO')));
+        self::resetRolEfectivo();
 
         if (function_exists('configurarLogPhp')) {
             configurarLogPhp($tenantId);
@@ -82,9 +149,11 @@ class Auth{
         unset($_SESSION['tenant_dbname']);
         unset($_SESSION['tenant_nombre']);
         unset($_SESSION['tenant_host']);
+        unset($_SESSION['tenant_rol']);
         unset($_SESSION['_tenant_connected']);
 
         Database::disconnectTenant();
+        self::resetRolEfectivo();
 
         // Volver al log global (fuera del storage de la empresa).
         if (function_exists('configurarLogPhp')) {
@@ -97,8 +166,7 @@ class Auth{
      */
     public static function isSuperAdmin(): bool
     {
-        $user = self::getCurrentUser();
-        return $user && strtoupper($user['rol']) === 'SUPERADMIN';
+        return self::getRolEfectivo() === 'SUPERADMIN';
     }
 
     /**
@@ -106,17 +174,16 @@ class Auth{
      */
     public static function isTenantAdmin(): bool
     {
-        $user = self::getCurrentUser();
-        return $user && strtoupper($user['rol']) === 'ADMIN';
+        return self::getRolEfectivo() === 'ADMIN';
     }
 
     /**
      * Verifica si el usuario puede gestionar su empresa (ADMIN o USUARIO).
+     * Para roles custom usar Access::puede().
      */
     public static function isEmpresaAdmin(): bool
     {
-        $user = self::getCurrentUser();
-        return $user && in_array(strtoupper($user['rol']), ['ADMIN', 'USUARIO']);
+        return in_array(self::getRolEfectivo(), ['ADMIN', 'USUARIO'], true);
     }
 
     /**
@@ -124,8 +191,7 @@ class Auth{
      */
     public static function isVisitor(): bool
     {
-        $user = self::getCurrentUser();
-        return $user && strtoupper((string)$user['rol']) === 'VISITOR';
+        return self::getRolEfectivo() === 'VISITOR';
     }
 
     public static function requireLogin(): void
@@ -157,15 +223,26 @@ class Auth{
         // empresa (user_tenant) no corta la sesion hasta que haga logout.
         if (self::hasTenant()) {
             $userModel = new User();
-            $permitidos = array_map(
-                'intval',
-                array_column($userModel->getTenantsForUser((int)$user['id']), 'id')
-            );
+            $tenants = $userModel->getTenantsForUser((int)$user['id']);
+            $permitidos = array_map('intval', array_column($tenants, 'id'));
+
             if (!in_array((int)self::getTenantId(), $permitidos, true)) {
                 self::clearTenant();
                 $_SESSION['error'] = 'Tu acceso a esta empresa fue revocado. Elegí otra empresa o contactá al administrador.';
                 header('Location: ' . BASE_URL . '/auth/select-tenant');
                 exit;
+            }
+
+            // Refrescar el rol efectivo por si el admin lo cambio.
+            foreach ($tenants as $t) {
+                if ((int)$t['id'] === (int)self::getTenantId()) {
+                    $rol = strtoupper((string)($t['rol_clave'] ?: $user['rol']));
+                    if (($_SESSION['tenant_rol'] ?? null) !== $rol) {
+                        $_SESSION['tenant_rol'] = $rol;
+                        self::resetRolEfectivo();
+                    }
+                    break;
+                }
             }
         }
     }
@@ -214,10 +291,7 @@ class Auth{
     public static function requireRole(string $role): void
     {
         self::requireTenant();
-        $userModel = new User();
-        $user = $userModel->getCurrentUser();
-
-        if (!$user || strtoupper($user['rol']) !== strtoupper($role)) {
+        if (self::getRolEfectivo() !== strtoupper($role)) {
             $_SESSION['error'] = 'No tienes permiso para acceder a esta sección.';
             header('Location: ' . BASE_URL . '/home');
             exit;
@@ -227,10 +301,7 @@ class Auth{
     public static function requireAnyRole(array $roles): void
     {
         self::requireTenant();
-        $userModel = new User();
-        $user = $userModel->getCurrentUser();
-
-        if (!$user || !in_array(strtoupper($user['rol']), array_map('strtoupper', $roles))) {
+        if (!in_array(self::getRolEfectivo(), array_map('strtoupper', $roles), true)) {
             $_SESSION['error'] = 'No tienes permiso para acceder a esta sección.';
             header('Location: ' . BASE_URL . '/home');
             exit;
@@ -248,14 +319,12 @@ class Auth{
 
     public static function hasRole(string $role): bool
     {
-        $user = self::getCurrentUser();
-        return $user && strtoupper($user['rol']) === strtoupper($role);
+        return self::getRolEfectivo() === strtoupper($role);
     }
 
     public static function hasAnyRole(array $roles): bool
     {
-        $user = self::getCurrentUser();
-        return $user && in_array(strtoupper($user['rol']), array_map('strtoupper', $roles));
+        return in_array(self::getRolEfectivo(), array_map('strtoupper', $roles), true);
     }
 
     /**
@@ -263,7 +332,9 @@ class Auth{
      */
     public static function canSeeSdcomp(): bool
     {
-        $user = self::getCurrentUser();
-        return $user && Role::canSeeSdcompCheck($user['rol']);
+        if (class_exists('Access')) {
+            return Access::puede('sdcomp.ver');
+        }
+        return in_array(self::getRolEfectivo(), ['ADMIN', 'GERENTE_FINANCIERO'], true);
     }
 }

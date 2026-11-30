@@ -53,6 +53,7 @@ require_once BASE_PATH . '/vendor/autoload.php';
  */
 require_once BASE_PATH . '/app/core/Database.php';
 require_once BASE_PATH . '/app/core/Auth.php';
+require_once BASE_PATH . '/app/core/Access.php';
 require_once BASE_PATH . '/app/core/Controller.php';
 require_once BASE_PATH . '/app/core/Model.php';
 require_once BASE_PATH . '/app/core/Router.php';

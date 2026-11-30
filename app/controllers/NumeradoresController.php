@@ -10,11 +10,7 @@ class NumeradoresController extends Controller
     {
         Auth::requireLogin();
         Auth::requireTenant();
-        if (!Auth::isTenantAdmin()) {
-            $_SESSION['error'] = 'No tienes permisos para administrar numeradores.';
-            header('Location: ' . BASE_URL . '/home');
-            exit;
-        }
+        // El Router valida numeradores.* por permiso.
     }
 
     public function index(): void

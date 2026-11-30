@@ -114,7 +114,7 @@ class AuthController extends Controller{
             if (count($tenants) === 1) {
                 // Solo tiene 1 tenant → auto-conectar
                 $t = $tenants[0];
-                Auth::setTenant($t['id'], $t['dbname'], $t['nombre'], $t['host']);
+                Auth::setTenant($t['id'], $t['dbname'], $t['nombre'], $t['host'], $t['rol_clave'] ?? null);
                 header('Location: ' . BASE_URL);
                 exit;
             }
@@ -141,7 +141,7 @@ class AuthController extends Controller{
         // Si solo tiene 1 tenant, redirigir automáticamente
         if (count($tenants) === 1) {
             $t = $tenants[0];
-            Auth::setTenant($t['id'], $t['dbname'], $t['nombre'], $t['host']);
+            Auth::setTenant($t['id'], $t['dbname'], $t['nombre'], $t['host'], $t['rol_clave'] ?? null);
             header('Location: ' . BASE_URL);
             exit;
         }
@@ -165,7 +165,7 @@ class AuthController extends Controller{
 
             foreach ($tenants as $t) {
                 if ((int)$t['id'] === $tenantId) {
-                    Auth::setTenant($t['id'], $t['dbname'], $t['nombre'], $t['host']);
+                    Auth::setTenant($t['id'], $t['dbname'], $t['nombre'], $t['host'], $t['rol_clave'] ?? null);
                     header('Location: ' . BASE_URL);
                     exit;
                 }
@@ -194,7 +194,7 @@ class AuthController extends Controller{
 
         foreach ($tenants as $t) {
             if ((int)$t['id'] === $tenantId) {
-                Auth::setTenant($t['id'], $t['dbname'], $t['nombre'], $t['host']);
+                Auth::setTenant($t['id'], $t['dbname'], $t['nombre'], $t['host'], $t['rol_clave'] ?? null);
                 header('Location: ' . BASE_URL);
                 exit;
             }
@@ -206,6 +206,11 @@ class AuthController extends Controller{
     }
 
     public function logout(): void{
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST' || !Csrf::validate($_POST['csrf_token'] ?? '')) {
+            header('Location: ' . BASE_URL . '/home');
+            exit;
+        }
+
         Auth::clearTenant();
         $_SESSION = [];
         if (ini_get('session.use_cookies')) {

@@ -233,6 +233,7 @@ class SdcompController extends Controller
     public function anular($id)
     {
         $this->checkAccess();
+        $this->requirePostCsrf(BASE_URL . '/sdcomp');
 
         try {
             $this->model->anular((int)$id);

@@ -43,6 +43,7 @@
 <!-- CONCILIACIÓN BANCARIA -->
 <!-- ===================================================== -->
 <form method="POST" action="<?= BASE_URL ?>/contabilidad/conciliacion-store" id="formConciliacion">
+    <input type="hidden" name="csrf_token" value="<?= e(Csrf::generate()) ?>">
     <input type="hidden" name="caja_id" value="<?= $cajaId ?>">
     <input type="hidden" name="tipo_conciliacion" value="BANCO">
 
@@ -165,6 +166,7 @@
 <!-- CONTROL DE CAJA DIARIO (ARQUEO) -->
 <!-- ===================================================== -->
 <form method="POST" action="<?= BASE_URL ?>/contabilidad/conciliacion-store" id="formConciliacion">
+    <input type="hidden" name="csrf_token" value="<?= e(Csrf::generate()) ?>">
     <input type="hidden" name="caja_id" value="<?= $cajaId ?>">
     <input type="hidden" name="tipo_conciliacion" value="CAJA">
 

@@ -18,11 +18,11 @@ $tipoLabels = [
     <div>
         <span class="badge <?= $tipoLabels[$asiento['tipo']] ?? 'bg-secondary' ?> fs-6"><?= $asiento['tipo'] ?></span>
         <?php if ($asiento['tipo'] !== 'AJUSTE'): ?>
-        <a href="<?= BASE_URL ?>/contabilidad/asiento-anular/<?= $asiento['id'] ?>"
-           class="btn btn-outline-danger btn-sm ms-2"
-           onclick="return confirm('¿Anular este asiento? Se generará un asiento inverso.')">
-            <i class="bi bi-x-circle"></i> Anular
-        </a>
+        <form method="POST" action="<?= BASE_URL ?>/contabilidad/asiento-anular/<?= e($asiento['id']) ?>" class="d-inline ms-2"
+              onsubmit="return confirm('¿Anular este asiento? Se generará un asiento inverso.')">
+            <input type="hidden" name="csrf_token" value="<?= e(Csrf::generate()) ?>">
+            <button type="submit" class="btn btn-outline-danger btn-sm"><i class="bi bi-x-circle"></i> Anular</button>
+        </form>
         <?php endif; ?>
     </div>
 </div>

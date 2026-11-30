@@ -91,12 +91,22 @@ class ClientesController extends Controller{
      public function delete(int $id): void
     {
         validarId($id, BASE_URL . '/clientes');
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST' || !Csrf::validate($_POST['csrf_token'] ?? '')) {
+            $_SESSION['error'] = 'Solicitud inválida.';
+            header('Location: ' . BASE_URL . '/clientes');
+            exit;
+        }
         $this->cliente->delete($id);
         header('Location: ' . BASE_URL . '/clientes');
     }
     public function activar(int $id): void
     {
         validarId($id, BASE_URL . '/clientes');
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST' || !Csrf::validate($_POST['csrf_token'] ?? '')) {
+            $_SESSION['error'] = 'Solicitud inválida.';
+            header('Location: ' . BASE_URL . '/clientes');
+            exit;
+        }
         $this->cliente->activar($id);
         header('Location: ' . BASE_URL . '/clientes');
     }

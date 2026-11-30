@@ -103,6 +103,7 @@ class MateriasprimasController extends Controller
     public function delete(int $id): void // Baja lógica de la materia prima
     {
         validarId($id, BASE_URL . '/materiasprimas');
+        $this->requirePostCsrf(BASE_URL . '/materiasprimas');
         if (!$this->mp->find($id)) {
             $_SESSION['error'] = 'Materia prima no encontrada.';
             header('Location: ' . BASE_URL . '/materiasprimas');

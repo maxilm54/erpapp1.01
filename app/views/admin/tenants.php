@@ -46,11 +46,11 @@
                    href="<?= BASE_URL ?>/admin/edit/<?= $t['id'] ?>">
                    <i class="bi bi-pencil"></i>
                 </a>
-                <a class="btn btn-sm btn-danger"
-                   href="<?= BASE_URL ?>/admin/delete/<?= $t['id'] ?>"
-                   onclick="return confirm('¿Eliminar este tenant? Se eliminarán también las asociaciones de usuarios.')">
-                   <i class="bi bi-trash"></i>
-                </a>
+                <form method="POST" action="<?= BASE_URL ?>/admin/delete/<?= e($t['id']) ?>" class="d-inline"
+                      onsubmit="return confirm('¿Eliminar este tenant? Se eliminarán también las asociaciones de usuarios.')">
+                    <input type="hidden" name="csrf_token" value="<?= e(Csrf::generate()) ?>">
+                    <button type="submit" class="btn btn-sm btn-danger"><i class="bi bi-trash"></i></button>
+                </form>
             </td>
         </tr>
         <?php endforeach; ?>

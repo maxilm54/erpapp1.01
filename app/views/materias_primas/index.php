@@ -137,8 +137,11 @@ $badgesTipo = [
                     <?php else: ?>
                         <a href="<?= BASE_URL ?>/materiasprimas/updatebarcode/<?= (int)$p['id'] ?>" class="btn btn-sm btn-secondary" title="Códigos de barras"><i class="bi bi-upc-scan"></i></a>
                         <a href="<?= BASE_URL ?>/materiasprimas/stockdata/<?= (int)$p['id'] ?>" class="btn btn-sm btn-info" title="Parámetros de stock"><i class="bi bi-boxes"></i></a>
-                        <a href="<?= BASE_URL ?>/materiasprimas/delete/<?= (int)$p['id'] ?>" class="btn btn-sm btn-danger" title="Inactivar"
-                           onclick="return confirm('¿Inactivar esta materia prima?')"><i class="bi bi-trash"></i></a>
+                        <form method="POST" action="<?= BASE_URL ?>/materiasprimas/delete/<?= (int)$p['id'] ?>" class="d-inline"
+                              onsubmit="return confirm('¿Inactivar esta materia prima?')">
+                            <input type="hidden" name="csrf_token" value="<?= e(Csrf::generate()) ?>">
+                            <button type="submit" class="btn btn-sm btn-danger" title="Inactivar"><i class="bi bi-trash"></i></button>
+                        </form>
                     <?php endif; ?>
                 </td>
             </tr>

@@ -122,6 +122,7 @@ class TransferenciasController extends Controller
     public function anular(int $id): void
     {
         validarId($id, BASE_URL . '/transferencias');
+        $this->requirePostCsrf(BASE_URL . '/transferencias');
 
         try {
             $this->model->anular($id, (int)$_SESSION['user_id']);
@@ -138,6 +139,7 @@ class TransferenciasController extends Controller
     public function recibir(int $id): void
     {
         validarId($id, BASE_URL . '/transferencias');
+        $this->requirePostCsrf(BASE_URL . '/transferencias');
 
         try {
             $this->model->recibir($id, (int)$_SESSION['user_id']);

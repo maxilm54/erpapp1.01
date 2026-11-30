@@ -88,7 +88,16 @@ function confirmarAnulacionNP(id) {
         cancelButtonText: 'Cancelar'
     }).then((result) => {
         if (result.isConfirmed) {
-            window.location.href = '<?= BASE_URL ?>/ordenproduccion/cancelarproduccion/' + id;
+            const form = document.createElement('form');
+            form.method = 'POST';
+            form.action = '<?= BASE_URL ?>/ordenproduccion/cancelarproduccion/' + id;
+            const token = document.createElement('input');
+            token.type = 'hidden';
+            token.name = 'csrf_token';
+            token.value = '<?= Csrf::generate() ?>';
+            form.appendChild(token);
+            document.body.appendChild(form);
+            form.submit();
         }
     });
 }

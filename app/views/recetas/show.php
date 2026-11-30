@@ -7,9 +7,11 @@
         <a href="<?= BASE_URL ?>/recetas/edit/<?= $receta['id'] ?>" class="btn btn-warning" onclick="return confirm('Editar Receta?')">
             <i class="bi bi-pencil"></i> Editar
         </a>
-        <a href="<?= BASE_URL ?>/recetas/delete/<?= $receta['id'] ?>" class="btn btn-danger" onclick="return confirm('Eliminar Receta?')">
-            <i class="bi bi-trash"></i> Eliminar
-        </a>
+        <form method="POST" action="<?= BASE_URL ?>/recetas/delete/<?= e($receta['id']) ?>" class="d-inline"
+              onsubmit="return confirm('Eliminar Receta?')">
+            <input type="hidden" name="csrf_token" value="<?= e(Csrf::generate()) ?>">
+            <button type="submit" class="btn btn-danger"><i class="bi bi-trash"></i> Eliminar</button>
+        </form>
     </div>
 </div>
 

@@ -203,15 +203,32 @@ class Tenant extends Model{
     }
 
     public function getUsers(int $tenantId): array{
-        $stmt = $this->db->prepare("
-            SELECT u.id, u.nombre, u.email, u.rol, u.activo
-            FROM users u
-            INNER JOIN user_tenant ut ON ut.user_id = u.id
-            WHERE ut.tenant_id = :tenant_id
-            ORDER BY u.nombre
-        ");
-        $stmt->execute([':tenant_id' => $tenantId]);
-        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+        try {
+            $stmt = $this->db->prepare("
+                SELECT u.id, u.nombre, u.email, u.rol, u.activo, ut.rol_clave
+                FROM users u
+                INNER JOIN user_tenant ut ON ut.user_id = u.id
+                WHERE ut.tenant_id = :tenant_id
+                ORDER BY u.nombre
+            ");
+            $stmt->execute([':tenant_id' => $tenantId]);
+            return $stmt->fetchAll(PDO::FETCH_ASSOC);
+        } catch (Throwable $e) {
+            $stmt = $this->db->prepare("
+                SELECT u.id, u.nombre, u.email, u.rol, u.activo
+                FROM users u
+                INNER JOIN user_tenant ut ON ut.user_id = u.id
+                WHERE ut.tenant_id = :tenant_id
+                ORDER BY u.nombre
+            ");
+            $stmt->execute([':tenant_id' => $tenantId]);
+            $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+            foreach ($rows as &$row) {
+                $row['rol_clave'] = null;
+            }
+            unset($row);
+            return $rows;
+        }
     }
 
     public function getTenantsForUser(int $userId): array{

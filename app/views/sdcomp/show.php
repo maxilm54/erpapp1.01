@@ -29,10 +29,11 @@ if ($mov['estado'] === 'COBRADO') $estadoLabel = $esVenta ? 'COBRADO' : 'PAGADO'
         <a href="<?= BASE_URL ?>/sdcomp/pago/<?= $mov['id'] ?>" class="btn btn-success btn-sm">
             <i class="bi bi-cash"></i> <?= $esVenta ? 'Registrar Cobro' : 'Registrar Pago' ?>
         </a>
-        <a href="<?= BASE_URL ?>/sdcomp/anular/<?= $mov['id'] ?>" class="btn btn-outline-danger btn-sm"
-           onclick="return confirm('Anular este comprobante?')">
-            <i class="bi bi-x-circle"></i> Anular
-        </a>
+        <form method="POST" action="<?= BASE_URL ?>/sdcomp/anular/<?= e($mov['id']) ?>" class="d-inline"
+              onsubmit="return confirm('Anular este comprobante?')">
+            <input type="hidden" name="csrf_token" value="<?= e(Csrf::generate()) ?>">
+            <button type="submit" class="btn btn-outline-danger btn-sm"><i class="bi bi-x-circle"></i> Anular</button>
+        </form>
         <?php endif; ?>
         <a href="<?= BASE_URL ?>/sdcomp" class="btn btn-secondary btn-sm">Volver</a>
         <a href="<?= BASE_URL ?>/sdcomp/generar-pdf/<?= $mov['id'] ?>" class="btn btn-info btn-sm" target="_blank">

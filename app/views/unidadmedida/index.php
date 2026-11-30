@@ -27,10 +27,18 @@
                 </td>
                 <td>
                     <?php if ($item['activo']): ?>
-                        <a href="<?= BASE_URL ?>/unidadmedida/edit/<?= $item['id_medida'] ?>" class="btn btn-sm btn-warning"><i class="bi bi-pencil-square"></i></a>
-                        <a href="<?= BASE_URL ?>/unidadmedida/delete/<?= $item['id_medida'] ?>" class="btn btn-sm btn-danger" onclick="return confirm('¿Inactivar esta unidad de medida?')"><i class="bi bi-trash"></i></a>
+                        <a href="<?= BASE_URL ?>/unidadmedida/edit/<?= e($item['id_medida']) ?>" class="btn btn-sm btn-warning"><i class="bi bi-pencil-square"></i></a>
+                        <form method="POST" action="<?= BASE_URL ?>/unidadmedida/delete/<?= e($item['id_medida']) ?>" class="d-inline"
+                              onsubmit="return confirm('¿Inactivar esta unidad de medida?')">
+                            <input type="hidden" name="csrf_token" value="<?= e(Csrf::generate()) ?>">
+                            <button type="submit" class="btn btn-sm btn-danger"><i class="bi bi-trash"></i></button>
+                        </form>
                     <?php else: ?>
-                        <a href="<?= BASE_URL ?>/unidadmedida/activar/<?= $item['id_medida'] ?>" class="btn btn-sm btn-success" onclick="return confirm('¿Activar esta unidad de medida?')"><i class="bi bi-check-lg"></i> Activar</a>
+                        <form method="POST" action="<?= BASE_URL ?>/unidadmedida/activar/<?= e($item['id_medida']) ?>" class="d-inline"
+                              onsubmit="return confirm('¿Activar esta unidad de medida?')">
+                            <input type="hidden" name="csrf_token" value="<?= e(Csrf::generate()) ?>">
+                            <button type="submit" class="btn btn-sm btn-success"><i class="bi bi-check-lg"></i> Activar</button>
+                        </form>
                     <?php endif; ?>
                 </td>
             </tr>

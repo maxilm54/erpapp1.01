@@ -27,11 +27,7 @@ class ContabilidadController extends Controller{
     private function requireAdmin(): void{
         Auth::requireLogin();
         Auth::requireTenant();
-        if (!Auth::isEmpresaAdmin()) {
-            $_SESSION['error'] = 'No tienes permisos de administrador.';
-            header('Location: ' . BASE_URL . '/home');
-            exit;
-        }
+        // El Router valida contabilidad_*.* por permiso.
     }
 
     // =====================================================
@@ -91,6 +87,7 @@ class ContabilidadController extends Controller{
 
     public function cuentaToggle(int $id): void{
         $this->requireAdmin();
+        $this->requirePostCsrf(BASE_URL . '/contabilidad/plan-cuentas');
         $cuenta = $this->cuentaModel->findById($id);
         if (!$cuenta) {
             $_SESSION['error'] = 'Cuenta no encontrada.';
@@ -204,6 +201,7 @@ class ContabilidadController extends Controller{
 
     public function asientoAnular(int $id): void{
         $this->requireAdmin();
+        $this->requirePostCsrf(BASE_URL . '/contabilidad/asientos');
         try {
             $nuevoId = $this->asientoModel->anular($id, $_SESSION['user_id']);
             $_SESSION['success'] = "Asiento anulado. Se generó el asiento inverso #{$nuevoId}.";
@@ -555,6 +553,7 @@ class ContabilidadController extends Controller{
     public function impuestoToggle(int $id): void{
         Auth::requireLogin();
         Auth::requireTenant();
+        $this->requirePostCsrf(BASE_URL . '/contabilidad/impuestos');
 
         $this->impuestoModel->toggle($id);
         $_SESSION['success'] = "Impuesto #{$id} actualizado.";

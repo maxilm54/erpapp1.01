@@ -55,11 +55,13 @@ $colorClass = match($cuenta['tipo']) {
                                 onclick="abrirModalEditar(<?= htmlspecialchars(json_encode($hijo)) ?>)">
                             <i class="bi bi-pencil"></i>
                         </button>
-                        <a href="<?= BASE_URL ?>/contabilidad/cuenta-toggle/<?= $hijo['id'] ?>"
-                           class="btn btn-sm <?= $hijo['activa'] ? 'btn-outline-danger' : 'btn-outline-success' ?>"
-                           onclick="return confirm('¿<?= $hijo['activa'] ? 'Desactivar' : 'Activar' ?> esta cuenta?')">
-                            <i class="bi <?= $hijo['activa'] ? 'bi-eye-slash' : 'bi-eye' ?>"></i>
-                        </a>
+                        <form method="POST" action="<?= BASE_URL ?>/contabilidad/cuenta-toggle/<?= e($hijo['id']) ?>" class="d-inline"
+                              onsubmit="return confirm('¿<?= $hijo['activa'] ? 'Desactivar' : 'Activar' ?> esta cuenta?')">
+                            <input type="hidden" name="csrf_token" value="<?= e(Csrf::generate()) ?>">
+                            <button type="submit" class="btn btn-sm <?= $hijo['activa'] ? 'btn-outline-danger' : 'btn-outline-success' ?>">
+                                <i class="bi <?= $hijo['activa'] ? 'bi-eye-slash' : 'bi-eye' ?>"></i>
+                            </button>
+                        </form>
                     </td>
                 </tr>
                 <?php endforeach; ?>

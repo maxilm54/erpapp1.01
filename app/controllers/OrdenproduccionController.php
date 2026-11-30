@@ -453,6 +453,7 @@ class OrdenproduccionController extends Controller
     public function finalizarproduccion($id)
     {
         validarId($id, BASE_URL . '/ordenproduccion');
+        $this->requirePostCsrf(BASE_URL . '/ordenproduccion');
         if ($this->model->tieneProcesos((int)$id)) {
             $_SESSION['error'] = 'Esta OP se finaliza automáticamente cuando todas las piezas terminan el último proceso.';
             header('Location: ' . BASE_URL . '/ordenproduccion/procesos/' . $id);
@@ -467,6 +468,7 @@ class OrdenproduccionController extends Controller
     public function cancelarproduccion($id)
     {
         validarId($id, BASE_URL . '/ordenproduccion');
+        $this->requirePostCsrf(BASE_URL . '/ordenproduccion');
         //$this->model->actualizarEstado((int)$id, 'CANCELADA');
         $cancelacion=$this->model->cancelarproduccion($id);
         if ($cancelacion) {

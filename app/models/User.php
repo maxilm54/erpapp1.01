@@ -152,26 +152,63 @@ class User extends Model{
      * Retorna los tenants asignados a un usuario.
      */
     public function getTenantsForUser(int $userId): array{
-        $stmt = $this->db->prepare("
-            SELECT t.id, t.nombre, t.dbname, t.host
-            FROM tenants t
-            INNER JOIN user_tenant ut ON ut.tenant_id = t.id
-            WHERE ut.user_id = :user_id AND t.activo = 1
-            ORDER BY t.nombre
-        ");
-        $stmt->execute([':user_id' => $userId]);
-        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+        try {
+            $stmt = $this->db->prepare("
+                SELECT t.id, t.nombre, t.dbname, t.host, ut.rol_clave
+                FROM tenants t
+                INNER JOIN user_tenant ut ON ut.tenant_id = t.id
+                WHERE ut.user_id = :user_id AND t.activo = 1
+                ORDER BY t.nombre
+            ");
+            $stmt->execute([':user_id' => $userId]);
+            return $stmt->fetchAll(PDO::FETCH_ASSOC);
+        } catch (Throwable $e) {
+            // Compatibilidad durante el despliegue: si la migracion 007
+            // todavia no corrio, no existe ut.rol_clave.
+            $stmt = $this->db->prepare("
+                SELECT t.id, t.nombre, t.dbname, t.host
+                FROM tenants t
+                INNER JOIN user_tenant ut ON ut.tenant_id = t.id
+                WHERE ut.user_id = :user_id AND t.activo = 1
+                ORDER BY t.nombre
+            ");
+            $stmt->execute([':user_id' => $userId]);
+            $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+            foreach ($rows as &$row) {
+                $row['rol_clave'] = null;
+            }
+            unset($row);
+            return $rows;
+        }
     }
 
     /**
-     * Asigna un tenant a un usuario.
+     * Asigna un tenant a un usuario. Si se pasa rol_clave, ese es el rol
+     * efectivo del usuario dentro de esa empresa.
      */
-    public function assignTenant(int $userId, int $tenantId): bool{
-        $stmt = $this->db->prepare("
-            INSERT IGNORE INTO user_tenant (user_id, tenant_id)
-            VALUES (:user_id, :tenant_id)
-        ");
-        return $stmt->execute([':user_id' => $userId, ':tenant_id' => $tenantId]);
+    public function assignTenant(int $userId, int $tenantId, ?string $rolClave = null): bool{
+        try {
+            $stmt = $this->db->prepare("
+                INSERT INTO user_tenant (user_id, tenant_id, rol_clave)
+                VALUES (:user_id, :tenant_id, :rol_clave)
+                ON DUPLICATE KEY UPDATE rol_clave = COALESCE(VALUES(rol_clave), rol_clave)
+            ");
+            return $stmt->execute([
+                ':user_id' => $userId,
+                ':tenant_id' => $tenantId,
+                ':rol_clave' => $rolClave !== null ? strtoupper($rolClave) : null,
+            ]);
+        } catch (Throwable $e) {
+            // Fallback antes de la migracion 007.
+            $stmt = $this->db->prepare("
+                INSERT IGNORE INTO user_tenant (user_id, tenant_id)
+                VALUES (:user_id, :tenant_id)
+            ");
+            return $stmt->execute([
+                ':user_id' => $userId,
+                ':tenant_id' => $tenantId,
+            ]);
+        }
     }
 
     /**

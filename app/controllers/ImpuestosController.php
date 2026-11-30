@@ -81,6 +81,7 @@ class ImpuestosController extends Controller{
     public function toggle(int $id): void{
         Auth::requireLogin();
         Auth::requireTenant();
+        $this->requirePostCsrf(BASE_URL . '/contabilidad/impuestos');
 
         $this->model->toggle($id);
         $_SESSION['success'] = "Impuesto #{$id} actualizado.";

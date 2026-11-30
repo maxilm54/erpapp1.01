@@ -25,10 +25,18 @@
                 </td>
                 <td>
                     <?php if ($item['activo']): ?>
-                        <a href="<?= BASE_URL ?>/categoriamaterial/edit/<?= $item['id_categoria'] ?>" class="btn btn-sm btn-warning"><i class="bi bi-pencil-square"></i></a>
-                        <a href="<?= BASE_URL ?>/categoriamaterial/delete/<?= $item['id_categoria'] ?>" class="btn btn-sm btn-danger" onclick="return confirm('¿Inactivar esta categoría?')"><i class="bi bi-trash"></i></a>
+                        <a href="<?= BASE_URL ?>/categoriamaterial/edit/<?= e($item['id_categoria']) ?>" class="btn btn-sm btn-warning"><i class="bi bi-pencil-square"></i></a>
+                        <form method="POST" action="<?= BASE_URL ?>/categoriamaterial/delete/<?= e($item['id_categoria']) ?>" class="d-inline"
+                              onsubmit="return confirm('¿Inactivar esta categoría?')">
+                            <input type="hidden" name="csrf_token" value="<?= e(Csrf::generate()) ?>">
+                            <button type="submit" class="btn btn-sm btn-danger"><i class="bi bi-trash"></i></button>
+                        </form>
                     <?php else: ?>
-                        <a href="<?= BASE_URL ?>/categoriamaterial/activar/<?= $item['id_categoria'] ?>" class="btn btn-sm btn-success" onclick="return confirm('¿Activar esta categoría?')"><i class="bi bi-check-lg"></i> Activar</a>
+                        <form method="POST" action="<?= BASE_URL ?>/categoriamaterial/activar/<?= e($item['id_categoria']) ?>" class="d-inline"
+                              onsubmit="return confirm('¿Activar esta categoría?')">
+                            <input type="hidden" name="csrf_token" value="<?= e(Csrf::generate()) ?>">
+                            <button type="submit" class="btn btn-sm btn-success"><i class="bi bi-check-lg"></i> Activar</button>
+                        </form>
                     <?php endif; ?>
                 </td>
             </tr>

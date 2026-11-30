@@ -34,11 +34,13 @@
                 <button class="btn btn-sm btn-outline-primary" onclick='editar(<?= json_encode($imp) ?>)'>
                     <i class="bi bi-pencil"></i>
                 </button>
-                <a href="<?= BASE_URL ?>/contabilidad/impuestos/toggle/<?= $imp['id'] ?>"
-                   class="btn btn-sm btn-outline-<?= $imp['activo'] ? 'warning' : 'success' ?>"
-                   onclick="return confirm('¿Cambiar estado?')">
-                    <i class="bi bi-<?= $imp['activo'] ? 'pause' : 'play' ?>"></i>
-                </a>
+                <form method="POST" action="<?= BASE_URL ?>/contabilidad/impuestos/toggle/<?= e($imp['id']) ?>" class="d-inline"
+                      onsubmit="return confirm('¿Cambiar estado?')">
+                    <input type="hidden" name="csrf_token" value="<?= e(Csrf::generate()) ?>">
+                    <button type="submit" class="btn btn-sm btn-outline-<?= $imp['activo'] ? 'warning' : 'success' ?>">
+                        <i class="bi bi-<?= $imp['activo'] ? 'pause' : 'play' ?>"></i>
+                    </button>
+                </form>
             </td>
         </tr>
         <?php endforeach; ?>

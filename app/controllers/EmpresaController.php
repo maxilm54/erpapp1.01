@@ -13,11 +13,52 @@ class EmpresaController extends Controller{
     private function requireEmpresaAdmin(): void{
         Auth::requireLogin();
         Auth::requireTenant();
-        if (!Auth::isTenantAdmin()) {
-            $_SESSION['error'] = 'No tenés permisos para administrar la empresa.';
-            header('Location: ' . BASE_URL . '/home');
-            exit;
+        // El Router valida empresa.* y usuarios.* por permiso. Este metodo
+        // solo asegura login + tenant.
+    }
+
+    /**
+     * Roles que un ADMIN de tenant puede asignar. ADMIN queda afuera:
+     * solo lo asigna el superadmin desde el panel.
+     */
+    private function rolesAsignables(): array
+    {
+        require_once BASE_PATH . '/app/models/Rol.php';
+        try {
+            $roles = (new Rol())->activos();
+        } catch (Throwable $e) {
+            $roles = [];
         }
+
+        if (!$roles) {
+            // Antes de aplicar la migracion 053, al menos los roles de sistema.
+            return [
+                'USUARIO' => 'Operario',
+                'GERENTE_FINANCIERO' => 'Gerente Financiero',
+                'VISITOR' => 'Visor',
+            ];
+        }
+
+        $out = [];
+        foreach ($roles as $rol) {
+            $clave = strtoupper((string)$rol['clave']);
+            if ($clave === 'ADMIN') {
+                continue;
+            }
+            $out[$clave] = $rol['nombre'];
+        }
+        return $out;
+    }
+
+    private function rolClaveDeUsuario(int $userId, int $tenantId): ?string
+    {
+        $userModel = new User();
+        foreach ($userModel->getTenantsForUser($userId) as $t) {
+            if ((int)$t['id'] === $tenantId) {
+                return $t['rol_clave'] ?: null;
+            }
+        }
+        return null;
     }
 
     /**
@@ -36,12 +77,15 @@ class EmpresaController extends Controller{
             exit;
         }
 
-        $tenantUsers = $tenantModel->getUsers($tenantId);
+        $puedeVerUsuarios = Access::puede('usuarios.ver');
+        $tenantUsers = $puedeVerUsuarios ? $tenantModel->getUsers($tenantId) : [];
 
         $this->view('empresa/index', [
             'title' => 'Mi Empresa',
             'tenant' => $tenant,
-            'tenantUsers' => $tenantUsers
+            'tenantUsers' => $tenantUsers,
+            'puedeVerUsuarios' => $puedeVerUsuarios,
+            'puedeEditarEmpresa' => Access::puede('empresa.editar'),
         ]);
     }
 
@@ -164,7 +208,8 @@ class EmpresaController extends Controller{
         $this->view('empresa/users', [
             'title' => 'Usuarios de mi Empresa',
             'tenant' => $tenant,
-            'tenantUsers' => $tenantUsers
+            'tenantUsers' => $tenantUsers,
+            'roles' => $this->rolesAsignables(),
         ]);
     }
 
@@ -184,6 +229,8 @@ class EmpresaController extends Controller{
             exit;
         }
 
+        $rolesDisponibles = $this->rolesAsignables();
+
         if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (!Csrf::validate($_POST['csrf_token'])) {
                 $_SESSION['error'] = 'CSRF invalido.';
@@ -194,7 +241,7 @@ class EmpresaController extends Controller{
             $nombre   = trim($_POST['nombre'] ?? '');
             $email    = trim($_POST['email'] ?? '');
             $password = $_POST['password'] ?? '';
-            $rol      = strtoupper($_POST['rol'] ?? 'USUARIO');
+            $rolClave = strtoupper(trim((string)($_POST['rol_clave'] ?? 'USUARIO')));
 
             if (empty($nombre) || empty($email) || empty($password)) {
                 $_SESSION['error'] = 'Nombre, email y contrasena son obligatorios.';
@@ -214,18 +261,15 @@ class EmpresaController extends Controller{
                 exit;
             }
 
-            if (!Role::isValidRole($rol)) {
-                $_SESSION['error'] = 'Rol invalido.';
+            if (!isset($rolesDisponibles[$rolClave])) {
+                $_SESSION['error'] = 'Rol inválido. Recordá que el rol Administrador solo lo asigna el proveedor.';
                 header('Location: ' . BASE_URL . '/empresa/create-user');
                 exit;
             }
 
-            // No permitir asignar SUPERADMIN desde tenant
-            if (!Role::canAssignInTenant($rol)) {
-                $_SESSION['error'] = 'No puedes asignar el rol Super Administrador desde aqui.';
-                header('Location: ' . BASE_URL . '/empresa/create-user');
-                exit;
-            }
+            $rolGlobal = in_array($rolClave, ['USUARIO', 'GERENTE_FINANCIERO', 'VISITOR'], true)
+                ? $rolClave
+                : 'USUARIO';
 
             $userModel = new User();
 
@@ -239,11 +283,11 @@ class EmpresaController extends Controller{
                 'nombre'   => $nombre,
                 'email'    => $email,
                 'password' => $password,
-                'rol'      => $rol
+                'rol'      => $rolGlobal
             ]);
 
-            // Asignar automaticamente a la empresa actual
-            $userModel->assignTenant($userId, $tenantId);
+            // Asignar automaticamente a la empresa actual, con su rol.
+            $userModel->assignTenant($userId, $tenantId, $rolClave);
 
             // Sincronizar el usuario al tenant para foreign keys
             $tenantHost = $tenant['host'] ?? 'localhost';
@@ -258,6 +302,8 @@ class EmpresaController extends Controller{
             'title'   => 'Nuevo Usuario - ' . $tenant['nombre'],
             'tenant'  => $tenant,
             'user'    => null,
+            'roles'   => $rolesDisponibles,
+            'rolClave' => 'USUARIO',
             'csrf'    => Csrf::generate()
         ]);
     }
@@ -295,6 +341,12 @@ class EmpresaController extends Controller{
 
         if (strtoupper((string)$user['rol']) === 'SUPERADMIN') {
             $_SESSION['error'] = 'No podés modificar a un SuperAdmin.';
+            header('Location: ' . BASE_URL . '/empresa/users');
+            exit;
+        }
+
+        if (strtoupper((string)($this->rolClaveDeUsuario($userId, $tenantId) ?? '')) === 'ADMIN') {
+            $_SESSION['error'] = 'El rol Administrador solo lo gestiona el proveedor.';
             header('Location: ' . BASE_URL . '/empresa/users');
             exit;
         }
@@ -346,6 +398,11 @@ class EmpresaController extends Controller{
             header('Location: ' . BASE_URL . '/empresa/users');
             exit;
         }
+        if (strtoupper((string)($this->rolClaveDeUsuario($userId, (int)$tenantId) ?? '')) === 'ADMIN') {
+            $_SESSION['error'] = 'El rol Administrador solo lo gestiona el proveedor.';
+            header('Location: ' . BASE_URL . '/empresa/users');
+            exit;
+        }
 
         $userModel->removeTenant($userId, (int)$tenantId);
 
@@ -370,6 +427,8 @@ class EmpresaController extends Controller{
             exit;
         }
 
+        $rolesDisponibles = $this->rolesAsignables();
+
         $userModel = new User();
         $user = $userModel->findById($userId);
 
@@ -381,6 +440,12 @@ class EmpresaController extends Controller{
 
         if (strtoupper((string)$user['rol']) === 'SUPERADMIN') {
             $_SESSION['error'] = 'No podés modificar a un SuperAdmin.';
+            header('Location: ' . BASE_URL . '/empresa/users');
+            exit;
+        }
+
+        if (strtoupper((string)($this->rolClaveDeUsuario($userId, (int)$tenantId) ?? '')) === 'ADMIN') {
+            $_SESSION['error'] = 'El rol Administrador solo lo gestiona el proveedor.';
             header('Location: ' . BASE_URL . '/empresa/users');
             exit;
         }
@@ -404,7 +469,7 @@ class EmpresaController extends Controller{
             $nombre   = trim($_POST['nombre'] ?? '');
             $email    = trim($_POST['email'] ?? '');
             $password = $_POST['password'] ?? '';
-            $rol      = strtoupper($_POST['rol'] ?? 'USUARIO');
+            $rolClave = strtoupper(trim((string)($_POST['rol_clave'] ?? 'USUARIO')));
 
             if (empty($nombre) || empty($email)) {
                 $_SESSION['error'] = 'Nombre y email son obligatorios.';
@@ -418,18 +483,15 @@ class EmpresaController extends Controller{
                 exit;
             }
 
-            if (!Role::isValidRole($rol)) {
-                $_SESSION['error'] = 'Rol invalido.';
+            if (!isset($rolesDisponibles[$rolClave])) {
+                $_SESSION['error'] = 'Rol inválido. Recordá que el rol Administrador solo lo asigna el proveedor.';
                 header('Location: ' . BASE_URL . "/empresa/edit-user/{$userId}");
                 exit;
             }
 
-            // No permitir asignar SUPERADMIN desde tenant
-            if (!Role::canAssignInTenant($rol)) {
-                $_SESSION['error'] = 'No puedes asignar el rol Super Administrador desde aqui.';
-                header('Location: ' . BASE_URL . "/empresa/edit-user/{$userId}");
-                exit;
-            }
+            $rolGlobal = in_array($rolClave, ['USUARIO', 'GERENTE_FINANCIERO', 'VISITOR'], true)
+                ? $rolClave
+                : 'USUARIO';
 
             if (!empty($password) && strlen($password) < 6) {
                 $_SESSION['error'] = 'La contrasena debe tener al menos 6 caracteres.';
@@ -441,8 +503,10 @@ class EmpresaController extends Controller{
                 'nombre'   => $nombre,
                 'email'    => $email,
                 'password' => $password,
-                'rol'      => $rol
+                'rol'      => $rolGlobal
             ]);
+
+            $userModel->assignTenant($userId, (int)$tenantId, $rolClave);
 
             $_SESSION['success'] = 'Usuario actualizado.';
             header('Location: ' . BASE_URL . '/empresa/users');
@@ -453,6 +517,8 @@ class EmpresaController extends Controller{
             'title'   => 'Editar Usuario - ' . $tenant['nombre'],
             'tenant'  => $tenant,
             'user'    => $user,
+            'roles'   => $rolesDisponibles,
+            'rolClave' => $this->rolClaveDeUsuario($userId, (int)$tenantId) ?? 'USUARIO',
             'csrf'    => Csrf::generate()
         ]);
     }

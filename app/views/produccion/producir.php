@@ -48,8 +48,16 @@
 <a href="<?= BASE_URL ?>/ordenproduccion/producir/<?= $orden['id'] ?>" class="btn btn-success">Producir</a>
 <?php endif ?>
 <?php if ($orden['estado'] === 'EN_PRODUCCION'): ?>
-<a href="<?= BASE_URL ?>/ordenproduccion/finalizarproduccion/<?= $orden['id'] ?>" class="btn btn-primary">Finalizar Producción</a>
+<form method="POST" action="<?= BASE_URL ?>/ordenproduccion/finalizarproduccion/<?= e($orden['id']) ?>" class="d-inline"
+      onsubmit="return confirm('¿Finalizar la producción?')">
+    <input type="hidden" name="csrf_token" value="<?= e(Csrf::generate()) ?>">
+    <button type="submit" class="btn btn-primary">Finalizar Producción</button>
+</form>
 <?php endif ?>
 <?php if ($orden['estado'] !== 'CANCELADA' && $orden['estado'] !== 'FINALIZADA' && $orden['estado'] !== 'EN_PRODUCCION'): ?>
-<a href="<?= BASE_URL ?>/ordenproduccion/cancelarproduccion/<?= $orden['id'] ?>" class="btn btn-danger">Cancelar Producción</a>
+<form method="POST" action="<?= BASE_URL ?>/ordenproduccion/cancelarproduccion/<?= e($orden['id']) ?>" class="d-inline"
+      onsubmit="return confirm('¿Cancelar la producción?')">
+    <input type="hidden" name="csrf_token" value="<?= e(Csrf::generate()) ?>">
+    <button type="submit" class="btn btn-danger">Cancelar Producción</button>
+</form>
 <?php endif ?>

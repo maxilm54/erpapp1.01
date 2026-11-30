@@ -33,16 +33,20 @@
                     <td><?= e($u['nombre']) ?></td>
                     <td><?= e($u['email']) ?></td>
                     <td>
-                        <?php if (strtoupper($u['rol']) === 'SUPERADMIN'): ?>
-                            <span class="badge bg-danger">SuperAdmin</span>
-                        <?php elseif (strtoupper($u['rol']) === 'ADMIN'): ?>
-                            <span class="badge bg-warning text-dark">Admin</span>
-                        <?php elseif (strtoupper($u['rol']) === 'USUARIO'): ?>
-                            <span class="badge bg-primary">Operario</span>
-                        <?php elseif (strtoupper($u['rol']) === 'GERENTE_FINANCIERO'): ?>
-                            <span class="badge bg-info">Gerente</span>
+                        <?php
+                        $claveRol = strtoupper((string)($u['rol_clave'] ?? $u['rol']));
+                        $nombreRol = $roles[$claveRol] ?? ucfirst(strtolower($claveRol));
+                        ?>
+                        <?php if ($claveRol === 'ADMIN'): ?>
+                            <span class="badge bg-warning text-dark"><?= e($nombreRol) ?></span>
+                        <?php elseif ($claveRol === 'USUARIO'): ?>
+                            <span class="badge bg-primary"><?= e($nombreRol) ?></span>
+                        <?php elseif ($claveRol === 'GERENTE_FINANCIERO'): ?>
+                            <span class="badge bg-info"><?= e($nombreRol) ?></span>
+                        <?php elseif ($claveRol === 'VISITOR'): ?>
+                            <span class="badge bg-secondary"><?= e($nombreRol) ?></span>
                         <?php else: ?>
-                            <span class="badge bg-secondary"><?= e($u['rol']) ?></span>
+                            <span class="badge bg-dark"><?= e($nombreRol) ?></span>
                         <?php endif; ?>
                     </td>
                     <td>
@@ -57,7 +61,7 @@
                            class="btn btn-sm btn-outline-primary" title="Editar">
                             <i class="bi bi-pencil"></i>
                         </a>
-                        <?php if ((int)$u['id'] !== (int)$_SESSION['user_id'] && strtoupper((string)$u['rol']) !== 'SUPERADMIN'): ?>
+                        <?php if ((int)$u['id'] !== (int)$_SESSION['user_id'] && $claveRol !== 'ADMIN'): ?>
                         <form method="POST" action="<?= BASE_URL ?>/empresa/toggle-user/<?= e($u['id']) ?>" class="d-inline"
                               onsubmit="return confirm('<?= $u['activo'] ? '¿Inactivar este usuario? No va a poder iniciar sesión hasta que lo actives.' : '¿Activar este usuario?' ?>')">
                             <input type="hidden" name="csrf_token" value="<?= e(Csrf::generate()) ?>">

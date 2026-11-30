@@ -31,11 +31,11 @@
                     class="btn btn-primary btn-sm">
                     Ver
                     </a>
-                    <a href="<?= BASE_URL ?>/recetas/inactivar/<?= htmlspecialchars($r['id']) ?>"
-                    class="btn btn-warning btn-sm"
-                    onclick="return confirm('¿Estás seguro de que deseas inactivar esta receta?');">
-                    Inactivar
-                    </a>
+                    <form method="POST" action="<?= BASE_URL ?>/recetas/inactivar/<?= e($r['id']) ?>" class="d-inline"
+                          onsubmit="return confirm('¿Estás seguro de que deseas inactivar esta receta?')">
+                        <input type="hidden" name="csrf_token" value="<?= e(Csrf::generate()) ?>">
+                        <button type="submit" class="btn btn-warning btn-sm">Inactivar</button>
+                    </form>
                 </td>
             </tr>
             <?php endforeach ?>

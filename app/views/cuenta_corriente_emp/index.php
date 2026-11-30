@@ -187,10 +187,11 @@
                         <a href="<?= BASE_URL ?>/cuentacorrienteempresa/edit/<?= (int)$m['id'] ?>" class="btn btn-sm btn-outline-secondary">
                             <i class="bi bi-pencil"></i>
                         </a>
-                        <a href="<?= BASE_URL ?>/cuentacorrienteempresa/delete/<?= (int)$m['id'] ?>" class="btn btn-sm btn-outline-danger"
-                           onclick="return confirm('¿Anular este movimiento?')">
-                            <i class="bi bi-trash"></i>
-                        </a>
+                        <form method="POST" action="<?= BASE_URL ?>/cuentacorrienteempresa/delete/<?= (int)$m['id'] ?>" class="d-inline"
+                              onsubmit="return confirm('¿Anular este movimiento?')">
+                            <input type="hidden" name="csrf_token" value="<?= e(Csrf::generate()) ?>">
+                            <button type="submit" class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i></button>
+                        </form>
                     <?php endif; ?>
                 </td>
             </tr>

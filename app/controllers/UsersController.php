@@ -97,7 +97,7 @@ class UsersController extends Controller{
             ]);
 
             foreach ($tenantIds as $tenantId) {
-                $userModel->assignTenant($userId, (int)$tenantId);
+                $userModel->assignTenant($userId, (int)$tenantId, $rol);
             }
 
             $_SESSION['success'] = "Usuario '{$nombre}' creado exitosamente.";
@@ -185,7 +185,7 @@ class UsersController extends Controller{
 
             $userModel->removeAllTenants($id);
             foreach ($tenantIds as $tenantId) {
-                $userModel->assignTenant($id, (int)$tenantId);
+                $userModel->assignTenant($id, (int)$tenantId, $rol);
             }
 
             $_SESSION['success'] = 'Usuario actualizado.';
@@ -207,6 +207,12 @@ class UsersController extends Controller{
      */
     public function delete(int $id): void{
         $this->requireAdmin();
+
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST' || !Csrf::validate($_POST['csrf_token'] ?? '')) {
+            $_SESSION['error'] = 'Solicitud inválida.';
+            header('Location: ' . BASE_URL . '/users');
+            exit;
+        }
 
         if ($id === (int)$_SESSION['user_id']) {
             $_SESSION['error'] = 'No puedes eliminarte a ti mismo.';
@@ -232,6 +238,12 @@ class UsersController extends Controller{
      */
     public function activate(int $id): void{
         $this->requireAdmin();
+
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST' || !Csrf::validate($_POST['csrf_token'] ?? '')) {
+            $_SESSION['error'] = 'Solicitud inválida.';
+            header('Location: ' . BASE_URL . '/users');
+            exit;
+        }
 
         $userModel = new User();
         $userModel->setActive($id, true);

@@ -1,12 +1,16 @@
 <div class="d-flex justify-content-between mb-3">
     <h3><i class="bi bi-building"></i> <?= htmlspecialchars($tenant['nombre']) ?></h3>
     <div>
+        <?php if (!empty($puedeEditarEmpresa)): ?>
         <a href="<?= BASE_URL ?>/empresa/edit" class="btn btn-warning">
             <i class="bi bi-pencil"></i> Editar Empresa
         </a>
+        <?php endif; ?>
+        <?php if (!empty($puedeVerUsuarios)): ?>
         <a href="<?= BASE_URL ?>/empresa/users" class="btn btn-info">
             <i class="bi bi-people"></i> Usuarios
         </a>
+        <?php endif; ?>
         <a href="<?= BASE_URL ?>/home" class="btn btn-secondary">
             <i class="bi bi-arrow-left"></i> Volver
         </a>
@@ -56,6 +60,7 @@
         </div>
     </div>
 
+    <?php if (!empty($puedeVerUsuarios)): ?>
     <div class="col-md-6">
         <div class="card mb-4">
             <div class="card-header bg-success text-white">
@@ -75,18 +80,21 @@
                     </thead>
                     <tbody>
                         <?php foreach ($tenantUsers as $u): ?>
+                        <?php $claveRol = strtoupper((string)($u['rol_clave'] ?? $u['rol'])); ?>
                         <tr>
                             <td><?= htmlspecialchars($u['nombre']) ?></td>
                             <td><?= htmlspecialchars($u['email']) ?></td>
                             <td>
-                                <?php if (strtoupper($u['rol']) === 'SUPERADMIN'): ?>
+                                <?php if ($claveRol === 'SUPERADMIN'): ?>
                                     <span class="badge bg-danger">SuperAdmin</span>
-                                <?php elseif (strtoupper($u['rol']) === 'ADMIN'): ?>
+                                <?php elseif ($claveRol === 'ADMIN'): ?>
                                     <span class="badge bg-warning text-dark">Admin</span>
-                                <?php elseif (strtoupper($u['rol']) === 'USUARIO'): ?>
+                                <?php elseif ($claveRol === 'USUARIO'): ?>
                                     <span class="badge bg-primary">Operario</span>
+                                <?php elseif ($claveRol === 'GERENTE_FINANCIERO'): ?>
+                                    <span class="badge bg-info">Gerente</span>
                                 <?php else: ?>
-                                    <span class="badge bg-secondary"><?= htmlspecialchars($u['rol']) ?></span>
+                                    <span class="badge bg-secondary"><?= e($claveRol) ?></span>
                                 <?php endif; ?>
                             </td>
                         </tr>
@@ -100,4 +108,5 @@
             </div>
         </div>
     </div>
+    <?php endif; ?>
 </div>

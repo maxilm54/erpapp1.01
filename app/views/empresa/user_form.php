@@ -36,18 +36,17 @@
     </div>
 
     <div class="mb-3">
-        <label class="form-label">Rol</label>
-        <select class="form-select" name="rol" required>
-            <option value="USUARIO" selected>Operario</option>
-            <option value="ADMIN">Administrador</option>
-            <option value="VISITOR">Visor (solo consulta)</option>
-            <option value="GERENTE_FINANCIERO">Gerente Financiero</option>
+        <label class="form-label">Rol en esta empresa</label>
+        <select class="form-select" name="rol_clave" required>
+            <?php foreach ($roles as $claveRol => $nombreRol): ?>
+                <option value="<?= e($claveRol) ?>" <?= (($rolClave ?? 'USUARIO') === $claveRol) ? 'selected' : '' ?>>
+                    <?= e($nombreRol) ?> (<?= e($claveRol) ?>)
+                </option>
+            <?php endforeach; ?>
         </select>
         <div class="form-text">
-            <strong>Administrador</strong>: gestiona empresa, usuarios y configuraciones.<br>
-            <strong>Operario</strong>: accede a los menus y opera el sistema.<br>
-            <strong>Gerente Financiero</strong>: acceso a comprobantes y finanzas.<br>
-            <strong>Visor</strong>: solo consulta, sin altas/bajas.
+            El rol <strong>Administrador</strong> solo lo asigna el proveedor desde el panel superadmin.
+            Podés crear roles a medida en <a href="<?= BASE_URL ?>/roles">Roles y permisos</a>.
         </div>
     </div>
 

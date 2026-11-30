@@ -128,9 +128,12 @@
             <a href="<?= BASE_URL ?>/home" class="nav-link text-warning">
                 <i class="bi bi-box-arrow-left"></i> Volver al Sistema
             </a>
-            <a href="<?= BASE_URL ?>/auth/logout" class="nav-link text-danger">
-                <i class="bi bi-power"></i> Cerrar Sesion
-            </a>
+            <form method="POST" action="<?= BASE_URL ?>/auth/logout" class="m-0">
+                <input type="hidden" name="csrf_token" value="<?= e(Csrf::generate()) ?>">
+                <button type="submit" class="nav-link text-danger border-0 bg-transparent p-0">
+                    <i class="bi bi-power"></i> Cerrar Sesion
+                </button>
+            </form>
         </div>
     </nav>
 

@@ -73,6 +73,7 @@ class DepositosController extends Controller
     public function delete(int $id): void
     {
         validarId($id, BASE_URL . '/depositos');
+        $this->requirePostCsrf(BASE_URL . '/depositos');
         $this->model->delete($id);
         $_SESSION['success'] = 'Depósito desactivado.';
         header('Location: ' . BASE_URL . '/depositos');
