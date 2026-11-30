@@ -213,19 +213,47 @@ Se quitaron los `use function Safe\error_log;` de `Cliente`, `Cuentacorrientecli
 - Probado local: bootstrap → global; `Auth::setTenant(2)` → `storage/empresa_2/logs/`; `clearTenant()` → global.
 - Para errores previos al bootstrap, `.user.ini`/MultiPHP debe apuntar a `storage/logs/php_error.log`. El `public/error_log` viejo se puede borrar.
 
+### 29/11/2026 — Fase 1.3 CSRF global y GET→POST
+
+- Middleware CSRF global en `Router` para todo POST no-auth. Acepta `csrf_token`, `csrf` o `X-CSRF-Token`; JSON 419 para fetch y redirect a `/home` para formularios.
+- Tokens agregados a los 6 formularios que no los tenían (migraciones-run-all, conciliación x2, pagar gasto, remito manual, código de barras, selección de cliente CtaCte).
+- Convertidos a POST + CSRF: clientes, usuarios del panel, logout, categorías, depósitos, materias primas, recetas, impuestos, cuentas contables, asientos, cta cte empresa, OP (cancelar/finalizar), gastos (aprobar/anular), sdcomp, transferencias (recibir/anular), unidades de medida, tenants/usuarios admin.
+- Eliminado `NotaspedidoController::anularviejo()`.
+- Verificación local: `php -l` en 311 archivos sin errores; login 200; `/auth/register` 302; logout GET/POST sin token 302 a `/home`; POST AJAX sin token responde **419 JSON**.
+
+### 30/11/2026 — 1.1 RBAC dinámico
+
+- Migraciones **053** (tenant: `roles` + `roles_permisos`) y **007** (master: `user_tenant.rol_clave` + backfill) aplicadas en local sobre `app_master` y los 3 tenants.
+- `Rol::asegurarSistema()` sembró los 4 roles de sistema: ADMIN (implícito todo), USUARIO 89 permisos, GERENTE_FINANCIERO 78, VISITOR 21.
+- `app/config/permisos.php` centraliza módulos/acciones/menú/defaults/mapeo de rutas. `Access` + `Auth::getRolEfectivo()` + middleware del Router.
+- `RolesController` + vistas; `EmpresaController` asigna rol por empresa y excluye ADMIN; el superadmin (`UsersController`) es el único que puede asignar ADMIN.
+- Menú dinámico `views/layout/menu.php`; se probó que ADMIN ve todo, USUARIO no ve finanzas/admin, GERENTE ve finanzas + operación R y VISITOR no ve finanzas.
+- Rol custom de prueba: podía crear presupuestos pero no aprobarlos, remitir pero no editar NP, y no veía usuarios/roles. Se eliminó al terminar.
+- **Fix:** `function_exists('Auth')` → `class_exists('Auth')` en `config.php`, `Access` y `Rol`; antes `config('empresa')` y `empresaLog()` caían siempre al fallback.
+- `php -l` en **318 archivos: 0 errores**.
+
 ---
 
 ## Estado de despliegue
 
 **Fase 0 cerrada el 29/11/2026 (8/8).**
 
-Último cambio pendiente de desplegar: **logs PHP por tenant** (`configurarLogPhp()` en `app/config/config.php`, `bootstrap.php`, `Router` y `Auth`). Después del pull:
+Últimos cambios pendientes de desplegar: **logs PHP por tenant**, **Fase 1.3 (CSRF/GET→POST)** y **Fase 1.1 RBAC dinámico**.
 
-1. Crear `storage/logs` y apuntar `.user.ini` o MultiPHP INI Editor a `storage/logs/php_error.log` (para errores previos al bootstrap).
-2. Borrar `public/error_log` y el `error_log` de la raíz si existen.
-3. Verificar que un error de un request con tenant aparezca en `storage/empresa_{id}/logs/php-YYYY-MM-DD.log` y que un request sin tenant use `storage/logs/php-YYYY-MM-DD.log`.
-
-`composer install` en producción ya está hecho (dompdf 3.1.6 / phpspreadsheet 5.12.0).
+1. **Backup** de la master y los tenants.
+2. **Pull + `composer install`** (en producción ya está: dompdf 3.1.6 / phpspreadsheet 5.12.0).
+3. **Admin → Migraciones:** aplicar **053** a todos los tenants.
+4. **Admin → Migraciones → Master:** aplicar **007** (`user_tenant.rol_clave` + backfill desde `users.rol`).
+5. **Primer request de cada tenant:** `Rol::asegurarSistema()` crea ADMIN/USUARIO/GERENTE_FINANCIERO/VISITOR y sus permisos por defecto.
+6. **Verificar:**
+   - `SELECT id, dbname, schema_version FROM app_master.tenants;` → 53.
+   - `SELECT user_id, tenant_id, rol_clave FROM app_master.user_tenant;` → backfill completo.
+   - En cada tenant: `SELECT clave, nombre FROM roles;` → 4 roles de sistema.
+   - Login ADMIN → menú completo; USUARIO → operaciones, sin finanzas/admin; GERENTE → finanzas + operación R; VISITOR → operación R, sin finanzas.
+   - Empresa → Roles: crear un rol custom, asignarlo en Empresa → Usuarios y probar que no puede aprobar/editar según lo configurado.
+   - El selector de Usuarios **no** debe mostrar ADMIN; el backend lo rechaza. Solo el superadmin desde `/users` puede asignarlo.
+7. **Logs:** crear `storage/logs`, apuntar `.user.ini`/MultiPHP a `storage/logs/php_error.log`, borrar `public/error_log` y el de la raíz. Verificar que un request con tenant escriba en `storage/empresa_{id}/logs/php-YYYY-MM-DD.log`.
+8. **`class_exists('Auth')`:** el fix hace que `config('empresa')` y `empresaLog()` usen el tenant; verificar logo/nombre de empresa y logs de aplicación.
 
 ---
 
@@ -284,13 +312,36 @@ Si los tres casos funcionan, la baja de usuarios queda cerrada.
 
 ---
 
-## Próxima fase (Fase 1)
+## Fase 1 — en curso
+
+### 1.3 CSRF global y GET que mutan — ✅ (29/11/2026)
+
+- **Middleware CSRF global** en `Router` para todo POST que no sea de `AuthController`: acepta `csrf_token`, `csrf` o `X-CSRF-Token`; responde JSON 419 a los fetch y redirect a `/home` a los formularios.
+- **Tokens agregados** a los formularios que no los tenían: migraciones-run-all, conciliación (x2), pagar gasto, remito manual, código de barras y selección de cliente en CtaCte.
+- **GET → POST + CSRF** en: clientes (inactivar/activar), usuarios del panel (desactivar/activar), logout, categorías de MP, depósitos, materias primas, recetas (eliminar/inactivar), impuestos (dos rutas), cuentas contables, asientos, cta cte empresa, OP (cancelar/finalizar), gastos (aprobar/anular), sdcomp (anular), transferencias (recibir/anular), unidades de medida y tenants/usuarios del panel admin.
+- **Eliminado** `NotaspedidoController::anularviejo()` (endpoint legacy sin CSRF).
+- **Quedan como GET** solo la regeneración de PDFs (no muta datos de negocio) y las páginas de confirmación de anulación de devoluciones/NP (el POST real ya lleva token).
+
+### 1.1 RBAC dinámico por tenant — ✅ implementado (30/11/2026)
+
+- **Migraciones:** tenant **053** (`roles` + `roles_permisos`) y master **007** (`user_tenant.rol_clave` + backfill desde `users.rol`).
+- **Catálogo único:** `app/config/permisos.php` (módulos, acciones, menú, defaults y mapeo controlador/método → permiso). Permiso = `modulo.accion`.
+- **Modelo/seeding:** `app/models/Rol.php` crea los roles de sistema y sus permisos por defecto en la primera request con tenant (`Rol::asegurarSistema()`).
+- **Rol efectivo:** `Auth::getRolEfectivo()` usa `user_tenant.rol_clave`; `users.rol` queda como fallback global y para SUPERADMIN. Un usuario puede tener roles distintos por empresa.
+- **Autorización:** `app/core/Access.php` + middleware en `Router` (`Access::permitidoParaRuta()`). El menú (`views/layout/menu.php`) se arma desde el catálogo y solo oculta links; el Router es la autoridad.
+- **UI:** `RolesController` (`/roles`) crea/edita roles custom y edita los de sistema (ADMIN inmutable). `Empresa → Usuarios` asigna el rol por empresa; el selector no incluye ADMIN y el backend lo rechaza. El ADMIN solo lo asigna el SUPERADMIN desde `/users`.
+- **Reservado:** `usuarios.*` y `roles.*` solo los tiene ADMIN; no se pueden asignar a roles custom. `ADMIN` tiene todos los permisos de forma implícita.
+- **Defaults:** ADMIN todo; USUARIO operación W, finanzas/admin — y listas R; GERENTE finanzas W y operación R; VISITOR operación R y finanzas —.
+- **Fix adicional:** `function_exists('Auth')` → `class_exists('Auth')` en `config.php`, `Access` y `Rol`. El chequeo viejo era siempre falso y hacía que `config('empresa')` y `empresaLog()` cayeran al fallback.
+- **Verificación local:** migraciones aplicadas en `app_master` + 3 tenants; roles sembrados (ADMIN/GERENTE 78/USUARIO 89/VISITOR 21 permisos); pruebas ADMIN/USUARIO/GERENTE/VISITOR y rol custom (crear presupuestos sin aprobar, remitir sin editar NP, sin usuarios/roles); menú filtrado por rol; `php -l` en **318 archivos, 0 errores**.
+- **Pendiente:** desplegar y correr las migraciones 053/007 en producción; probar con usuarios reales.
+
+### Resto de Fase 1
 
 | ID | Acción | Estado |
 |---|---|---|
-| 1.1 | Matriz RBAC `rol × módulo × acción` + middleware (reemplaza el guard de `VISITOR`) | ⬜ |
-| 1.3 | CSRF global + convertir a POST los GET que mutan (`clientes/delete`, `clientes/activar`, `empresa/remove-user`, `logout`) | ⬜ |
-| 1.4 | Barrido de `e()` en el resto de las vistas (remitos, notas de pedido, presupuestos, devoluciones, PDFs) | ⬜ |
+| 1.1 | RBAC dinámico: roles por tenant, permisos `modulo.accion`, menú y middleware | ✅ Implementado; falta desplegar y correr migraciones 053/007 en producción |
+| 1.4 | Barrido de `e()` en el resto de las vistas (remitos, NP, presupuestos, devoluciones, PDFs) | ⬜ |
 | 1.5 | Adjuntos: MIME real siempre, `attachment` por defecto, `nosniff` | ⬜ |
 | 1.7 | Rate limit de login + política de contraseñas + MFA para SUPERADMIN | ⬜ |
 | 1.9 | Logs fuera del webroot + manejador global de errores | 🟡 Logs PHP por tenant listos (`configurarLogPhp`); falta manejador global |
