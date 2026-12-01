@@ -122,7 +122,7 @@
                 </td>
                 <td>
                     <span class="badge bg-<?= $m['tipo'] == 'DEBITO' ? 'danger' : 'success' ?>">
-                        <?= $m['tipo'] ?>
+                        <?= e($m['tipo']) ?>
                     </span>
                 </td>
                 <td><?= htmlspecialchars($m['origen']) ?></td>
@@ -143,7 +143,7 @@
 <div class="d-flex justify-content-between align-items-center">
     <span class="text-muted small">
         Mostrando <?= count($movimientos) ?> de <?= number_format($totalRows) ?> movimientos
-        — Página <?= $page ?> de <?= $totalPages ?>
+        — Página <?= e($page) ?> de <?= e($totalPages) ?>
     </span>
     <?php $baseUrl = BASE_URL . '/ctacte'; require BASE_PATH . '/app/views/layout/pagination.php'; ?>
 </div>

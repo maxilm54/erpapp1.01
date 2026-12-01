@@ -134,7 +134,7 @@
                          id="notif-<?= (int)$n['id'] ?>"
                          style="<?= $sinLeer ? 'background:#fff8e1;' : 'opacity:.65;' ?>">
                         <div class="me-2">
-                            <span class="badge bg-<?= $meta['color'] ?>"><i class="bi <?= $meta['icon'] ?>"></i> <?= htmlspecialchars($meta['label']) ?></span>
+                            <span class="badge bg-<?= e($meta['color']) ?>"><i class="bi <?= e($meta['icon']) ?>"></i> <?= htmlspecialchars($meta['label']) ?></span>
                         </div>
                         <div class="flex-grow-1">
                             <div>

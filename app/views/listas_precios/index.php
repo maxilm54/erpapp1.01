@@ -67,7 +67,7 @@
                         <?php if ((int)$lista['es_base'] !== 1): ?>
                             <form method="POST" action="<?= BASE_URL ?>/listasprecios/delete/<?= (int)$lista['id'] ?>"
                                   class="d-inline"
-                                  onsubmit="return confirm('¿Dar de baja la lista <?= htmlspecialchars($lista['nombre'], ENT_QUOTES) ?>?');">
+                                  onsubmit="return confirm(<?= js('¿Dar de baja la lista ' . $lista['nombre'] . '?') ?>);">
                                 <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(Csrf::generate()) ?>">
                                 <button class="btn btn-sm btn-outline-danger" title="Dar de baja">
                                     <i class="bi bi-trash"></i>

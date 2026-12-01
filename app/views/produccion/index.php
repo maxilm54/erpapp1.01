@@ -23,17 +23,17 @@
         <tbody>
             <?php foreach ($ordenes as $o): ?>
             <tr>
-                <td><?= $o['id'] ?></td>
+                <td><?= (int)$o['id'] ?></td>
                 <td><?= htmlspecialchars($o['producto']) ?></td>
                 <td><?= number_format($o['cantidad'], 2) ?></td>
                 <td><?php
                     if($o['estado']==='FINALIZADA') { ?>
-                        <span class="badge bg-success"><?= $o['estado'] ?></span>
+                        <span class="badge bg-success"><?= e($o['estado']) ?></span>
                     <?php
                     }elseif($o['estado']==='CANCELADA'){?>
-                        <span class="badge bg-danger"><?= $o['estado'] ?></span>
+                        <span class="badge bg-danger"><?= e($o['estado']) ?></span>
                     <?php }else{ ?>
-                        <span class="badge bg-secondary"><?= $o['estado'] ?></span>
+                        <span class="badge bg-secondary"><?= e($o['estado']) ?></span>
                     <?php } ?>
                 </td>
                 <?php
@@ -48,24 +48,24 @@
                 <td><?= $finProd ? date('d/m/Y H:i', strtotime($finProd)) : '—' ?></td>
                 <td><?= $horasProd !== null ? number_format($horasProd, 2, ',', '.') . ' h' : '—' ?></td>
                 <td>
-                    <a href="<?= BASE_URL ?>/ordenproduccion/show/<?= $o['id'] ?>"
+                    <a href="<?= BASE_URL ?>/ordenproduccion/show/<?= (int)$o['id'] ?>"
                     class="btn btn-primary btn-sm">
                     Ver
                     </a>
                     <?php
                         if(!empty($o['tiene_procesos'])):?>
-                        <a href="<?= BASE_URL ?>/ordenproduccion/procesos/<?= $o['id'] ?>" class="btn btn-primary btn-sm">
+                        <a href="<?= BASE_URL ?>/ordenproduccion/procesos/<?= (int)$o['id'] ?>" class="btn btn-primary btn-sm">
                             Procesos
                         </a>
                     <?php elseif($o['estado']==='EN_PRODUCCION' || $o['estado']==='FINALIZADA'):?>
-                        <a href="<?= BASE_URL ?>/ordenproduccion/avance/<?= $o['id'] ?>" class="btn btn-primary btn-sm">
+                        <a href="<?= BASE_URL ?>/ordenproduccion/avance/<?= (int)$o['id'] ?>" class="btn btn-primary btn-sm">
                             Avances
                         </a>
                     <?php endif ?>
                     <?php
                         if($o['estado']==='EN_PRODUCCION'):?>
                             <button class="btn btn-danger btn-sm"
-                                onclick="confirmarAnulacionNP(<?= $o['id'] ?>)">
+                                onclick="confirmarAnulacionNP(<?= (int)$o['id'] ?>)">
                                 Anular
                             </button>
                     <?php endif ?>

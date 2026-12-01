@@ -1,10 +1,10 @@
 <div class="d-flex justify-content-between mb-3">
-    <h3><i class="bi bi-book"></i> Receta #<?= $receta['id'] ?></h3>
+    <h3><i class="bi bi-book"></i> Receta #<?= e($receta['id']) ?></h3>
     <div>
         <a href="<?= BASE_URL ?>/recetas" class="btn btn-secondary">
             <i class="bi bi-arrow-left"></i> Volver
         </a>
-        <a href="<?= BASE_URL ?>/recetas/edit/<?= $receta['id'] ?>" class="btn btn-warning" onclick="return confirm('Editar Receta?')">
+        <a href="<?= BASE_URL ?>/recetas/edit/<?= e($receta['id']) ?>" class="btn btn-warning" onclick="return confirm('Editar Receta?')">
             <i class="bi bi-pencil"></i> Editar
         </a>
         <form method="POST" action="<?= BASE_URL ?>/recetas/delete/<?= e($receta['id']) ?>" class="d-inline"
@@ -232,7 +232,7 @@
         <div class="card mb-4 border-success">
             <div class="card-header bg-success text-white d-flex justify-content-between align-items-center">
                 <h6 class="mb-0"><i class="bi bi-graph-up"></i> Costos Completos Producto</h6>
-                <a href="<?= BASE_URL ?>/productos/preciocompra/<?= $receta['producto_id'] ?>"
+                <a href="<?= BASE_URL ?>/productos/preciocompra/<?= e($receta['producto_id']) ?>"
                    class="btn btn-sm btn-light" title="Editar costos">
                     <i class="bi bi-pencil"></i>
                 </a>
@@ -275,7 +275,7 @@
 
                 <hr>
                 <div class="text-center">
-                    <a href="<?= BASE_URL ?>/productos/preciocompra/<?= $receta['producto_id'] ?>"
+                    <a href="<?= BASE_URL ?>/productos/preciocompra/<?= e($receta['producto_id']) ?>"
                        class="btn btn-outline-success btn-sm">
                         <i class="bi bi-pencil-square"></i> Editar Costos del Producto
                     </a>
@@ -293,7 +293,7 @@
                     Este producto no tiene costos configurados.<br>
                     Configure precio de compra, costos fijos/variables y margen de ganancia.
                 </p>
-                <a href="<?= BASE_URL ?>/productos/preciocompra/<?= $receta['producto_id'] ?>"
+                <a href="<?= BASE_URL ?>/productos/preciocompra/<?= e($receta['producto_id']) ?>"
                    class="btn btn-outline-success">
                     <i class="bi bi-plus-circle"></i> Configurar Costos
                 </a>

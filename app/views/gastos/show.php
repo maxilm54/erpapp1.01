@@ -15,8 +15,8 @@ $estadoClass = $badgeClasses[$gasto['estado']] ?? 'bg-secondary';
 </div>
 
 <div class="d-flex justify-content-between align-items-center mb-3">
-    <h3><i class="bi bi-wallet2"></i> Gasto #<?= $gasto['id'] ?></h3>
-    <span class="badge <?= $estadoClass ?> fs-6"><?= $gasto['estado'] ?></span>
+    <h3><i class="bi bi-wallet2"></i> Gasto #<?= e($gasto['id']) ?></h3>
+    <span class="badge <?= e($estadoClass) ?> fs-6"><?= e($gasto['estado']) ?></span>
 </div>
 
 <div class="row">
@@ -34,7 +34,7 @@ $estadoClass = $badgeClasses[$gasto['estado']] ?? 'bg-secondary';
                     </div>
                     <div class="col-md-4">
                         <strong>Categoría:</strong><br>
-                        <span class="badge bg-info text-dark"><?= $gasto['categoria'] ?></span>
+                        <span class="badge bg-info text-dark"><?= e($gasto['categoria']) ?></span>
                     </div>
                     <div class="col-md-4">
                         <strong>Medio de Pago:</strong><br>
@@ -86,10 +86,10 @@ $estadoClass = $badgeClasses[$gasto['estado']] ?? 'bg-secondary';
                 <div class="row mb-3">
                     <div class="col-md-6">
                         <strong>Orden de Compra:</strong><br>
-                        <a href="<?= BASE_URL ?>/ordenescompra/show/<?= $gasto['orden_compra_id'] ?>">
-                            OC #<?= $gasto['oc_numero'] ?>
+                        <a href="<?= BASE_URL ?>/ordenescompra/show/<?= e($gasto['orden_compra_id']) ?>">
+                            OC #<?= e($gasto['oc_numero']) ?>
                         </a>
-                        <span class="badge bg-secondary ms-1"><?= $gasto['oc_estado'] ?></span>
+                        <span class="badge bg-secondary ms-1"><?= e($gasto['oc_estado']) ?></span>
                     </div>
                     <?php if (!empty($gasto['proveedor_nombre'])): ?>
                     <div class="col-md-6">
@@ -108,13 +108,13 @@ $estadoClass = $badgeClasses[$gasto['estado']] ?? 'bg-secondary';
                 <div class="card bg-light mb-3">
                     <div class="card-body py-2">
                         <div class="d-flex justify-content-between mb-1">
-                            <small><strong>Progreso de pago OC #<?= $gasto['oc_numero'] ?></strong></small>
-                            <small class="text-muted"><?= $porcentaje ?>%</small>
+                            <small><strong>Progreso de pago OC #<?= e($gasto['oc_numero']) ?></strong></small>
+                            <small class="text-muted"><?= e($porcentaje) ?>%</small>
                         </div>
                         <div class="progress mb-2" style="height: 20px;">
                             <div class="progress-bar <?= $porcentaje >= 100 ? 'bg-success' : ($porcentaje > 50 ? 'bg-info' : 'bg-warning') ?>"
                                  style="width: <?= min($porcentaje, 100) ?>%">
-                                <?= $porcentaje ?>%
+                                <?= e($porcentaje) ?>%
                             </div>
                         </div>
                         <div class="d-flex justify-content-between">
@@ -152,7 +152,7 @@ $estadoClass = $badgeClasses[$gasto['estado']] ?? 'bg-secondary';
                     <?= htmlspecialchars($gasto['usuario_nombre']) ?>
                     <br><br>
                     <strong>Creado:</strong><br>
-                    <?= $gasto['created_at'] ?>
+                    <?= e($gasto['created_at']) ?>
                     <br><br>
                     <strong>Última actualización:</strong><br>
                     <?= $gasto['updated_at'] ?? '-' ?>
@@ -168,7 +168,7 @@ $estadoClass = $badgeClasses[$gasto['estado']] ?? 'bg-secondary';
             </div>
             <div class="card-body d-grid gap-2">
                 <?php if ($gasto['estado'] === 'BORRADOR'): ?>
-                    <a href="<?= BASE_URL ?>/gastos/edit/<?= $gasto['id'] ?>" class="btn btn-warning">
+                    <a href="<?= BASE_URL ?>/gastos/edit/<?= e($gasto['id']) ?>" class="btn btn-warning">
                         <i class="bi bi-pencil"></i> Editar
                     </a>
                     <form method="POST" action="<?= BASE_URL ?>/gastos/aprobar/<?= e($gasto['id']) ?>" class="d-inline"
@@ -179,14 +179,14 @@ $estadoClass = $badgeClasses[$gasto['estado']] ?? 'bg-secondary';
                 <?php endif; ?>
 
                 <?php if ($gasto['estado'] === 'APROBADO'): ?>
-                    <form method="POST" action="<?= BASE_URL ?>/gastos/pagar/<?= $gasto['id'] ?>" id="formPagar">
+                    <form method="POST" action="<?= BASE_URL ?>/gastos/pagar/<?= e($gasto['id']) ?>" id="formPagar">
                         <input type="hidden" name="csrf_token" value="<?= e(Csrf::generate()) ?>">
                         <div class="mb-2">
                             <label for="caja_banco_id" class="form-label fw-bold">Caja/Banco *</label>
                             <select id="caja_banco_id" name="caja_banco_id" class="form-select form-select-sm" required>
                                 <option value="">Seleccionar...</option>
                                 <?php foreach ($cajasBancos as $cb): ?>
-                                    <option value="<?= $cb['id'] ?>">
+                                    <option value="<?= e($cb['id']) ?>">
                                         <?= htmlspecialchars($cb['nombre']) ?>
                                         (Saldo: $ <?= number_format($cb['saldo_actual'], 2, ',', '.') ?>)
                                     </option>
@@ -225,10 +225,10 @@ $estadoClass = $badgeClasses[$gasto['estado']] ?? 'bg-secondary';
                 ?>
                 <?php if ($asiento): ?>
                     <p class="mb-2">
-                        Asiento #<strong><?= $asiento['numero'] ?></strong><br>
-                        <small class="text-muted"><?= $asiento['fecha'] ?></small>
+                        Asiento #<strong><?= e($asiento['numero']) ?></strong><br>
+                        <small class="text-muted"><?= e($asiento['fecha']) ?></small>
                     </p>
-                    <a href="<?= BASE_URL ?>/contabilidad/asiento-show/<?= $asiento['id'] ?>" class="btn btn-sm btn-outline-primary w-100">
+                    <a href="<?= BASE_URL ?>/contabilidad/asiento-show/<?= e($asiento['id']) ?>" class="btn btn-sm btn-outline-primary w-100">
                         <i class="bi bi-eye"></i> Ver Asiento
                     </a>
                 <?php else: ?>

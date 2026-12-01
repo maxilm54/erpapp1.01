@@ -25,7 +25,7 @@ $itemLibre = $itemLibre ?? null;
     <label>Producto Final</label>    
     <select name="producto_id" class="form-control" required>
         <?php foreach ($productos as $p): ?>
-            <option value="<?= $p['id'] ?>" <?= $productoPreseleccionado === (int)$p['id'] ? 'selected' : '' ?>>
+            <option value="<?= e($p['id']) ?>" <?= $productoPreseleccionado === (int)$p['id'] ? 'selected' : '' ?>>
                 <?= htmlspecialchars($p['nombre']) ?>
             </option>
         <?php endforeach ?>
@@ -112,8 +112,8 @@ $itemLibre = $itemLibre ?? null;
 
 <script>
 let index = 0;
-const materias = <?= json_encode($materias) ?>;
-const productos = <?= json_encode($productos) ?>;
+const materias = <?= json_encode($materias, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+const productos = <?= json_encode($productos, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
 
 function esc(valor) {
     return String(valor ?? '').replace(/[&<>"']/g, function (c) {

@@ -81,7 +81,7 @@ $t = $datos['totales'];
                         <?php foreach ($datos['deudores'] as $d): ?>
                         <tr>
                             <td><?= htmlspecialchars($d['razon_social']) ?></td>
-                            <td><?= $d['cantidad'] ?></td>
+                            <td><?= e($d['cantidad']) ?></td>
                             <td class="text-end text-danger fw-bold">$ <?= number_format($d['pendiente'], 2, ',', '.') ?></td>
                         </tr>
                         <?php endforeach; ?>
@@ -111,7 +111,7 @@ $t = $datos['totales'];
                         <?php foreach ($datos['proveedores'] as $p): ?>
                         <tr>
                             <td><?= htmlspecialchars($p['razon_social']) ?></td>
-                            <td><?= $p['cantidad'] ?></td>
+                            <td><?= e($p['cantidad']) ?></td>
                             <td class="text-end text-warning fw-bold">$ <?= number_format($p['total'], 2, ',', '.') ?></td>
                         </tr>
                         <?php endforeach; ?>
@@ -147,8 +147,8 @@ $t = $datos['totales'];
                 ?>
                 <tr>
                     <td><span class="badge <?= $esVenta ? 'bg-info' : 'bg-warning text-dark' ?>"><?= $esVenta ? 'Salida' : 'Entrada' ?></span></td>
-                    <td><?= $estadoLabel ?></td>
-                    <td class="text-end"><?= $r['cantidad'] ?></td>
+                    <td><?= e($estadoLabel) ?></td>
+                    <td class="text-end"><?= e($r['cantidad']) ?></td>
                     <td class="text-end">$ <?= number_format($r['total_monto'], 2, ',', '.') ?></td>
                     <td class="text-end">$ <?= number_format($r['total_pendiente'], 2, ',', '.') ?></td>
                 </tr>

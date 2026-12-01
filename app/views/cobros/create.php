@@ -26,7 +26,7 @@ $cajas = $cajas ?? [];
                     <select id="cliente_id" name="cliente_id" class="form-select" required>
                         <option value="">Seleccionar...</option>
                         <?php foreach ($clientes as $c): ?>
-                            <option value="<?= $c['id'] ?>"><?= htmlspecialchars($c['razon_social']) ?> <?= !empty($c['cuit']) ? '(CUIT: ' . $c['cuit'] . ')' : '' ?></option>
+                            <option value="<?= (int)$c['id'] ?>"><?= htmlspecialchars($c['razon_social']) ?> <?= !empty($c['cuit']) ? '(CUIT: ' . e($c['cuit']) . ')' : '' ?></option>
                         <?php endforeach; ?>
                     </select>
                 </div>
@@ -42,9 +42,9 @@ $cajas = $cajas ?? [];
                         <option value="">Seleccionar cliente ocasional...</option>
                         <?php foreach ($ocasionales as $occ): ?>
                             <option value="<?= htmlspecialchars($occ['cliente_nombre']) ?>"
-                                    data-debito="<?= $occ['total_debito'] ?>"
-                                    data-credito="<?= $occ['total_credito'] ?>"
-                                    data-saldo="<?= $occ['saldo'] ?>">
+                                    data-debito="<?= e($occ['total_debito']) ?>"
+                                    data-credito="<?= e($occ['total_credito']) ?>"
+                                    data-saldo="<?= e($occ['saldo']) ?>">
                                 <?= htmlspecialchars($occ['cliente_nombre']) ?> — Saldo: $ <?= number_format((float)$occ['saldo'], 2, ',', '.') ?>
                             </option>
                         <?php endforeach; ?>
@@ -110,7 +110,7 @@ $cajas = $cajas ?? [];
                     <select id="caja_banco_id" name="caja_banco_id" class="form-select">
                         <option value="">Sin asignar</option>
                         <?php foreach ($cajas as $cb): ?>
-                            <option value="<?= $cb['id'] ?>"><?= htmlspecialchars($cb['nombre']) ?> (Saldo: $ <?= number_format((float)$cb['saldo_actual'], 2, ',', '.') ?>)</option>
+                            <option value="<?= e($cb['id']) ?>"><?= htmlspecialchars($cb['nombre']) ?> (Saldo: $ <?= number_format((float)$cb['saldo_actual'], 2, ',', '.') ?>)</option>
                         <?php endforeach; ?>
                     </select>
                 </div>

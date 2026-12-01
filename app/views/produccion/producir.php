@@ -1,8 +1,8 @@
-<h1>Orden de Producción #<?= $orden['id'] ?></h1>
+<h1>Orden de Producción #<?= (int)$orden['id'] ?></h1>
 
 <p><strong>Producto:</strong> <?= htmlspecialchars($orden['producto']) ?></p>
 <p><strong>Cantidad:</strong> <?= number_format($orden['cantidad'], 2) ?></p>
-<p><strong>Estado:</strong> <?= $orden['estado'] ?></p>
+<p><strong>Estado:</strong> <?= e($orden['estado']) ?></p>
 
 <?php if ($orden['observaciones']): ?>
 <p><strong>Observaciones:</strong><br>
@@ -45,7 +45,7 @@
 </div>
 <a href="<?= BASE_URL ?>/ordenproduccion" class="btn btn-secondary">Volver</a>
 <?php if ($orden['estado'] === 'PENDIENTE'): ?>
-<a href="<?= BASE_URL ?>/ordenproduccion/producir/<?= $orden['id'] ?>" class="btn btn-success">Producir</a>
+<a href="<?= BASE_URL ?>/ordenproduccion/producir/<?= (int)$orden['id'] ?>" class="btn btn-success">Producir</a>
 <?php endif ?>
 <?php if ($orden['estado'] === 'EN_PRODUCCION'): ?>
 <form method="POST" action="<?= BASE_URL ?>/ordenproduccion/finalizarproduccion/<?= e($orden['id']) ?>" class="d-inline"

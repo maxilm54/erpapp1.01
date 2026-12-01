@@ -14,8 +14,8 @@
                 <select name="categoria" class="form-select form-select-sm">
                     <option value="">Todas</option>
                     <?php foreach (['PROVEEDORES','SUELDOS','SERVICIOS','ALQUILER','IMPUESTOS','OTROS'] as $cat): ?>
-                        <option value="<?= $cat ?>" <?= ($filters['categoria'] ?? '') === $cat ? 'selected' : '' ?>>
-                            <?= $cat ?>
+                        <option value="<?= e($cat) ?>" <?= ($filters['categoria'] ?? '') === $cat ? 'selected' : '' ?>>
+                            <?= e($cat) ?>
                         </option>
                     <?php endforeach; ?>
                 </select>
@@ -25,8 +25,8 @@
                 <select name="estado" class="form-select form-select-sm">
                     <option value="">Todos</option>
                     <?php foreach (['BORRADOR','APROBADO','PAGADO','ANULADO'] as $est): ?>
-                        <option value="<?= $est ?>" <?= ($filters['estado'] ?? '') === $est ? 'selected' : '' ?>>
-                            <?= $est ?>
+                        <option value="<?= e($est) ?>" <?= ($filters['estado'] ?? '') === $est ? 'selected' : '' ?>>
+                            <?= e($est) ?>
                         </option>
                     <?php endforeach; ?>
                 </select>
@@ -69,7 +69,7 @@
     foreach ($badgeClasses as $est => $cls):
         $cnt = $estadosCount[$est] ?? 0;
     ?>
-        <span class="badge <?= $cls ?> me-1"><?= $est ?>: <?= $cnt ?></span>
+        <span class="badge <?= e($cls) ?> me-1"><?= e($est) ?>: <?= e($cnt) ?></span>
     <?php endforeach; ?>
 </div>
 
@@ -92,31 +92,31 @@
     <tbody>
         <?php foreach ($gastos as $g): ?>
         <tr>
-            <td><?= $g['id'] ?></td>
+            <td><?= e($g['id']) ?></td>
             <td><?= date('d/m/Y', strtotime($g['fecha'])) ?></td>
-            <td><span class="badge bg-info text-dark"><?= $g['categoria'] ?></span></td>
+            <td><span class="badge bg-info text-dark"><?= e($g['categoria']) ?></span></td>
             <td><?= htmlspecialchars(mb_substr($g['descripcion'], 0, 50)) ?></td>
             <td class="text-end fw-bold">$ <?= number_format($g['monto_total'], 2, ',', '.') ?>
                 <?php if (!empty($g['impuesto_nombre'])): ?>
                     <br><small class="text-muted"><?= htmlspecialchars($g['impuesto_nombre']) ?></small>
                 <?php endif; ?>
             </td>
-            <td><?= $g['medio_pago'] ?></td>
+            <td><?= e($g['medio_pago']) ?></td>
             <td>
                 <?php
                 $cls = $badgeClasses[$g['estado']] ?? 'bg-secondary';
                 ?>
-                <span class="badge <?= $cls ?>"><?= $g['estado'] ?></span>
+                <span class="badge <?= e($cls) ?>"><?= e($g['estado']) ?></span>
             </td>
             <td>
                 <?php if ($g['oc_numero']): ?>
-                    <a href="<?= BASE_URL ?>/ordenescompra/show/<?= $g['orden_compra_id'] ?>">OC #<?= $g['oc_numero'] ?></a>
+                    <a href="<?= BASE_URL ?>/ordenescompra/show/<?= e($g['orden_compra_id']) ?>">OC #<?= e($g['oc_numero']) ?></a>
                 <?php else: ?>
                     -
                 <?php endif; ?>
             </td>
             <td>
-                <a href="<?= BASE_URL ?>/gastos/show/<?= $g['id'] ?>" class="btn btn-sm btn-outline-secondary">
+                <a href="<?= BASE_URL ?>/gastos/show/<?= e($g['id']) ?>" class="btn btn-sm btn-outline-secondary">
                     <i class="bi bi-eye"></i>
                 </a>
             </td>

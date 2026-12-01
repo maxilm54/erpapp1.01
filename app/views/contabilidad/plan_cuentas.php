@@ -17,13 +17,13 @@ $colorClass = match($cuenta['tipo']) {
 };
 ?>
 <div class="card mb-3">
-    <div class="card-header <?= $colorClass ?> text-white d-flex justify-content-between align-items-center">
+    <div class="card-header <?= e($colorClass) ?> text-white d-flex justify-content-between align-items-center">
         <div>
             <strong><?= htmlspecialchars($cuenta['codigo']) ?> - <?= htmlspecialchars($cuenta['nombre']) ?></strong>
-            <span class="badge bg-light text-dark ms-2"><?= $cuenta['tipo'] ?></span>
+            <span class="badge bg-light text-dark ms-2"><?= e($cuenta['tipo']) ?></span>
         </div>
         <button class="btn btn-sm btn-light" data-bs-toggle="modal" data-bs-target="#modalCuenta"
-                onclick="abrirModalEditar(<?= htmlspecialchars(json_encode($cuenta)) ?>)">
+                onclick="abrirModalEditar(<?= js($cuenta) ?>)">
             <i class="bi bi-pencil"></i>
         </button>
     </div>
@@ -52,7 +52,7 @@ $colorClass = match($cuenta['tipo']) {
                     </td>
                     <td class="text-end">
                         <button class="btn btn-sm btn-outline-warning" data-bs-toggle="modal" data-bs-target="#modalCuenta"
-                                onclick="abrirModalEditar(<?= htmlspecialchars(json_encode($hijo)) ?>)">
+                                onclick="abrirModalEditar(<?= js($hijo) ?>)">
                             <i class="bi bi-pencil"></i>
                         </button>
                         <form method="POST" action="<?= BASE_URL ?>/contabilidad/cuenta-toggle/<?= e($hijo['id']) ?>" class="d-inline"
@@ -72,7 +72,7 @@ $colorClass = match($cuenta['tipo']) {
     <div class="card-body d-flex justify-content-between align-items-center">
         <small class="text-muted">Sin subcuentas</small>
         <button class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#modalCuenta"
-                onclick="abrirModalCrear(<?= $cuenta['id'] ?>, '<?= $cuenta['codigo'] ?>')">
+                onclick="abrirModalCrear(<?= (int)$cuenta['id'] ?>, <?= js($cuenta['codigo']) ?>)">
             <i class="bi bi-plus"></i> Agregar subcuenta
         </button>
     </div>

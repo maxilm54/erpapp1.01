@@ -1,11 +1,11 @@
 <div class="d-flex justify-content-between align-items-center mb-3">
-    <h3>Orden de Compra #<?= $orden['id'] ?></h3>
+    <h3>Orden de Compra #<?= e($orden['id']) ?></h3>
 
     <span class="badge bg-<?= 
         $orden['estado'] === 'PENDIENTE' ? 'warning' :
         ($orden['estado'] === 'APROBADA' ? 'secondary' : ($orden['estado'] === 'ANULADA' ? 'danger' : 'success'))
     ?>">
-        <?= $orden['estado'] ?>
+        <?= e($orden['estado']) ?>
     </span>
 </div>
 
@@ -60,7 +60,7 @@
             $tipoClass = ($d['tipo'] ?? 'materia_prima') === 'producto' ? 'info' : 'warning';
         ?>
         <tr>
-            <td><span class="badge bg-<?= $tipoClass ?>"><?= $tipoLabel ?></span></td>
+            <td><span class="badge bg-<?= e($tipoClass) ?>"><?= e($tipoLabel) ?></span></td>
             <td><?= htmlspecialchars($d['nombre']) ?></td>
             <td><?= number_format($d['pedida'], 3,',','.') ?></td>
             <td><?= number_format($d['recibida'], 3,',','.') ?></td>
@@ -110,19 +110,19 @@
     </a>
 
     <?php if ($orden['estado'] === 'PENDIENTE'): ?>
-        <a href="<?= BASE_URL ?>/ordenescompra/edit/<?= $orden['id'] ?>"
+        <a href="<?= BASE_URL ?>/ordenescompra/edit/<?= e($orden['id']) ?>"
            class="btn btn-warning">
            Editar
         </a>
 
-        <form method="POST" action="<?= BASE_URL ?>/ordenescompra/aprobar/<?= $orden['id'] ?>" class="d-inline">
+        <form method="POST" action="<?= BASE_URL ?>/ordenescompra/aprobar/<?= e($orden['id']) ?>" class="d-inline">
             <input type="hidden" name="csrf_token" value="<?= Csrf::generate() ?>">
             <button type="submit" class="btn btn-success"
                     onclick="return confirm('¿Aprobar esta orden?');">
                 Aprobar
             </button>
         </form>
-        <form method="POST" action="<?= BASE_URL ?>/ordenescompra/anular/<?= $orden['id'] ?>" class="d-inline">
+        <form method="POST" action="<?= BASE_URL ?>/ordenescompra/anular/<?= e($orden['id']) ?>" class="d-inline">
             <input type="hidden" name="csrf_token" value="<?= Csrf::generate() ?>">
             <button type="submit" class="btn btn-danger"
                     onclick="return confirm('¿Anular esta orden?');">
@@ -147,7 +147,7 @@
             $ocCubierta = $totalOcMostrar > 0 && $facturadoOc >= $totalOcMostrar - 0.02;
         ?>
         <?php if (!$ocCubierta): ?>
-            <a href="<?= BASE_URL ?>/facturascompra/create?oc=<?= $orden['id'] ?>"
+            <a href="<?= BASE_URL ?>/facturascompra/create?oc=<?= e($orden['id']) ?>"
                class="btn btn-outline-primary">
                <i class="bi bi-receipt"></i> Registrar factura
             </a>
@@ -188,7 +188,7 @@
                         <td><?= date('d/m/Y', strtotime($fc['fecha_factura'])) ?></td>
                         <td class="text-end">$ <?= number_format((float)$fc['monto_total'], 2, ',', '.') ?></td>
                         <td class="text-end">$ <?= number_format((float)$fc['saldo'], 2, ',', '.') ?></td>
-                        <td><span class="badge <?= $badgeFc ?>"><?= htmlspecialchars(FacturaCompra::ESTADOS[$fc['estado']] ?? $fc['estado']) ?></span></td>
+                        <td><span class="badge <?= e($badgeFc) ?>"><?= htmlspecialchars(FacturaCompra::ESTADOS[$fc['estado']] ?? $fc['estado']) ?></span></td>
                         <td class="text-center">
                             <a href="<?= BASE_URL ?>/facturascompra/show/<?= (int)$fc['id'] ?>" class="btn btn-sm btn-outline-primary">
                                 <i class="bi bi-eye"></i>

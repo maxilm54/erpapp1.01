@@ -11,8 +11,8 @@ $action = $isEdit ? BASE_URL . "/gastos/update/{$gasto['id']}" : BASE_URL . '/ga
 
 <h3><i class="bi bi-wallet2"></i> <?= htmlspecialchars($title) ?></h3>
 
-<form method="POST" action="<?= $action ?>" class="mt-3" id="formGasto">
-    <input type="hidden" name="csrf_token" value="<?= $csrf ?>">
+<form method="POST" action="<?= e($action) ?>" class="mt-3" id="formGasto">
+    <input type="hidden" name="csrf_token" value="<?= e($csrf) ?>">
 
     <div class="row">
         <!-- Fecha -->
@@ -32,8 +32,8 @@ $action = $isEdit ? BASE_URL . "/gastos/update/{$gasto['id']}" : BASE_URL . '/ga
                 $selectedCat = $gasto['categoria'] ?? '';
                 foreach ($cats as $cat):
                 ?>
-                    <option value="<?= $cat ?>" <?= $selectedCat === $cat ? 'selected' : '' ?>>
-                        <?= $cat ?>
+                    <option value="<?= e($cat) ?>" <?= $selectedCat === $cat ? 'selected' : '' ?>>
+                        <?= e($cat) ?>
                     </option>
                 <?php endforeach; ?>
             </select>
@@ -48,7 +48,7 @@ $action = $isEdit ? BASE_URL . "/gastos/update/{$gasto['id']}" : BASE_URL . '/ga
                 $selectedMedio = $gasto['medio_pago'] ?? 'TRANSFERENCIA';
                 foreach ($medios as $m):
                 ?>
-                    <option value="<?= $m ?>" <?= $selectedMedio === $m ? 'selected' : '' ?>>
+                    <option value="<?= e($m) ?>" <?= $selectedMedio === $m ? 'selected' : '' ?>>
                         <?= str_replace('_', ' ', $m) ?>
                     </option>
                 <?php endforeach; ?>
@@ -61,8 +61,8 @@ $action = $isEdit ? BASE_URL . "/gastos/update/{$gasto['id']}" : BASE_URL . '/ga
             <select id="impuesto_id" name="impuesto_id" class="form-select">
                 <option value="">Sin impuesto</option>
                 <?php foreach ($impuestos as $imp): ?>
-                    <option value="<?= $imp['id'] ?>"
-                            data-porcentaje="<?= $imp['porcentaje'] ?>"
+                    <option value="<?= e($imp['id']) ?>"
+                            data-porcentaje="<?= e($imp['porcentaje']) ?>"
                         <?= (int)($gasto['impuesto_id'] ?? 0) === (int)$imp['id'] ? 'selected' : '' ?>>
                         <?= htmlspecialchars($imp['nombre']) ?> (<?= number_format($imp['porcentaje'], 1) ?>%)
                     </option>
@@ -122,12 +122,12 @@ $action = $isEdit ? BASE_URL . "/gastos/update/{$gasto['id']}" : BASE_URL . '/ga
             <select id="orden_compra_id" name="orden_compra_id" class="form-select">
                 <option value="">Sin vincular</option>
                 <?php foreach ($ocPendientes as $oc): ?>
-                    <option value="<?= $oc['id'] ?>"
-                            data-total="<?= $oc['total_oc'] ?>"
-                            data-pagado="<?= $oc['total_pagado'] ?>"
-                            data-saldo="<?= $oc['saldo_pendiente'] ?>"
+                    <option value="<?= e($oc['id']) ?>"
+                            data-total="<?= e($oc['total_oc']) ?>"
+                            data-pagado="<?= e($oc['total_pagado']) ?>"
+                            data-saldo="<?= e($oc['saldo_pendiente']) ?>"
                         <?= (int)($gasto['orden_compra_id'] ?? 0) === (int)$oc['id'] ? 'selected' : '' ?>>
-                        OC #<?= $oc['id'] ?> - <?= htmlspecialchars($oc['proveedor_nombre'] ?? 'S/Proveedor') ?>
+                        OC #<?= e($oc['id']) ?> - <?= htmlspecialchars($oc['proveedor_nombre'] ?? 'S/Proveedor') ?>
                         | Saldo: $ <?= number_format($oc['saldo_pendiente'], 2, ',', '.') ?>
                     </option>
                 <?php endforeach; ?>

@@ -27,7 +27,7 @@
                 <table class="table table-borderless mb-0">
                     <tr>
                         <th style="width: 180px;">ID:</th>
-                        <td><?= $tenant['id'] ?></td>
+                        <td><?= (int)$tenant['id'] ?></td>
                     </tr>
                     <tr>
                         <th>Nombre:</th>
@@ -53,7 +53,7 @@
                     </tr>
                     <tr>
                         <th>Creado:</th>
-                        <td><?= $tenant['created_at'] ?></td>
+                        <td><?= e($tenant['created_at']) ?></td>
                     </tr>
                 </table>
             </div>

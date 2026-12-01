@@ -1,6 +1,6 @@
 <?php $esVenta = $mov['tipo'] === 'VENTA'; ?>
 
-<h4><i class="bi bi-cash"></i> <?= $esVenta ? 'Registrar Cobro' : 'Registrar Pago' ?> - Comprobante #<?= $mov['id'] ?></h4>
+<h4><i class="bi bi-cash"></i> <?= $esVenta ? 'Registrar Cobro' : 'Registrar Pago' ?> - Comprobante #<?= (int)$mov['id'] ?></h4>
 <hr>
 
 <div class="row">
@@ -22,7 +22,7 @@
     <div class="col-md-4">
         <label class="form-label"><?= $esVenta ? 'Monto a cobrar' : 'Monto a pagar' ?></label>
         <input type="number" name="monto" class="form-control" step="0.01" min="0.01"
-               max="<?= $mov['saldo_pendiente'] ?>" value="<?= $mov['saldo_pendiente'] ?>" required>
+               max="<?= e($mov['saldo_pendiente']) ?>" value="<?= e($mov['saldo_pendiente']) ?>" required>
         <div class="form-text">Maximo: $ <?= number_format($mov['saldo_pendiente'], 2, ',', '.') ?></div>
     </div>
     <div class="col-md-6">
@@ -35,6 +35,6 @@
         </button>
     </div>
     <div class="col-12">
-        <a href="<?= BASE_URL ?>/sdcomp/show/<?= $mov['id'] ?>" class="btn btn-secondary">Cancelar</a>
+        <a href="<?= BASE_URL ?>/sdcomp/show/<?= (int)$mov['id'] ?>" class="btn btn-secondary">Cancelar</a>
     </div>
 </form>

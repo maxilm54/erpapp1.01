@@ -1,12 +1,12 @@
 <form method="POST" enctype="multipart/form-data"
       class="card p-4 shadow col-md-8 mx-auto">
 
-    <h4><?= $title ?></h4>
-    <input type="hidden" name="csrf_token" value="<?= Csrf::generate() ?>">
+    <h4><?= e($title) ?></h4>
+    <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(Csrf::generate()) ?>">
     <input class="form-control mb-2" name="nombre" placeholder="Nombre" required value="<?= htmlspecialchars($producto['nombre']) ?>">
     <input class="form-control mb-2" name="sku" placeholder="SKU" required value="<?= htmlspecialchars($producto['sku']) ?>">
     <textarea class="form-control mb-2" name="descripcion"><?= htmlspecialchars($producto['descripcion']) ?></textarea>
-    <input class="form-control mb-2" name="precio_venta" type="number" step="0.01" required placeholder="Precio de Venta" value="<?= $producto['precio_venta'] ?>">
+    <input class="form-control mb-2" name="precio_venta" type="number" step="0.01" required placeholder="Precio de Venta" value="<?= (float)$producto['precio_venta'] ?>">
 
     <div class="form-check mb-3">
         <input class="form-check-input" type="checkbox" name="usa_serie" value="1" id="usaSerie"
@@ -19,8 +19,8 @@
     <select class="form-control mb-2" name="unidad_medida">
         <option value="">Seleccionar Unidad de Medida</option>
         <?php foreach ($umedida as $um): ?>
-            <option value="<?= $um['id_medida'] ?>" <?= $producto['unidad_medida'] == $um['id_medida'] ? 'selected' : '' ?>>
-                <?= $um['nombre']. " - " . $um['detalle'] ?>
+            <option value="<?= (int)$um['id_medida'] ?>" <?= $producto['unidad_medida'] == $um['id_medida'] ? 'selected' : '' ?>>
+                <?= e($um['nombre'] . ' - ' . $um['detalle']) ?>
             </option>
         <?php endforeach; ?>
     </select>
@@ -64,7 +64,7 @@
         <a class="btn btn-secondary me-2" href="<?= BASE_URL ?>/productos">Volver</a>
         <button class="btn btn-success me-2">Guardar</button>
         <?php if (!empty($barcodes)): ?>
-        <a class="btn btn-warning" href="<?= BASE_URL ?>/productos/newbarcode/<?= $barcodes[0]['producto_id'] ?>">Nuevo Codigo</a>
+        <a class="btn btn-warning" href="<?= BASE_URL ?>/productos/newbarcode/<?= (int)$barcodes[0]['producto_id'] ?>">Nuevo Codigo</a>
         <?php endif; ?>
     </div>
 </form>

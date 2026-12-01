@@ -1,4 +1,4 @@
-<h3><?= $title ?></h3>
+<h3><?= e($title) ?></h3>
 
 <a href="<?= BASE_URL ?>/depositos/create" class="btn btn-primary mb-3">Nuevo Depósito</a>
 
@@ -17,7 +17,7 @@
         <?php else: ?>
         <?php foreach ($depositos as $d): ?>
         <tr>
-            <td><?= $d['id'] ?></td>
+            <td><?= e($d['id']) ?></td>
             <td>
                 <?= htmlspecialchars($d['nombre']) ?>
                 <?php if (!empty($d['es_sobrante'])): ?>

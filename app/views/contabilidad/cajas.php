@@ -11,7 +11,7 @@
     <div class="col-md-3">
         <div class="card <?= $tipo === 'CAJA' ? 'bg-success' : ($tipo === 'BANCO' ? 'bg-primary' : 'bg-info') ?> text-white">
             <div class="card-body text-center">
-                <h6><?= $tipo ?></h6>
+                <h6><?= e($tipo) ?></h6>
                 <h4>$ <?= number_format($total, 2, ',', '.') ?></h4>
             </div>
         </div>
@@ -90,28 +90,28 @@
     <tbody>
         <?php foreach ($cajas as $c): ?>
         <tr>
-            <td><?= $c['id'] ?></td>
+            <td><?= e($c['id']) ?></td>
             <td><strong><?= htmlspecialchars($c['nombre']) ?></strong></td>
             <td>
                 <span class="badge <?= $c['tipo'] === 'CAJA' ? 'bg-success' : ($c['tipo'] === 'BANCO' ? 'bg-primary' : 'bg-info') ?>">
-                    <?= $c['tipo'] ?>
+                    <?= e($c['tipo']) ?>
                 </span>
             </td>
             <td><?= htmlspecialchars($c['banco'] ?? '-') ?></td>
             <td><code><?= htmlspecialchars($c['numero_cuenta'] ?? '-') ?></code></td>
-            <td><?= $c['moneda'] ?></td>
+            <td><?= e($c['moneda']) ?></td>
             <td class="text-end fw-bold <?= $c['saldo_actual'] >= 0 ? 'text-success' : 'text-danger' ?>">
                 $ <?= number_format($c['saldo_actual'], 2, ',', '.') ?>
             </td>
             <td>
                 <?php if ($c['cuenta_codigo']): ?>
-                    <code><?= $c['cuenta_codigo'] ?></code> <?= htmlspecialchars($c['cuenta_nombre'] ?? '') ?>
+                    <code><?= e($c['cuenta_codigo']) ?></code> <?= htmlspecialchars($c['cuenta_nombre'] ?? '') ?>
                 <?php else: ?>
                     <span class="text-muted">-</span>
                 <?php endif; ?>
             </td>
             <td>
-                <a href="<?= BASE_URL ?>/contabilidad/caja-detalle/<?= $c['id'] ?>" class="btn btn-sm btn-outline-primary">
+                <a href="<?= BASE_URL ?>/contabilidad/caja-detalle/<?= e($c['id']) ?>" class="btn btn-sm btn-outline-primary">
                     <i class="bi bi-list-ul"></i> Movimientos
                 </a>
             </td>
@@ -133,7 +133,7 @@
 <div class="modal-dialog">
 <div class="modal-content">
     <form method="POST" action="<?= BASE_URL ?>/contabilidad/caja-save">
-        <input type="hidden" name="csrf_token" value="<?= $csrf ?>">
+        <input type="hidden" name="csrf_token" value="<?= e($csrf) ?>">
 
         <div class="modal-header">
             <h5 class="modal-title">Nueva Caja / Banco / Fondo</h5>
@@ -190,8 +190,8 @@
                         foreach ($cuentasActivas as $c):
                             if (in_array($c['tipo'], ['ACTIVO'])):
                         ?>
-                            <option value="<?= $c['id'] ?>">
-                                <?= $c['codigo'] ?> - <?= htmlspecialchars($c['nombre']) ?>
+                            <option value="<?= e($c['id']) ?>">
+                                <?= e($c['codigo']) ?> - <?= htmlspecialchars($c['nombre']) ?>
                             </option>
                         <?php
                             endif;

@@ -21,7 +21,7 @@
     <tbody>
         <?php foreach ($tenants as $t): ?>
         <tr>
-            <td><?= $t['id'] ?></td>
+            <td><?= e($t['id']) ?></td>
             <td><?= htmlspecialchars($t['nombre']) ?></td>
             <td><code><?= htmlspecialchars($t['dbname']) ?></code></td>
             <td><?= htmlspecialchars($t['host']) ?></td>
@@ -32,18 +32,18 @@
                     <span class="badge bg-secondary">Inactivo</span>
                 <?php endif; ?>
             </td>
-            <td><?= $t['created_at'] ?></td>
+            <td><?= e($t['created_at']) ?></td>
             <td>
                 <a class="btn btn-sm btn-outline-secondary"
-                   href="<?= BASE_URL ?>/admin/show/<?= $t['id'] ?>">
+                   href="<?= BASE_URL ?>/admin/show/<?= e($t['id']) ?>">
                    <i class="bi bi-eye"></i> Ver
                 </a>
                 <a class="btn btn-sm btn-info"
-                   href="<?= BASE_URL ?>/admin/users/<?= $t['id'] ?>">
+                   href="<?= BASE_URL ?>/admin/users/<?= e($t['id']) ?>">
                    <i class="bi bi-people"></i>
                 </a>
                 <a class="btn btn-sm btn-warning"
-                   href="<?= BASE_URL ?>/admin/edit/<?= $t['id'] ?>">
+                   href="<?= BASE_URL ?>/admin/edit/<?= e($t['id']) ?>">
                    <i class="bi bi-pencil"></i>
                 </a>
                 <form method="POST" action="<?= BASE_URL ?>/admin/delete/<?= e($t['id']) ?>" class="d-inline"

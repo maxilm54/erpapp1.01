@@ -1,7 +1,7 @@
 <!-- Encabezado con título y badge -->
 <div class="d-flex justify-content-between align-items-center mb-4">
-    <h1>Registro de Avances para Orden de Producción #<?= $orden['id'] ?></h1>
-    <span class="badge bg-warning text-dark"><?= $orden['estado'] ?></span>
+    <h1>Registro de Avances para Orden de Producción #<?= (int)$orden['id'] ?></h1>
+    <span class="badge bg-warning text-dark"><?= e($orden['estado']) ?></span>
 </div>
 
 <?php
@@ -33,14 +33,14 @@ $sinStockProductos = !empty($faltantesProd) && $topeCarga <= 0.0005;
 <div class="row">
     <div class="col-md-8">
         <p>Creado por: <?= htmlspecialchars($orden['nombre_user']) ?></p>
-        <p>Fecha creada: <?= ($orden['created_at']) ?> - Fecha entrega: <?= ($orden['fecha_entrega']) ?></p>
+        <p>Fecha creada: <?= e($orden['created_at']) ?> - Fecha entrega: <?= e($orden['fecha_entrega']) ?></p>
         <p>
             <strong>Producto:</strong> <?= htmlspecialchars($orden['producto']) ?>
             <strong class="badge bg-warning text-dark fs-6 ml-2">
                 Cantidad a Producir: <?= number_format($orden['cantidad'], 2) ?>
             </strong>
         </p>
-        <p><strong>Estado:</strong> <?= $orden['estado'] ?></p>
+        <p><strong>Estado:</strong> <?= e($orden['estado']) ?></p>
         <p><strong>Cantidad Producida (confirmada): </strong><?= number_format($totalProducido, 2, ',', '.') ?></p>
         <?php if ($totalPendiente > 0): ?>
             <p><strong>Pendiente de confirmar: </strong><?= number_format($totalPendiente, 2, ',', '.') ?></p>
@@ -106,17 +106,17 @@ $sinStockProductos = !empty($faltantesProd) && $topeCarga <= 0.0005;
         <div class="modal-content">
             <div class="modal-header">
                 <h5 class="modal-title" id="modalProduccionLabel">
-                    Agregar Producción — Orden #<?= $orden['id'] ?> | <?= htmlspecialchars($orden['producto']) ?>
+                    Agregar Producción — Orden #<?= (int)$orden['id'] ?> | <?= htmlspecialchars($orden['producto']) ?>
                 </h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
             </div>
             <form method="POST">
                 <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(Csrf::generate()) ?>">
                 <div class="modal-body">
-                    <input type="hidden" name="orden_id" value="<?= $orden['id'] ?>">
-                    <input type="hidden" name="receta_id" value="<?= $orden['receta_id'] ?>">
-                    <input type="hidden" name="csrf" value="<?= $csrf ?>">
-                    <input type="hidden" name="producto_id" value="<?= $orden['producto_id'] ?>">
+                    <input type="hidden" name="orden_id" value="<?= (int)$orden['id'] ?>">
+                    <input type="hidden" name="receta_id" value="<?= (int)$orden['receta_id'] ?>">
+                    <input type="hidden" name="csrf" value="<?= htmlspecialchars($csrf) ?>">
+                    <input type="hidden" name="producto_id" value="<?= (int)$orden['producto_id'] ?>">
                     <input type="hidden" name="cantidad_faltante" value="<?= number_format($faltanteParaCargar, 3, '.', '') ?>">
 
                     <div class="mb-3">
@@ -158,7 +158,7 @@ $sinStockProductos = !empty($faltantesProd) && $topeCarga <= 0.0005;
             <?php foreach ($orden_det as $r): ?>
             <tr>
                 <td><?= htmlspecialchars($r['producto']) ?></td>
-                <td><?= $r['registred_at'] ?></td>
+                <td><?= e($r['registred_at']) ?></td>
                 <td><?= number_format($r['cantidad_producida'], 2, ',', '.') ?></td>
                 <td><?= htmlspecialchars($r['nombre_user']) ?></td>
                 <td>
@@ -167,7 +167,7 @@ $sinStockProductos = !empty($faltantesProd) && $topeCarga <= 0.0005;
                         <span class="badge bg-warning text-dark">En Produccion</span>
                     <?php
                         }elseif($r['confirma_produccion']!=null){
-                            echo '<span class="badge bg-success text-light">'.$r['confirma_produccion'].'</span>';
+                            echo '<span class="badge bg-success text-light">'.e($r['confirma_produccion']).'</span>';
                         }
                     ?>
                 </td>
@@ -175,7 +175,7 @@ $sinStockProductos = !empty($faltantesProd) && $topeCarga <= 0.0005;
                 <td>
                     <?php
                         if($r['confirma_produccion']==null){?>
-                            <a href="<?= BASE_URL ?>/ordenproduccion/addavance/<?= $r['id_tbl_ordendetalle']?>" class="btn btn-sm btn-primary"><i class="bi bi-plus-lg"></i></a>
+                            <a href="<?= BASE_URL ?>/ordenproduccion/addavance/<?= (int)$r['id_tbl_ordendetalle']?>" class="btn btn-sm btn-primary"><i class="bi bi-plus-lg"></i></a>
                     <?php
                         }elseif($r['confirma_produccion']!=null){
                             echo '<span class="badge btn-sm bg-success text-light"><i class="bi bi-check-lg"></i></span>';

@@ -113,7 +113,7 @@ $badgeEstado = function (string $estado): string {
                     <select name="estado" class="form-select form-select-sm">
                         <option value="">Todos</option>
                         <?php foreach ($estados as $clave => $etiqueta): ?>
-                            <option value="<?= $clave ?>" <?= ($filtros['estado'] ?? '') === $clave ? 'selected' : '' ?>>
+                            <option value="<?= e($clave) ?>" <?= ($filtros['estado'] ?? '') === $clave ? 'selected' : '' ?>>
                                 <?= htmlspecialchars($etiqueta) ?>
                             </option>
                         <?php endforeach; ?>
@@ -196,7 +196,7 @@ $badgeEstado = function (string $estado): string {
                         $claseFila = 'table-warning';
                     }
                 ?>
-                    <tr class="<?= $claseFila ?>">
+                    <tr class="<?= e($claseFila) ?>">
                         <td>
                             <div><?= date('d/m/Y', strtotime($ch['fecha_vencimiento'])) ?></div>
                             <?php if ($pendiente): ?>
@@ -205,9 +205,9 @@ $badgeEstado = function (string $estado): string {
                                 <?php elseif ($dias === 0): ?>
                                     <span class="badge bg-danger">Vence hoy</span>
                                 <?php elseif ($dias <= 7): ?>
-                                    <span class="badge bg-warning text-dark">En <?= $dias ?> días</span>
+                                    <span class="badge bg-warning text-dark">En <?= e($dias) ?> días</span>
                                 <?php else: ?>
-                                    <small class="text-muted">En <?= $dias ?> días</small>
+                                    <small class="text-muted">En <?= e($dias) ?> días</small>
                                 <?php endif; ?>
                             <?php endif; ?>
                         </td>

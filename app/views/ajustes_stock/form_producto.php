@@ -30,7 +30,7 @@
             <select name="deposito_id" class="form-control">
                 <option value="">Sin depósito</option>
                 <?php foreach ($depositos as $d): ?>
-                <option value="<?= $d['id'] ?>"><?= htmlspecialchars($d['nombre']) ?></option>
+                <option value="<?= e($d['id']) ?>"><?= htmlspecialchars($d['nombre']) ?></option>
                 <?php endforeach; ?>
             </select>
         </div>

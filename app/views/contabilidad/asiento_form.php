@@ -9,12 +9,12 @@
 <div class="row mt-3">
     <div class="col-md-8">
         <form method="POST" action="<?= BASE_URL ?>/contabilidad/asientos/create" id="formAsiento">
-            <input type="hidden" name="csrf_token" value="<?= $csrf ?>">
+            <input type="hidden" name="csrf_token" value="<?= e($csrf) ?>">
 
             <div class="row mb-3">
                 <div class="col-md-2">
                     <label class="form-label">N° Asiento</label>
-                    <input type="text" class="form-control" value="#<?= $proximoNumero ?>" disabled>
+                    <input type="text" class="form-control" value="#<?= e($proximoNumero) ?>" disabled>
                 </div>
                 <div class="col-md-3">
                     <label class="form-label">Fecha *</label>
@@ -60,7 +60,7 @@
                                     <select name="cuenta_id[]" class="form-select form-select-sm" required>
                                         <option value="">Seleccionar cuenta...</option>
                                         <?php foreach ($cuentas as $c): ?>
-                                            <option value="<?= $c['id'] ?>"><?= $c['codigo'] ?> - <?= htmlspecialchars($c['nombre']) ?></option>
+                                            <option value="<?= (int)$c['id'] ?>"><?= e($c['codigo']) ?> - <?= htmlspecialchars($c['nombre']) ?></option>
                                         <?php endforeach; ?>
                                     </select>
                                 </td>
@@ -73,7 +73,7 @@
                                     <select name="cuenta_id[]" class="form-select form-select-sm" required>
                                         <option value="">Seleccionar cuenta...</option>
                                         <?php foreach ($cuentas as $c): ?>
-                                            <option value="<?= $c['id'] ?>"><?= $c['codigo'] ?> - <?= htmlspecialchars($c['nombre']) ?></option>
+                                            <option value="<?= (int)$c['id'] ?>"><?= e($c['codigo']) ?> - <?= htmlspecialchars($c['nombre']) ?></option>
                                         <?php endforeach; ?>
                                     </select>
                                 </td>
@@ -131,7 +131,7 @@ document.addEventListener('DOMContentLoaded', function() {
     function lineaTemplate() {
         let options = '<option value="">Seleccionar cuenta...</option>';
         <?php foreach ($cuentas as $c): ?>
-        options += '<option value="<?= $c["id"] ?>"><?= $c["codigo"] ?> - <?= addslashes(htmlspecialchars($c["nombre"])) ?></option>';
+        options += <?= json_encode('<option value="' . (int)$c['id'] . '">' . e($c['codigo']) . ' - ' . e($c['nombre']) . '</option>', JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE) ?>;
         <?php endforeach; ?>
 
         return `<tr>

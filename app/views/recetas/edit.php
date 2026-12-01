@@ -1,9 +1,9 @@
-<h1>Editar Receta - <?= $receta['id'] ?></h1>
+<h1>Editar Receta - <?= e($receta['id']) ?></h1>
 <div class="container">
 <form method="post" class="gap-2" id="formReceta">
     <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(Csrf::generate()) ?>">
-    <input type="hidden" name="receta_id" class="form-control" value="<?= $receta['id'] ?>">
-    <input type="hidden" name="producto_id" class="form-control" value="<?= $receta['producto_id'] ?>">
+    <input type="hidden" name="receta_id" class="form-control" value="<?= e($receta['id']) ?>">
+    <input type="hidden" name="producto_id" class="form-control" value="<?= e($receta['producto_id']) ?>">
     <label>Producto Final - <?= htmlspecialchars($receta['producto']) ?></label>
     <label>Nombre:</label>
     <input type="text" class="form-control mb-3" required name="nombre" value="<?= htmlspecialchars($receta['nombre']) ?>">
@@ -24,8 +24,8 @@
                 <?php foreach ($rec_det as $det): $i = $itemIndex++; ?>
                 <tr>
                     <td>
-                        <input type="hidden" name="items[<?= $i ?>][tipo]" value="MATERIA_PRIMA">
-                        <select name="items[<?= $i ?>][materia_prima_id]" class="form-control" required>
+                        <input type="hidden" name="items[<?= e($i) ?>][tipo]" value="MATERIA_PRIMA">
+                        <select name="items[<?= e($i) ?>][materia_prima_id]" class="form-control" required>
                             <?php
                             $mpActualEnLista = false;
                             foreach ($materias as $m) {
@@ -49,7 +49,7 @@
                     </td>
                     <td>
                         <input step="0.001" min="0" class="form-control"
-                               type="number" name="items[<?= $i ?>][cantidad]"
+                               type="number" name="items[<?= e($i) ?>][cantidad]"
                                value="<?= htmlspecialchars((string)$det['cantidad']) ?>" required>
                     </td>
                     <td>
@@ -85,8 +85,8 @@
                     <?php foreach ($rec_productos as $prod): $i = $itemIndex++; ?>
                     <tr>
                         <td>
-                            <input type="hidden" name="items[<?= $i ?>][tipo]" value="PRODUCTO">
-                            <select name="items[<?= $i ?>][producto_id]" class="form-control" required>
+                            <input type="hidden" name="items[<?= e($i) ?>][tipo]" value="PRODUCTO">
+                            <select name="items[<?= e($i) ?>][producto_id]" class="form-control" required>
                                 <?php
                                 $prodActualEnLista = false;
                                 foreach ($productos as $p) {
@@ -110,7 +110,7 @@
                         </td>
                         <td>
                             <input step="0.001" min="0" class="form-control"
-                                   type="number" name="items[<?= $i ?>][cantidad]"
+                                   type="number" name="items[<?= e($i) ?>][cantidad]"
                                    value="<?= htmlspecialchars((string)$prod['cantidad']) ?>" required>
                         </td>
                         <td>
@@ -175,9 +175,9 @@
                 <?php foreach ($procesos as $i => $proceso): ?>
                 <tr>
                     <td class="num-proceso"><?= $i + 1 ?></td>
-                    <td><input type="text" name="procesos[<?= $i ?>][nombre]" class="form-control proceso-nombre" maxlength="150" required value="<?= htmlspecialchars($proceso['nombre'] ?? '') ?>"></td>
-                    <td><input type="number" name="procesos[<?= $i ?>][horas_por_unidad]" class="form-control proceso-horas" step="0.0001" min="0" required value="<?= htmlspecialchars((string)($proceso['horas_por_unidad'] ?? 0)) ?>"></td>
-                    <td><input type="number" name="procesos[<?= $i ?>][costo]" class="form-control proceso-costo" step="0.01" min="0" value="<?= htmlspecialchars((string)($proceso['costo'] ?? 0)) ?>"></td>
+                    <td><input type="text" name="procesos[<?= e($i) ?>][nombre]" class="form-control proceso-nombre" maxlength="150" required value="<?= htmlspecialchars($proceso['nombre'] ?? '') ?>"></td>
+                    <td><input type="number" name="procesos[<?= e($i) ?>][horas_por_unidad]" class="form-control proceso-horas" step="0.0001" min="0" required value="<?= htmlspecialchars((string)($proceso['horas_por_unidad'] ?? 0)) ?>"></td>
+                    <td><input type="number" name="procesos[<?= e($i) ?>][costo]" class="form-control proceso-costo" step="0.01" min="0" value="<?= htmlspecialchars((string)($proceso['costo'] ?? 0)) ?>"></td>
                     <td><button type="button" class="btn btn-danger btn-sm" onclick="eliminarProceso(this)">×</button></td>
                 </tr>
                 <?php endforeach; ?>
@@ -213,8 +213,8 @@ require BASE_PATH . '/app/views/adjuntos/panel.php';
 
 <script>
 let index = <?= (int)($itemIndex ?? 0) ?>;
-const materias = <?= json_encode($materias) ?>;
-const productos = <?= json_encode($productos) ?>;
+const materias = <?= json_encode($materias, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+const productos = <?= json_encode($productos, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
 
 function esc(valor) {
     return String(valor ?? '').replace(/[&<>"']/g, function (c) {

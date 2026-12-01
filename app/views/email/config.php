@@ -2,10 +2,10 @@
 <hr>
 
 <?php if (!empty($_SESSION['success'])): ?>
-<div class="alert alert-success"><?= $_SESSION['success']; unset($_SESSION['success']); ?></div>
+<div class="alert alert-success"><?= e($_SESSION['success']); unset($_SESSION['success']); ?></div>
 <?php endif; ?>
 <?php if (!empty($_SESSION['error'])): ?>
-<div class="alert alert-danger"><?= $_SESSION['error']; unset($_SESSION['error']); ?></div>
+<div class="alert alert-danger"><?= e($_SESSION['error']); unset($_SESSION['error']); ?></div>
 <?php endif; ?>
 
 <div class="row">
@@ -92,8 +92,8 @@
                 <?php if ($config): ?>
                     <p><span class="badge bg-success">Configurado en BD</span></p>
                     <p><strong>Host:</strong> <?= htmlspecialchars($config['smtp_host']) ?></p>
-                    <p><strong>Puerto:</strong> <?= $config['smtp_port'] ?></p>
-                    <p><strong>Seguridad:</strong> <?= strtoupper($config['smtp_secure']) ?></p>
+                    <p><strong>Puerto:</strong> <?= e($config['smtp_port']) ?></p>
+                    <p><strong>Seguridad:</strong> <?= e(strtoupper($config['smtp_secure'])) ?></p>
                     <p><strong>Usuario:</strong> <?= htmlspecialchars($config['smtp_user']) ?></p>
                     <p><strong>Remitente:</strong> <?= htmlspecialchars($config['smtp_from_email']) ?></p>
                     <p><strong>Nombre:</strong> <?= htmlspecialchars($config['smtp_from_name']) ?></p>

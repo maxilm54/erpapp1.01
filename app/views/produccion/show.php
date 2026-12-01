@@ -16,9 +16,9 @@ if ($inicioProd && $finProd) {
 }
 ?>
 <div class="d-flex justify-content-between align-items-center mb-4">
-    <h3><i class="bi bi-gear"></i> Orden de Produccion #<?= $orden['id'] ?></h3>
+    <h3><i class="bi bi-gear"></i> Orden de Produccion #<?= (int)$orden['id'] ?></h3>
     <span class="badge bg-<?= $orden['estado'] === 'FINALIZADA' ? 'success' : ($orden['estado'] === 'EN_PRODUCCION' ? 'primary' : ($orden['estado'] === 'CANCELADA' ? 'danger' : 'warning')) ?> fs-6">
-        <?= $orden['estado'] ?>
+        <?= e($orden['estado']) ?>
     </span>
 </div>
 
@@ -41,7 +41,7 @@ if ($inicioProd && $finProd) {
                 <?php endif; ?>
             </p>
         <?php endif; ?>
-        <p><strong>Estado:</strong> <?= $orden['estado'] ?></p>
+        <p><strong>Estado:</strong> <?= e($orden['estado']) ?></p>
         <?php if (!empty($orden['nota_pedido_id'])): ?>
             <p>
                 <strong>Origen:</strong>
@@ -77,26 +77,26 @@ if ($inicioProd && $finProd) {
         </a>
         <?php if ($orden['estado'] === 'PENDIENTE'): ?>
             <?php if (!empty($tieneProcesos)): ?>
-                <a href="<?= BASE_URL ?>/ordenproduccion/procesos/<?= $orden['id'] ?>" class="btn btn-primary">
+                <a href="<?= BASE_URL ?>/ordenproduccion/procesos/<?= (int)$orden['id'] ?>" class="btn btn-primary">
                     <i class="bi bi-diagram-3"></i> Procesos
                 </a>
             <?php else: ?>
-                <a href="<?= BASE_URL ?>/ordenproduccion/producir/<?= $orden['id'] ?>" class="btn btn-success">
+                <a href="<?= BASE_URL ?>/ordenproduccion/producir/<?= (int)$orden['id'] ?>" class="btn btn-success">
                     <i class="bi bi-play"></i> Iniciar Produccion
                 </a>
             <?php endif ?>
         <?php endif ?>
         <?php if ($orden['estado'] === 'EN_PRODUCCION'): ?>
             <?php if (!empty($tieneProcesos)): ?>
-                <a href="<?= BASE_URL ?>/ordenproduccion/procesos/<?= $orden['id'] ?>" class="btn btn-primary">
+                <a href="<?= BASE_URL ?>/ordenproduccion/procesos/<?= (int)$orden['id'] ?>" class="btn btn-primary">
                     <i class="bi bi-diagram-3"></i> Procesos
                 </a>
             <?php else: ?>
-                <a href="<?= BASE_URL ?>/ordenproduccion/avance/<?= $orden['id'] ?>" class="btn btn-primary">
+                <a href="<?= BASE_URL ?>/ordenproduccion/avance/<?= (int)$orden['id'] ?>" class="btn btn-primary">
                     <i class="bi bi-clipboard-plus"></i> Registrar Avance
                 </a>
             <?php endif ?>
-        <button class="btn btn-danger" onclick="confirmarAnulacionOP(<?= $orden['id'] ?>)">
+        <button class="btn btn-danger" onclick="confirmarAnulacionOP(<?= (int)$orden['id'] ?>)">
             <i class="bi bi-x-circle"></i> Cancelar
         </button>
         <?php endif ?>

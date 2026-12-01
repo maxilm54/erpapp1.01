@@ -49,7 +49,7 @@
             </td>
             <td>
                 <a class="btn btn-sm btn-warning"
-                   href="<?= BASE_URL ?>/users/edit/<?= $u['id'] ?>">
+                   href="<?= BASE_URL ?>/users/edit/<?= (int)$u['id'] ?>">
                    <i class="bi bi-pencil"></i>
                 </a>
                 <?php if ($u['activo']): ?>

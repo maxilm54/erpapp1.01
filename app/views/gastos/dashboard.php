@@ -29,8 +29,8 @@ $colores = [
                 <label class="form-label form-label-sm">Mes</label>
                 <select name="mes" class="form-select form-select-sm">
                     <?php for ($i = 1; $i <= 12; $i++): ?>
-                        <option value="<?= $i ?>" <?= $mes === $i ? 'selected' : '' ?>>
-                            <?= $meses[$i] ?>
+                        <option value="<?= e($i) ?>" <?= $mes === $i ? 'selected' : '' ?>>
+                            <?= e($meses[$i]) ?>
                         </option>
                     <?php endfor; ?>
                 </select>
@@ -39,7 +39,7 @@ $colores = [
                 <label class="form-label form-label-sm">Año</label>
                 <select name="año" class="form-select form-select-sm">
                     <?php for ($y = date('Y'); $y >= date('Y') - 5; $y--): ?>
-                        <option value="<?= $y ?>" <?= $año === $y ? 'selected' : '' ?>><?= $y ?></option>
+                        <option value="<?= e($y) ?>" <?= $año === $y ? 'selected' : '' ?>><?= e($y) ?></option>
                     <?php endfor; ?>
                 </select>
             </div>
@@ -57,7 +57,7 @@ $colores = [
     <div class="col-md-4">
         <div class="card bg-primary text-white">
             <div class="card-body text-center">
-                <h6 class="card-title">Total <?= $nombreMes ?> <?= $año ?></h6>
+                <h6 class="card-title">Total <?= e($nombreMes) ?> <?= $año ?></h6>
                 <h2 class="mb-0">$ <?= number_format($resumen['total_general'], 2, ',', '.') ?></h2>
             </div>
         </div>
@@ -66,11 +66,11 @@ $colores = [
     <div class="col-md-2">
         <div class="card">
             <div class="card-body text-center">
-                <small class="text-muted"><?= $cat['categoria'] ?></small>
+                <small class="text-muted"><?= e($cat['categoria']) ?></small>
                 <h5 class="mb-0 mt-1" style="color: <?= $colores[$cat['categoria']] ?? '#333' ?>">
                     $ <?= number_format($cat['total'], 0, ',', '.') ?>
                 </h5>
-                <small class="text-muted"><?= $cat['cantidad'] ?> gasto(s)</small>
+                <small class="text-muted"><?= e($cat['cantidad']) ?> gasto(s)</small>
             </div>
         </div>
     </div>
@@ -82,7 +82,7 @@ $colores = [
     <div class="col-md-8">
         <div class="card mb-4">
             <div class="card-header">
-                <h5 class="mb-0">Gastos por Categoría - <?= $nombreMes ?> <?= $año ?></h5>
+                <h5 class="mb-0">Gastos por Categoría - <?= e($nombreMes) ?> <?= $año ?></h5>
             </div>
             <div class="card-body">
                 <?php if (!empty($resumen['por_categoria'])): ?>
@@ -113,9 +113,9 @@ $colores = [
                 ?>
                     <div class="d-flex justify-content-between align-items-center mb-2">
                         <span class="badge <?= $badgeClasses[$est['estado']] ?? 'bg-secondary' ?>">
-                            <?= $est['estado'] ?>
+                            <?= e($est['estado']) ?>
                         </span>
-                        <span><?= $est['cantidad'] ?></span>
+                        <span><?= e($est['cantidad']) ?></span>
                     </div>
                 <?php endforeach; ?>
             </div>
@@ -130,7 +130,7 @@ $colores = [
             <div class="card-body p-0">
                 <div class="list-group list-group-flush">
                     <?php foreach ($recientes as $r): ?>
-                    <a href="<?= BASE_URL ?>/gastos/show/<?= $r['id'] ?>"
+                    <a href="<?= BASE_URL ?>/gastos/show/<?= e($r['id']) ?>"
                        class="list-group-item list-group-item-action">
                         <div class="d-flex justify-content-between">
                             <small class="text-muted"><?= date('d/m', strtotime($r['fecha'])) ?></small>
@@ -149,7 +149,7 @@ $colores = [
 <?php if (!empty($porProveedor)): ?>
 <div class="card mt-4">
     <div class="card-header">
-        <h5 class="mb-0">Gastos a Proveedores - <?= $nombreMes ?> <?= $año ?></h5>
+        <h5 class="mb-0">Gastos a Proveedores - <?= e($nombreMes) ?> <?= $año ?></h5>
     </div>
     <div class="card-body">
         <table class="table table-sm">
@@ -179,11 +179,11 @@ document.addEventListener('DOMContentLoaded', function() {
     new Chart(ctx, {
         type: 'bar',
         data: {
-            labels: <?= json_encode(array_column($resumen['por_categoria'], 'categoria')) ?>,
+            labels: <?= json_encode(array_column($resumen['por_categoria'], 'categoria'), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>,
             datasets: [{
                 label: 'Monto ($)',
-                data: <?= json_encode(array_map('floatval', array_column($resumen['por_categoria'], 'total'))) ?>,
-                backgroundColor: <?= json_encode(array_map(fn($c) => $colores[$c] ?? '#999', array_column($resumen['por_categoria'], 'categoria'))) ?>,
+                data: <?= json_encode(array_map('floatval', array_column($resumen['por_categoria'], 'total')), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>,
+                backgroundColor: <?= json_encode(array_map(fn($c) => $colores[$c] ?? '#999', array_column($resumen['por_categoria'], 'categoria')), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>,
                 borderWidth: 1
             }]
         },

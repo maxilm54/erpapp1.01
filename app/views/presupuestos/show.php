@@ -22,7 +22,7 @@ $aprobadoVencido = !empty($presupuesto['aprobado_at'])
                       class="d-inline">
                     <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(Csrf::generate()) ?>">
                     <button type="submit" class="btn btn-success"
-                            onclick="return confirmarAprobacionPresupuesto(<?= $vencido ? 'true' : 'false' ?>, '<?= htmlspecialchars($fechaVencimiento, ENT_QUOTES) ?>')">
+                            onclick="return confirmarAprobacionPresupuesto(<?= $vencido ? 'true' : 'false' ?>, <?= js($fechaVencimiento) ?>)">
                         Aprobar
                     </button>
                 </form>
@@ -84,14 +84,14 @@ $aprobadoVencido = !empty($presupuesto['aprobado_at'])
             ? 'success'
             : ($presupuesto['estado'] === 'ANULADO' ? 'danger' : 'secondary');
         ?>
-        <span class="badge bg-<?= $badgeEstado ?>">
+        <span class="badge bg-<?= e($badgeEstado) ?>">
             <?= e($presupuesto['estado']) ?>
         </span>
 
         <br>
         <strong>Vencimiento:</strong>
         <?php if (!empty($presupuesto['vencimiento'])): ?>
-            <?= $fechaVencimiento ?>
+            <?= e($fechaVencimiento) ?>
             <?php if (!empty($presupuesto['aprobado_at'])): ?>
                 <?php if ($aprobadoVencido): ?>
                     <span class="badge bg-danger">Aprobado vencido</span>

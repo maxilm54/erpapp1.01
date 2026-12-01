@@ -24,7 +24,7 @@
                 <select name="tipo" class="form-select form-select-sm">
                     <option value="">Todos</option>
                     <?php foreach (['OPERACION','APERTURA','CIERRE','AJUSTE'] as $t): ?>
-                        <option value="<?= $t ?>" <?= ($filters['tipo'] ?? '') === $t ? 'selected' : '' ?>><?= $t ?></option>
+                        <option value="<?= e($t) ?>" <?= ($filters['tipo'] ?? '') === $t ? 'selected' : '' ?>><?= e($t) ?></option>
                     <?php endforeach; ?>
                 </select>
             </div>
@@ -62,15 +62,15 @@
             $totalHaber = 0;
         ?>
         <tr>
-            <td><strong>#<?= $a['numero'] ?></strong></td>
+            <td><strong>#<?= e($a['numero']) ?></strong></td>
             <td><?= date('d/m/Y', strtotime($a['fecha'])) ?></td>
             <td><?= htmlspecialchars(mb_substr($a['descripcion'], 0, 60)) ?></td>
-            <td><span class="badge bg-secondary"><?= $a['tipo'] ?></span></td>
+            <td><span class="badge bg-secondary"><?= e($a['tipo']) ?></span></td>
             <td class="text-end">$ <?= number_format($a['total_debe'] ?? 0, 2, ',', '.') ?></td>
             <td class="text-end">$ <?= number_format($a['total_haber'] ?? 0, 2, ',', '.') ?></td>
             <td><?= htmlspecialchars($a['usuario_nombre']) ?></td>
             <td>
-                <a href="<?= BASE_URL ?>/contabilidad/asiento-show/<?= $a['id'] ?>" class="btn btn-sm btn-outline-secondary">
+                <a href="<?= BASE_URL ?>/contabilidad/asiento-show/<?= e($a['id']) ?>" class="btn btn-sm btn-outline-secondary">
                     <i class="bi bi-eye"></i>
                 </a>
             </td>

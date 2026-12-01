@@ -70,7 +70,7 @@ if (empty($cpLista) && (!$cpEditable || empty($cpConfig))) {
                     <td><?= htmlspecialchars((string)$cp['valor']) ?></td>
                     <?php if ($cpEditable && $cpQuitarBase !== ''): ?>
                     <td class="text-end" style="width:50px">
-                        <form method="POST" action="<?= htmlspecialchars($cpQuitarBase) ?>/<?= $cpDocId ?>/<?= (int)$cp['id'] ?>"
+                        <form method="POST" action="<?= htmlspecialchars($cpQuitarBase) ?>/<?= e($cpDocId) ?>/<?= (int)$cp['id'] ?>"
                               onsubmit="return confirm('¿Quitar este valor de este documento?')">
                             <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(Csrf::generate()) ?>">
                             <button class="btn btn-sm btn-outline-danger py-0 px-1" title="Quitar valor">

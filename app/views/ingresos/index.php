@@ -14,11 +14,11 @@
             <?php foreach ($ingresos as $i): ?>
             <tr>
                 <td><?= date('d/m/Y', strtotime($i['fecha'])) ?></td>
-                <td><?= $i['proveedor'] ?></td>
-                <td><?= $i['remito'] ?></td>
-                <td>#<?= $i['orden_compra_id'] ?></td>
+                <td><?= e($i['proveedor']) ?></td>
+                <td><?= e($i['remito']) ?></td>
+                <td>#<?= (int)$i['orden_compra_id'] ?></td>
                 <td>
-                    <a href="<?= BASE_URL ?>/ingresosmercaderia/show/<?= $i['id'] ?>"
+                    <a href="<?= BASE_URL ?>/ingresosmercaderia/show/<?= (int)$i['id'] ?>"
                     class="btn btn-sm btn-secondary">Ver
                     </a>
                 </td>

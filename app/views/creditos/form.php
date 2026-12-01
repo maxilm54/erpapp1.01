@@ -8,7 +8,7 @@
 <div class="card col-md-8 mx-auto">
     <div class="card-body">
         <form method="POST">
-            <input type="hidden" name="csrf_token" value="<?= $csrf ?>">
+            <input type="hidden" name="csrf_token" value="<?= e($csrf) ?>">
 
             <div class="mb-3">
                 <label class="form-label">Entidad Financiera *</label>
@@ -63,7 +63,7 @@
                     <select class="form-select" name="caja_banco_id" required>
                         <option value="">Seleccionar...</option>
                         <?php foreach ($cajas as $caja): ?>
-                        <option value="<?= $caja['id'] ?>">
+                        <option value="<?= e($caja['id']) ?>">
                             <?= htmlspecialchars($caja['nombre']) ?>
                             (<?= number_format($caja['saldo_actual'], 2, ',', '.') ?>)
                         </option>

@@ -14,11 +14,11 @@
             <?php 
             foreach ($historico as $d): ?>
             <tr>
-                <td><?= $d['fecha'] ?></td>
-                <td><?= $d['remito'] ?></td>
-                <td><?= $d['usuario'] ?></td>
-                <td><?= $d['materia_prima'] ?></td>
-                <td><?= $d['cantidad'] ?></td>
+                <td><?= e($d['fecha']) ?></td>
+                <td><?= e($d['remito']) ?></td>
+                <td><?= e($d['usuario']) ?></td>
+                <td><?= e($d['materia_prima']) ?></td>
+                <td><?= number_format((float)$d['cantidad'], 3, ',', '.') ?></td>
             </tr>
             <?php endforeach;?>
         </tbody>

@@ -30,12 +30,12 @@
                         <tr>
                             <td><?= htmlspecialchars($u['nombre']) ?></td>
                             <td><?= htmlspecialchars($u['email']) ?></td>
-                            <td><span class="badge bg-info"><?= $u['rol'] ?></span></td>
+                            <td><span class="badge bg-info"><?= e($u['rol']) ?></span></td>
                             <td>
                                 <form method="POST" style="display:inline">
                                     <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf) ?>">
                                     <input type="hidden" name="action" value="remove">
-                                    <input type="hidden" name="user_id" value="<?= $u['id'] ?>">
+                                    <input type="hidden" name="user_id" value="<?= e($u['id']) ?>">
                                     <button class="btn btn-sm btn-outline-danger"
                                             onclick="return confirm('¿Remover este usuario del tenant?')">
                                         <i class="bi bi-x-lg"></i>
@@ -74,7 +74,7 @@
                     <select name="user_id" class="form-select" required>
                         <option value="">Seleccionar usuario...</option>
                         <?php foreach ($available as $u): ?>
-                        <option value="<?= $u['id'] ?>">
+                        <option value="<?= e($u['id']) ?>">
                             <?= htmlspecialchars($u['nombre']) ?> (<?= htmlspecialchars($u['email']) ?>)
                         </option>
                         <?php endforeach; ?>

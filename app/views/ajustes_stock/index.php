@@ -20,15 +20,15 @@
         <tbody class="table-group-divider">
             <?php foreach ($ajustes as $a): ?>
             <tr>
-                <td><?= $a['created_at'] ?></td>
-                <td><?= $a['origen'] ?></td>
-                <td><?= $a['tipo'] ?></td>
-                <td><?= $a['referencia_id'] ?></td>
-                <td><?= $a['producto'] ?? $a['materia_prima'] ?></td>
+                <td><?= date('d/m/Y H:i', strtotime($a['created_at'])) ?></td>
+                <td><?= e($a['origen']) ?></td>
+                <td><?= e($a['tipo']) ?></td>
+                <td><?= (int)$a['referencia_id'] ?></td>
+                <td><?= e($a['producto'] ?? $a['materia_prima']) ?></td>
                 <td><?= number_format($a['cantidad'],2,',','.') ?></td>
                 <td><?= htmlspecialchars($a['deposito'] ?? '') ?></td>
                 <td><?= htmlspecialchars($a['codigo_lote'] ?? '') ?></td>
-                <td><?= !empty($a['fecha_vencimiento']) ? $a['fecha_vencimiento'] : '' ?></td>
+                <td><?= !empty($a['fecha_vencimiento']) ? e($a['fecha_vencimiento']) : '' ?></td>
                 <td><?= htmlspecialchars($a['usuario']) ?></td>
                 <td><?= htmlspecialchars($a['motivo']) ?></td>
                 <td><?= htmlspecialchars($a['observaciones'] ?? '') ?></td>

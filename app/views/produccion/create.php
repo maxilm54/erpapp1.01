@@ -7,12 +7,12 @@
         <select id="receta_id" name="receta_id" class="form-control" required>
             <?php foreach ($recetas as $r): ?>
                 <option
-                    value="<?= $r['id'] ?>"
+                    value="<?= (int)$r['id'] ?>"
                     data-producto="<?= htmlspecialchars($r['producto']) ?>"
-                    data-producto-id="<?= $r['producto_id'] ?>"
+                    data-producto-id="<?= (int)$r['producto_id'] ?>"
                     data-obs="<?= htmlspecialchars($r['proceso_fabrica']) ?>"
                 >
-                    Receta #<?= $r['id'] ?> - <?= htmlspecialchars($r['producto']) ?> (<?= htmlspecialchars($r['nombre']) ?>)
+                    Receta #<?= (int)$r['id'] ?> - <?= htmlspecialchars($r['producto']) ?> (<?= htmlspecialchars($r['nombre']) ?>)
                 </option>
             <?php endforeach ?>
         </select>

@@ -1,5 +1,5 @@
 <div class="card p-4 shadow col-md-6 mx-auto">
-    <h4><?= $title ?></h4>
+    <h4><?= e($title) ?></h4>
     <form method="POST">
         <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(Csrf::generate()) ?>">
 

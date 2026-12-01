@@ -24,7 +24,7 @@ $badgeEstado = [
 
 <div class="d-flex align-items-center gap-2 mb-3 flex-wrap">
     <h3 class="mb-0"><i class="bi bi-cash-coin"></i> Orden de Pago OP-<?= str_pad((string)$orden['numero'], 6, '0', STR_PAD_LEFT) ?></h3>
-    <span class="badge <?= $badgeEstado ?> fs-6 align-middle"><?= htmlspecialchars(OrdenPago::ESTADOS[$estadoActual] ?? $estadoActual) ?></span>
+    <span class="badge <?= e($badgeEstado) ?> fs-6 align-middle"><?= htmlspecialchars(OrdenPago::ESTADOS[$estadoActual] ?? $estadoActual) ?></span>
 </div>
 
 <div class="row">

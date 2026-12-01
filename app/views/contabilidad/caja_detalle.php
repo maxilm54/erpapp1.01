@@ -15,7 +15,7 @@
 <div class="card mb-4">
     <div class="card-body">
         <div class="row">
-            <div class="col-md-3"><strong>Tipo:</strong> <?= $caja['tipo'] ?></div>
+            <div class="col-md-3"><strong>Tipo:</strong> <?= e($caja['tipo']) ?></div>
             <div class="col-md-3"><strong>Banco:</strong> <?= htmlspecialchars($caja['banco'] ?? '-') ?></div>
             <div class="col-md-3"><strong>N° Cuenta:</strong> <code><?= htmlspecialchars($caja['numero_cuenta'] ?? '-') ?></code></div>
             <div class="col-md-3"><strong>CBU:</strong> <code><?= htmlspecialchars($caja['cbu'] ?? '-') ?></code></div>
@@ -26,7 +26,7 @@
 <!-- Filtros -->
 <div class="card mb-4">
     <div class="card-body">
-        <form method="GET" action="<?= BASE_URL ?>/contabilidad/caja-detalle/<?= $caja['id'] ?>" class="row g-2 align-items-end">
+        <form method="GET" action="<?= BASE_URL ?>/contabilidad/caja-detalle/<?= e($caja['id']) ?>" class="row g-2 align-items-end">
             <div class="col-md-2">
                 <label class="form-label form-label-sm">Desde</label>
                 <input type="date" name="fecha_desde" class="form-control form-control-sm"
@@ -39,7 +39,7 @@
             </div>
             <div class="col-md-2 d-flex gap-1">
                 <button type="submit" class="btn btn-sm btn-primary"><i class="bi bi-search"></i></button>
-                <a href="<?= BASE_URL ?>/contabilidad/caja-detalle/<?= $caja['id'] ?>" class="btn btn-sm btn-outline-secondary">Limpiar</a>
+                <a href="<?= BASE_URL ?>/contabilidad/caja-detalle/<?= e($caja['id']) ?>" class="btn btn-sm btn-outline-secondary">Limpiar</a>
             </div>
         </form>
     </div>
@@ -63,11 +63,11 @@
     <tbody>
         <?php foreach ($movimientos as $m): ?>
         <tr>
-            <td><?= $m['id'] ?></td>
+            <td><?= e($m['id']) ?></td>
             <td><?= date('d/m/Y', strtotime($m['fecha'])) ?></td>
             <td>
                 <span class="badge <?= $m['tipo'] === 'INGRESO' ? 'bg-success' : ($m['tipo'] === 'EGRESO' ? 'bg-danger' : 'bg-info') ?>">
-                    <?= $m['tipo'] ?>
+                    <?= e($m['tipo']) ?>
                 </span>
             </td>
             <td><?= htmlspecialchars($m['descripcion'] ?? '-') ?></td>

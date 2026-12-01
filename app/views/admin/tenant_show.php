@@ -1,10 +1,10 @@
 <div class="d-flex justify-content-between mb-3">
     <h3><?= htmlspecialchars($tenant['nombre']) ?></h3>
     <div>
-        <a href="<?= BASE_URL ?>/admin/edit/<?= $tenant['id'] ?>" class="btn btn-warning">
+        <a href="<?= BASE_URL ?>/admin/edit/<?= e($tenant['id']) ?>" class="btn btn-warning">
             <i class="bi bi-pencil"></i> Editar
         </a>
-        <a href="<?= BASE_URL ?>/admin/users/<?= $tenant['id'] ?>" class="btn btn-info">
+        <a href="<?= BASE_URL ?>/admin/users/<?= e($tenant['id']) ?>" class="btn btn-info">
             <i class="bi bi-people"></i> Gestionar Usuarios
         </a>
         <a href="<?= BASE_URL ?>/admin" class="btn btn-secondary">
@@ -23,7 +23,7 @@
                 <table class="table table-borderless mb-0">
                     <tr>
                         <th style="width: 180px;">ID:</th>
-                        <td><?= $tenant['id'] ?></td>
+                        <td><?= e($tenant['id']) ?></td>
                     </tr>
                     <tr>
                         <th>Nombre:</th>
@@ -53,7 +53,7 @@
                     </tr>
                     <tr>
                         <th>Creado:</th>
-                        <td><?= $tenant['created_at'] ?></td>
+                        <td><?= e($tenant['created_at']) ?></td>
                     </tr>
                     <tr>
                         <th>Última actualización:</th>
@@ -98,7 +98,7 @@
                     </tbody>
                 </table>
                 <?php endif; ?>
-                <a href="<?= BASE_URL ?>/admin/users/<?= $tenant['id'] ?>" class="btn btn-sm btn-outline-success mt-2">
+                <a href="<?= BASE_URL ?>/admin/users/<?= e($tenant['id']) ?>" class="btn btn-sm btn-outline-success mt-2">
                     <i class="bi bi-gear"></i> Gestionar Usuarios
                 </a>
             </div>

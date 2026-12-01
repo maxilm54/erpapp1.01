@@ -1,7 +1,7 @@
 <?php if ($preview === null): ?>
 
 <div class="card p-4 shadow col-md-8 mx-auto">
-    <h4><i class="bi bi-upload"></i> <?= $title ?></h4>
+    <h4><i class="bi bi-upload"></i> <?= e($title) ?></h4>
     <p class="text-muted">Subí un archivo .xlsx con las materias primas a importar.</p>
 
     <div class="alert alert-info">
@@ -35,7 +35,7 @@
     ?>
     <div class="row mb-3">
         <div class="col-md-3">
-            <span class="badge bg-secondary fs-6">Total filas: <?= $totalArch ?></span>
+            <span class="badge bg-secondary fs-6">Total filas: <?= e($totalArch) ?></span>
         </div>
         <div class="col-md-3">
             <span class="badge bg-success fs-6">Válidos: <?= count($validos) ?></span>
@@ -70,7 +70,7 @@
             <tbody>
                 <?php foreach ($preview as $p): ?>
                 <tr class="<?= !empty($p['_error']) ? 'table-danger' : '' ?>">
-                    <td><?= $p['_row'] ?></td>
+                    <td><?= e($p['_row']) ?></td>
                     <td><?= htmlspecialchars($p['nombre']) ?></td>
                     <td><?= htmlspecialchars($p['sku']) ?></td>
                     <td><?= htmlspecialchars($p['unidad_medida_text'] ?? '-') ?></td>

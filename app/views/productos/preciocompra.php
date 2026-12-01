@@ -16,7 +16,7 @@
             </div>
             <div class="card-body">
                 <form method="POST">
-                    <input type="hidden" name="csrf_token" value="<?= $csrf ?>">
+                    <input type="hidden" name="csrf_token" value="<?= e($csrf) ?>">
 
                     <div class="mb-3">
                         <label class="form-label fw-bold">
@@ -216,23 +216,23 @@
                 $pctGanancia = ($calculo['ganancia_neta'] / $total) * 100;
                 ?>
                 <div class="progress mb-3" style="height: 40px;">
-                    <div class="progress-bar bg-primary" style="width: <?= $pctCompra ?>%"
+                    <div class="progress-bar bg-primary" style="width: <?= e($pctCompra) ?>%"
                          title="Compra: $<?= number_format($calculo['precio_compra'], 2) ?>">
                         Compra
                     </div>
                     <?php if ($calculo['costo_variable'] > 0): ?>
-                    <div class="progress-bar bg-warning" style="width: <?= $pctCostoVar ?>%"
+                    <div class="progress-bar bg-warning" style="width: <?= e($pctCostoVar) ?>%"
                          title="Costo Variable: $<?= number_format($calculo['costo_variable'], 2) ?>">
                         Var
                     </div>
                     <?php endif; ?>
                     <?php if ($calculo['costo_fijo'] > 0): ?>
-                    <div class="progress-bar bg-danger" style="width: <?= $pctCostoFijo ?>%"
+                    <div class="progress-bar bg-danger" style="width: <?= e($pctCostoFijo) ?>%"
                          title="Costo Fijo: $<?= number_format($calculo['costo_fijo'], 2) ?>">
                         Fijo
                     </div>
                     <?php endif; ?>
-                    <div class="progress-bar bg-success" style="width: <?= $pctGanancia ?>%"
+                    <div class="progress-bar bg-success" style="width: <?= e($pctGanancia) ?>%"
                          title="Ganancia: $<?= number_format($calculo['ganancia_neta'], 2) ?>">
                         Ganancia
                     </div>

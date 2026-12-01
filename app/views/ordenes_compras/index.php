@@ -1,5 +1,5 @@
 <div class="d-flex justify-content-between align-items-center mb-3">
-    <h3><?= $title ?></h3>
+    <h3><?= e($title) ?></h3>
     <a href="<?= BASE_URL ?>/ordenescompra/create"
        class="btn btn-primary">
         Nueva Orden de Compra
@@ -38,7 +38,7 @@
             <?php endif; ?>
 
             <?php if ($ocId > 0 && (($oc['estado'] !== 'PENDIENTE' && $oc['estado'] !== 'RECIBIDA' && $oc['estado'] !== 'ANULADA') || $oc['estado'] === 'PARCIAL')): ?>
-                <a href="<?= BASE_URL ?>/ingresosmercaderia/create/<?= $ocId ?>"
+                <a href="<?= BASE_URL ?>/ingresosmercaderia/create/<?= e($ocId) ?>"
                 class="btn btn-sm btn-primary">
                 Ingresar mercadería
                 </a>
@@ -53,25 +53,25 @@
         </td>
         <td>
         <?php if ($ocId > 0): ?>
-        <a href="<?= BASE_URL ?>/ordenescompra/show/<?= $ocId ?>"
+        <a href="<?= BASE_URL ?>/ordenescompra/show/<?= e($ocId) ?>"
         class="btn btn-sm btn-info">
         Ver
         </a>
 
         <?php if ($oc['estado'] === 'PENDIENTE'): ?>
-            <a href="<?= BASE_URL ?>/ordenescompra/edit/<?= $ocId ?>"
+            <a href="<?= BASE_URL ?>/ordenescompra/edit/<?= e($ocId) ?>"
             class="btn btn-sm btn-warning">
             Editar
             </a>
 
-            <form method="POST" action="<?= BASE_URL ?>/ordenescompra/aprobar/<?= $ocId ?>" class="d-inline">
+            <form method="POST" action="<?= BASE_URL ?>/ordenescompra/aprobar/<?= e($ocId) ?>" class="d-inline">
                 <input type="hidden" name="csrf_token" value="<?= Csrf::generate() ?>">
                 <button type="submit" class="btn btn-sm btn-success"
                         onclick="return confirm('¿Aprobar esta orden?');">
                 Aprobar
                 </button>
             </form>
-            <form method="POST" action="<?= BASE_URL ?>/ordenescompra/anular/<?= $ocId ?>" class="d-inline">
+            <form method="POST" action="<?= BASE_URL ?>/ordenescompra/anular/<?= e($ocId) ?>" class="d-inline">
                 <input type="hidden" name="csrf_token" value="<?= Csrf::generate() ?>">
                 <button type="submit" class="btn btn-sm btn-danger"
                         onclick="return confirm('¿Anular esta orden?');">

@@ -29,7 +29,7 @@ $cajas = $cajas ?? [];
                     <label class="form-label fw-bold">Tipo</label>
                     <select name="cheque_tipo" class="form-select">
                         <?php foreach ($tipos as $clave => $etiqueta): ?>
-                            <option value="<?= $clave ?>" <?= ($cheque['tipo'] ?? 'FISICO') === $clave ? 'selected' : '' ?>>
+                            <option value="<?= e($clave) ?>" <?= ($cheque['tipo'] ?? 'FISICO') === $clave ? 'selected' : '' ?>>
                                 <?= htmlspecialchars($etiqueta) ?>
                             </option>
                         <?php endforeach; ?>

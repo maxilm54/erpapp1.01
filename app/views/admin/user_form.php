@@ -35,8 +35,8 @@
         <label class="form-label">Rol Global</label>
         <select class="form-select" name="rol" required>
             <?php foreach (Role::getAllRoles() as $key => $label): ?>
-            <option value="<?= $key ?>" <?= (isset($user['rol']) && strtoupper($user['rol']) === $key) ? 'selected' : '' ?>>
-                <?= $label ?>
+            <option value="<?= e($key) ?>" <?= (isset($user['rol']) && strtoupper($user['rol']) === $key) ? 'selected' : '' ?>>
+                <?= e($label) ?>
             </option>
             <?php endforeach; ?>
         </select>
@@ -61,9 +61,9 @@
             <?php foreach ($tenants as $t): ?>
             <div class="form-check">
                 <input class="form-check-input" type="checkbox" name="tenants[]"
-                       value="<?= $t['id'] ?>" id="tenant_<?= $t['id'] ?>"
+                       value="<?= e($t['id']) ?>" id="tenant_<?= e($t['id']) ?>"
                        <?= in_array($t['id'], $userTenantIds) ? 'checked' : '' ?>>
-                <label class="form-check-label" for="tenant_<?= $t['id'] ?>">
+                <label class="form-check-label" for="tenant_<?= e($t['id']) ?>">
                     <?= htmlspecialchars($t['nombre']) ?>
                     <small class="text-muted">(<?= htmlspecialchars($t['dbname']) ?>)</small>
                 </label>

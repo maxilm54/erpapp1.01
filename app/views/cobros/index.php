@@ -37,13 +37,13 @@
             $anulado = !empty($c['anulado']);
         ?>
             <tr class="<?= $anulado ? 'table-secondary' : '' ?>">
-                <td><?= $c['id'] ?></td>
+                <td><?= e($c['id']) ?></td>
                 <td><?= date('d/m/Y H:i', strtotime($c['created_at'])) ?></td>
                 <td><?= htmlspecialchars($c['nombre_cliente'] ?? 'N/D') ?></td>
                 <td>
                     <?php if (!empty($c['remito_id'])): ?>
-                        <a href="<?= BASE_URL ?>/remito-show/<?= $c['remito_id'] ?>" class="text-decoration-none">
-                            #<?= $c['remito_id'] ?>
+                        <a href="<?= BASE_URL ?>/remito-show/<?= e($c['remito_id']) ?>" class="text-decoration-none">
+                            #<?= e($c['remito_id']) ?>
                         </a>
                     <?php else: ?>
                         -
@@ -75,7 +75,7 @@
                     <?php endif; ?>
                 </td>
                 <td>
-                    <a href="<?= BASE_URL ?>/cobros/show/<?= $c['id'] ?>" class="btn btn-sm btn-outline-primary">
+                    <a href="<?= BASE_URL ?>/cobros/show/<?= e($c['id']) ?>" class="btn btn-sm btn-outline-primary">
                         <i class="bi bi-eye"></i>
                     </a>
                 </td>

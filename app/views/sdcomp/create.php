@@ -2,7 +2,7 @@
 <hr>
 
 <?php if (!empty($_SESSION['error'])): ?>
-<div class="alert alert-danger"><?= $_SESSION['error']; unset($_SESSION['error']); ?></div>
+<div class="alert alert-danger"><?= e($_SESSION['error']); unset($_SESSION['error']); ?></div>
 <?php endif; ?>
 
 <form method="post" id="form-mov-sdcomp" action="<?= BASE_URL ?>/sdcomp/store">
@@ -23,7 +23,7 @@
                 <select name="cliente_id" id="cliente-select" class="form-select">
                     <option value="">Sin cliente registrado</option>
                     <?php foreach ($clientes as $c): ?>
-                    <option value="<?= $c['id'] ?>" data-cuit="<?= htmlspecialchars($c['cuit'] ?? '') ?>">
+                    <option value="<?= (int)$c['id'] ?>" data-cuit="<?= htmlspecialchars($c['cuit'] ?? '') ?>">
                         <?= htmlspecialchars($c['razon_social']) ?>
                     </option>
                     <?php endforeach; ?>
@@ -46,7 +46,7 @@
                 <select name="proveedor_id" id="proveedor-select" class="form-select">
                     <option value="">Sin proveedor registrado</option>
                     <?php foreach ($proveedores as $p): ?>
-                    <option value="<?= $p['id'] ?>" data-cuit="<?= htmlspecialchars($p['cuit'] ?? '') ?>">
+                    <option value="<?= (int)$p['id'] ?>" data-cuit="<?= htmlspecialchars($p['cuit'] ?? '') ?>">
                         <?= htmlspecialchars($p['razon_social']) ?>
                     </option>
                     <?php endforeach; ?>
@@ -122,6 +122,15 @@
 <script>
 let contadorItems = 0;
 
+function escapeHtml(valor) {
+    return String(valor ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
 function agregarItem() {
     const tbody = document.getElementById('items-body');
     const idx = contadorItems;
@@ -174,7 +183,7 @@ function initBuscadorItem(input, idx) {
                         btn.type = 'button';
                         btn.className = 'list-group-item list-group-item-action py-1 px-2';
                         const label = item.tipo_item === 'MATERIAPRIMA' ? '<span class="badge bg-warning text-dark me-1">MP</span>' : '<span class="badge bg-info me-1">PROD</span>';
-                        btn.innerHTML = `${label} <small>${item.sku} - ${item.nombre} (Stock: ${parseFloat(item.stock_actual).toFixed(2)})</small>`;
+                        btn.innerHTML = `${label} <small>${escapeHtml(item.sku)} - ${escapeHtml(item.nombre)} (Stock: ${parseFloat(item.stock_actual).toFixed(2)})</small>`;
                         btn.onclick = () => seleccionarItem(idx, item);
                         resultados.appendChild(btn);
                     });

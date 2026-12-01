@@ -43,7 +43,7 @@ require BASE_PATH . '/app/views/adjuntos/panel.php';
 <?php if (!empty($codigos)): ?>
 <div class="mb-2"><strong>Códigos de barra:</strong>
     <?php foreach ($codigos as $c): ?>
-        <span class="badge bg-secondary me-1"><?= htmlspecialchars($c['codigo']) ?> (<?= $c['tipo'] ?? '' ?>)</span>
+        <span class="badge bg-secondary me-1"><?= htmlspecialchars($c['codigo']) ?> (<?= e($c['tipo'] ?? '') ?>)</span>
     <?php endforeach; ?>
 </div>
 <?php endif; ?>
@@ -120,9 +120,9 @@ require BASE_PATH . '/app/views/adjuntos/panel.php';
                 <td><strong><?= htmlspecialchars($s['numero_serie']) ?></strong></td>
                 <td><?= htmlspecialchars($s['codigo_lote'] ?? '—') ?></td>
                 <td><?= htmlspecialchars($s['deposito_nombre'] ?? '—') ?></td>
-                <td><span class="badge <?= $est[0] ?>"><?= $est[1] ?></span></td>
-                <td><?= $s['ingreso_id'] ? '#' . $s['ingreso_id'] : '—' ?></td>
-                <td><?= $s['remito_salida_id'] ? '#' . $s['remito_salida_id'] : '—' ?></td>
+                <td><span class="badge <?= e($est[0]) ?>"><?= e($est[1]) ?></span></td>
+                <td><?= $s['ingreso_id'] ? '#' . (int)$s['ingreso_id'] : '—' ?></td>
+                <td><?= $s['remito_salida_id'] ? '#' . (int)$s['remito_salida_id'] : '—' ?></td>
                 <td><?= date('d/m/Y H:i', strtotime($s['created_at'])) ?></td>
             </tr>
         <?php endforeach; ?>
@@ -131,4 +131,4 @@ require BASE_PATH . '/app/views/adjuntos/panel.php';
 </table>
 <?php endif; ?>
 
-<p class="text-muted small">Creado: <?= $producto['created_at'] ?? '' ?></p>
+<p class="text-muted small">Creado: <?= !empty($producto['created_at']) ? date('d/m/Y H:i', strtotime($producto['created_at'])) : '' ?></p>

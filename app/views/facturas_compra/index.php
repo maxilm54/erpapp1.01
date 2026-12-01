@@ -20,7 +20,7 @@
                     <select name="estado" class="form-select form-select-sm">
                         <option value="">Todos</option>
                         <?php foreach ($estados as $clave => $etiqueta): ?>
-                            <option value="<?= $clave ?>" <?= ($filtros['estado'] ?? '') === $clave ? 'selected' : '' ?>>
+                            <option value="<?= e($clave) ?>" <?= ($filtros['estado'] ?? '') === $clave ? 'selected' : '' ?>>
                                 <?= htmlspecialchars($etiqueta) ?>
                             </option>
                         <?php endforeach; ?>
@@ -102,7 +102,7 @@
                 <td class="text-end fw-bold <?= (float)$fc['saldo'] > 0 && !$esAnulada ? 'text-danger' : '' ?>">
                     <?= $esAnulada ? '-' : number_format((float)$fc['saldo'], 2, ',', '.') ?>
                 </td>
-                <td><span class="badge <?= $badge ?>"><?= htmlspecialchars(FacturaCompra::ESTADOS[$fc['estado']] ?? $fc['estado']) ?></span></td>
+                <td><span class="badge <?= e($badge) ?>"><?= htmlspecialchars(FacturaCompra::ESTADOS[$fc['estado']] ?? $fc['estado']) ?></span></td>
                 <td class="text-center">
                     <a href="<?= BASE_URL ?>/facturascompra/show/<?= (int)$fc['id'] ?>" class="btn btn-sm btn-outline-primary" title="Ver detalle">
                         <i class="bi bi-eye"></i>

@@ -21,7 +21,7 @@
     <tbody>
         <?php foreach ($impuestos as $imp): ?>
         <tr>
-            <td><?= $imp['id'] ?></td>
+            <td><?= e($imp['id']) ?></td>
             <td><?= htmlspecialchars($imp['nombre']) ?></td>
             <td><code><?= htmlspecialchars($imp['codigo']) ?></code></td>
             <td class="fw-bold"><?= number_format($imp['porcentaje'], 1) ?>%</td>
@@ -31,7 +31,7 @@
                 </span>
             </td>
             <td>
-                <button class="btn btn-sm btn-outline-primary" onclick='editar(<?= json_encode($imp) ?>)'>
+                <button class="btn btn-sm btn-outline-primary" onclick="editar(<?= js($imp) ?>)">
                     <i class="bi bi-pencil"></i>
                 </button>
                 <form method="POST" action="<?= BASE_URL ?>/contabilidad/impuestos/toggle/<?= e($imp['id']) ?>" class="d-inline"
@@ -71,7 +71,7 @@
 <div class="modal-dialog">
 <div class="modal-content">
     <form method="POST" action="<?= BASE_URL ?>/contabilidad/impuestos/save" id="formImpuesto">
-        <input type="hidden" name="csrf_token" value="<?= $csrf ?>">
+        <input type="hidden" name="csrf_token" value="<?= e($csrf) ?>">
         <input type="hidden" id="imp_id" name="id" value="">
 
         <div class="modal-header">

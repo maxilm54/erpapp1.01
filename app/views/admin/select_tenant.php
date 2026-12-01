@@ -11,7 +11,7 @@
 
             <div class="list-group mb-4">
                 <?php foreach ($tenants as $t): ?>
-                <a href="<?= BASE_URL ?>/auth/switch-tenant/<?= $t['id'] ?>"
+                <a href="<?= BASE_URL ?>/auth/switch-tenant/<?= e($t['id']) ?>"
                    class="list-group-item list-group-item-action d-flex justify-content-between align-items-center">
                     <div>
                         <strong><?= htmlspecialchars($t['nombre']) ?></strong>

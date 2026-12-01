@@ -24,7 +24,7 @@ foreach ($catalogo['modulos'] as $clave => $def) {
     </div>
 <?php endif; ?>
 
-<form method="POST" action="<?= $accionForm ?>">
+<form method="POST" action="<?= e($accionForm) ?>">
     <input type="hidden" name="csrf_token" value="<?= e(Csrf::generate()) ?>">
 
     <div class="card mb-3">

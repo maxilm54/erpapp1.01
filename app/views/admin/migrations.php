@@ -44,7 +44,7 @@
             <tbody>
             <?php foreach ($masterMigrations as $m): ?>
                 <tr>
-                    <td><code><?= $m['number'] ?></code></td>
+                    <td><code><?= e($m['number']) ?></code></td>
                     <td><code><?= htmlspecialchars($m['filename']) ?></code></td>
                     <td><?= htmlspecialchars(str_replace('_', ' ', $m['name'])) ?></td>
                     <td>
@@ -82,7 +82,7 @@
             <tbody>
                 <?php foreach ($allMigrations as $m): ?>
                 <tr>
-                    <td><code><?= $m['number'] ?></code></td>
+                    <td><code><?= e($m['number']) ?></code></td>
                     <td><code><?= htmlspecialchars($m['filename']) ?></code></td>
                     <td><?= htmlspecialchars(str_replace('_', ' ', $m['name'])) ?></td>
                 </tr>
@@ -96,7 +96,7 @@
 <!-- Estado por tenant -->
 <div class="card">
     <div class="card-header bg-primary text-white">
-        <h5 class="mb-0"><i class="bi bi-building"></i> Estado por Tenant (versión actual: <?= $latestVersion ?>)</h5>
+        <h5 class="mb-0"><i class="bi bi-building"></i> Estado por Tenant (versión actual: <?= e($latestVersion) ?>)</h5>
     </div>
     <div class="card-body">
         <table class="table table-hover">
@@ -113,9 +113,9 @@
             <tbody>
                 <?php foreach ($tenants as $t): ?>
                 <tr>
-                    <td><?= $t['id'] ?></td>
+                    <td><?= e($t['id']) ?></td>
                     <td><?= htmlspecialchars($t['nombre']) ?></td>
-                    <td><code><?= $t['schema_version'] ?></code></td>
+                    <td><code><?= e($t['schema_version']) ?></code></td>
                     <td>
                         <?php if (empty($t['pending'])): ?>
                             <span class="badge bg-success">Actualizado</span>
@@ -126,7 +126,7 @@
                     <td>
                         <?php if (!empty($t['pending'])): ?>
                             <?php foreach ($t['pending'] as $p): ?>
-                                <code class="me-1"><?= $p['number'] ?></code>
+                                <code class="me-1"><?= e($p['number']) ?></code>
                             <?php endforeach; ?>
                         <?php else: ?>
                             -
@@ -134,9 +134,9 @@
                     </td>
                     <td class="text-end">
                         <?php if (!empty($t['pending'])): ?>
-                        <a href="<?= BASE_URL ?>/admin/migrations-run/<?= $t['id'] ?>"
+                        <a href="<?= BASE_URL ?>/admin/migrations-run/<?= e($t['id']) ?>"
                            class="btn btn-sm btn-outline-success"
-                           onclick="return confirm('¿Aplicar migraciones pendientes a <?= htmlspecialchars($t['nombre']) ?>?')">
+                           onclick="return confirm(<?= js('¿Aplicar migraciones pendientes a ' . $t['nombre'] . '?') ?>)">
                             <i class="bi bi-play"></i> Ejecutar
                         </a>
                         <?php endif; ?>

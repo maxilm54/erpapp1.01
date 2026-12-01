@@ -25,14 +25,14 @@
         <?php else: ?>
         <?php foreach ($creditos as $c): ?>
         <tr>
-            <td><?= $c['id'] ?></td>
+            <td><?= e($c['id']) ?></td>
             <td>
                 <strong><?= htmlspecialchars($c['entidad']) ?></strong>
                 <br><small class="text-muted"><?= htmlspecialchars($c['caja_nombre'] ?? '') ?></small>
             </td>
             <td>$ <?= number_format($c['monto_original'], 2, ',', '.') ?></td>
             <td>$ <?= number_format($c['saldo_actual'], 2, ',', '.') ?></td>
-            <td><?= $c['cuotas_pagadas'] ?? 0 ?> / <?= $c['cantidad_cuotas'] ?></td>
+            <td><?= $c['cuotas_pagadas'] ?? 0 ?> / <?= e($c['cantidad_cuotas']) ?></td>
             <td>$ <?= number_format($c['monto_cuota'], 2, ',', '.') ?></td>
             <td>
                 <?php if ($c['estado'] === 'ACTIVO'): ?>
@@ -44,7 +44,7 @@
                 <?php endif; ?>
             </td>
             <td>
-                <a href="<?= BASE_URL ?>/creditos/show/<?= $c['id'] ?>" class="btn btn-sm btn-outline-primary">
+                <a href="<?= BASE_URL ?>/creditos/show/<?= e($c['id']) ?>" class="btn btn-sm btn-outline-primary">
                     <i class="bi bi-eye"></i>
                 </a>
             </td>

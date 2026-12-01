@@ -322,7 +322,7 @@ if (!isset($soloRecetaLibre)) {
                                             ? 'warning text-dark'
                                             : ($r['estado'] === 'CONSUMIDO' ? 'success' : 'secondary');
                                         ?>
-                                        <span class="badge bg-<?= $claseEstado ?>"><?= htmlspecialchars($r['estado']) ?></span>
+                                        <span class="badge bg-<?= e($claseEstado) ?>"><?= htmlspecialchars($r['estado']) ?></span>
                                     </td>
                                 </tr>
                             <?php endforeach; ?>
@@ -399,7 +399,7 @@ if (!isset($soloRecetaLibre)) {
                                                     <input type="number"
                                                            step="0.001"
                                                            min="0"
-                                                           max="<?= $aReservar ?>"
+                                                           max="<?= e($aReservar) ?>"
                                                            name="items[<?= (int)$l['producto_id'] ?>]"
                                                            class="form-control form-control-sm"
                                                            value="0">

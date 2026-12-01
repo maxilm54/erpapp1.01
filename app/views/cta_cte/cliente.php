@@ -158,7 +158,7 @@
                 <input type="hidden" name="nombre" value="<?= htmlspecialchars($clienteNombre) ?>">
                 <?php endif; ?>
                 <button class="btn btn-primary btn-sm"><i class="bi bi-search"></i> Filtrar</button>
-                <a href="<?= BASE_URL ?>/ctacte/cliente/<?= $clienteId ?><?= $titleParam ?>" class="btn btn-secondary btn-sm">Limpiar</a>
+                <a href="<?= BASE_URL ?>/ctacte/cliente/<?= e($clienteId) ?><?= e($titleParam) ?>" class="btn btn-secondary btn-sm">Limpiar</a>
             </div>
         </form>
     </div>
@@ -188,7 +188,7 @@
                 <td><?= date('d/m/Y', strtotime($m['fecha'])) ?></td>
                 <td>
                     <span class="badge bg-<?= $m['tipo'] == 'DEBITO' ? 'danger' : 'success' ?>">
-                        <?= $m['tipo'] ?>
+                        <?= e($m['tipo']) ?>
                     </span>
                 </td>
                 <td><?= htmlspecialchars($m['origen']) ?></td>
@@ -206,7 +206,7 @@
 <div class="d-flex justify-content-between align-items-center">
     <span class="text-muted small">
         Mostrando <?= count($movimientos) ?> de <?= number_format($totalRows) ?> movimientos
-        — Página <?= $page ?> de <?= $totalPages ?>
+        — Página <?= e($page) ?> de <?= e($totalPages) ?>
     </span>
     <?php $baseUrl = BASE_URL . '/ctacte/cliente/' . $clienteId; require BASE_PATH . '/app/views/layout/pagination.php'; ?>
 </div>

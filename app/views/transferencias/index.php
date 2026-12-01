@@ -1,4 +1,4 @@
-<h3><?= $title ?></h3>
+<h3><?= e($title) ?></h3>
 
 <a href="<?= BASE_URL ?>/transferencias/create" class="btn btn-primary mb-3">Nueva Transferencia</a>
 
@@ -21,7 +21,7 @@
             <?php else: ?>
             <?php foreach ($transferencias as $t): ?>
             <tr>
-                <td><?= $t['numero'] ?></td>
+                <td><?= e($t['numero']) ?></td>
                 <td><?= htmlspecialchars($t['deposito_origen']) ?></td>
                 <td><?= htmlspecialchars($t['deposito_destino']) ?></td>
                 <td>
@@ -34,9 +34,9 @@
                     <?php endif; ?>
                 </td>
                 <td><?= htmlspecialchars($t['usuario']) ?></td>
-                <td><?= $t['created_at'] ?></td>
+                <td><?= e($t['created_at']) ?></td>
                 <td>
-                    <a href="<?= BASE_URL ?>/transferencias/show/<?= $t['id'] ?>" class="btn btn-sm btn-info">Ver</a>
+                    <a href="<?= BASE_URL ?>/transferencias/show/<?= e($t['id']) ?>" class="btn btn-sm btn-info">Ver</a>
                 </td>
             </tr>
             <?php endforeach; ?>

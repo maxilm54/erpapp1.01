@@ -66,7 +66,7 @@ $fmtNum = static function ($valor, int $decimales) {
     <div class="row mt-2">
         <div class="col-md-4">
             <strong>Tipo de gestión:</strong>
-            <span class="badge <?= $claseTipo ?> fs-6"><?= htmlspecialchars($tiposGestion[$tipoGestion] ?? $tipoGestion) ?></span>
+            <span class="badge <?= e($claseTipo) ?> fs-6"><?= htmlspecialchars($tiposGestion[$tipoGestion] ?? $tipoGestion) ?></span>
         </div>
         <div class="col-md-4">
             <strong>Unidad de compra:</strong>
@@ -204,9 +204,9 @@ $fmtNum = static function ($valor, int $decimales) {
                 <td><strong><?= htmlspecialchars($s['numero_serie']) ?></strong></td>
                 <td><?= htmlspecialchars($s['codigo_lote'] ?? '—') ?></td>
                 <td><?= htmlspecialchars($s['deposito_nombre'] ?? '—') ?></td>
-                <td><span class="badge <?= $est[0] ?>"><?= $est[1] ?></span></td>
-                <td><?= $s['ingreso_id'] ? '#' . $s['ingreso_id'] : '—' ?></td>
-                <td><?= $s['remito_salida_id'] ? '#' . $s['remito_salida_id'] : '—' ?></td>
+                <td><span class="badge <?= e($est[0]) ?>"><?= e($est[1]) ?></span></td>
+                <td><?= $s['ingreso_id'] ? '#' . (int)$s['ingreso_id'] : '—' ?></td>
+                <td><?= $s['remito_salida_id'] ? '#' . (int)$s['remito_salida_id'] : '—' ?></td>
                 <td><?= date('d/m/Y H:i', strtotime($s['created_at'])) ?></td>
             </tr>
         <?php endforeach; ?>
@@ -215,4 +215,4 @@ $fmtNum = static function ($valor, int $decimales) {
 </table>
 <?php endif; ?>
 
-<p class="text-muted small">Creado: <?= $materiaprima['created_at'] ?? '' ?></p>
+<p class="text-muted small">Creado: <?= !empty($materiaprima['created_at']) ? date('d/m/Y H:i', strtotime($materiaprima['created_at'])) : '' ?></p>

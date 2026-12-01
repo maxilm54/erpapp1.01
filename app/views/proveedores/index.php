@@ -17,7 +17,7 @@
                 <td><?= e($p['cuit']) ?></td>
                 <td><?= e($p['email']) ?></td>
                 <td>
-                    <a href="<?= BASE_URL ?>/proveedores/edit/<?= $p['id'] ?>"
+                    <a href="<?= BASE_URL ?>/proveedores/edit/<?= e($p['id']) ?>"
                     class="btn btn-sm btn-warning">
                     Editar
                     </a>

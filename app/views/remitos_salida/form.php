@@ -103,7 +103,7 @@ foreach (($np['detalle'] ?? []) as $lineaNpForm) {
                     $reservadoNp = (float)($reservasNp[$item['producto_id']]['disponible'] ?? 0);
                 ?>
                 <tr data-producto="<?= (int)$item['producto_id'] ?>" data-serie="<?= $esSerie ? '1' : '0' ?>"
-                    data-reservado="<?= $reservadoNp ?>" data-pendiente="<?= (float)$item['pendiente'] ?>">
+                    data-reservado="<?= e($reservadoNp) ?>" data-pendiente="<?= (float)$item['pendiente'] ?>">
                     <td>
                         <?= htmlspecialchars($item['nombre']) ?> <small class="text-muted">(<?= e($u) ?>)</small>
                         <?php if ($esSerie): ?><span class="badge bg-danger">SERIE</span><?php endif; ?>
@@ -133,7 +133,7 @@ foreach (($np['detalle'] ?? []) as $lineaNpForm) {
                         <input type="hidden" name="items[<?= (int)$item['producto_id'] ?>][cantidad]" value="0" class="qty-serie-hidden">
                         <?php else: ?>
                         <input type="number"
-                            step="<?= $step ?>"
+                            step="<?= e($step) ?>"
                             min="0"
                             max="<?= (float)$item['pendiente'] ?>"
                             name="items[<?= (int)$item['producto_id'] ?>][cantidad]"

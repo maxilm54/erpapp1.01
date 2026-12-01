@@ -160,7 +160,7 @@
                         <?php if ($totalObs > 0): ?>
                         <div class="mb-1">
                             <span class="badge bg-info text-dark">
-                                <i class="bi bi-chat-left-text"></i> <?= $totalObs ?> observacion<?= $totalObs === 1 ? '' : 'es' ?>
+                                <i class="bi bi-chat-left-text"></i> <?= e($totalObs) ?> observacion<?= $totalObs === 1 ? '' : 'es' ?>
                             </span>
                         </div>
                         <div class="small border rounded p-2 bg-light" style="max-height:150px; overflow-y:auto">

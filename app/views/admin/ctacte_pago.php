@@ -90,7 +90,7 @@ $hoy = $hoy ?? date('Y-m-d');
                     <tr>
                         <td>
                             <input type="checkbox" class="form-check-input reg-check" name="registros[]"
-                                   value="<?= (int)$p['id'] ?>" data-saldo="<?= $saldo ?>" checked>
+                                   value="<?= (int)$p['id'] ?>" data-saldo="<?= e($saldo) ?>" checked>
                         </td>
                         <td class="fw-semibold"><?= htmlspecialchars($periodoTxt) ?></td>
                         <td>

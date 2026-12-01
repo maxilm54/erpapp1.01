@@ -24,7 +24,7 @@
             <tbody>
                 <?php foreach ($users as $u): ?>
                 <tr>
-                    <td><?= $u['id'] ?></td>
+                    <td><?= e($u['id']) ?></td>
                     <td><?= htmlspecialchars($u['nombre']) ?></td>
                     <td><?= htmlspecialchars($u['email']) ?></td>
                     <td>
@@ -54,7 +54,7 @@
                         <?php endif; ?>
                     </td>
                     <td class="text-end">
-                        <a href="<?= BASE_URL ?>/admin/edit-user/<?= $u['id'] ?>"
+                        <a href="<?= BASE_URL ?>/admin/edit-user/<?= e($u['id']) ?>"
                            class="btn btn-sm btn-outline-primary">
                             <i class="bi bi-pencil"></i>
                         </a>

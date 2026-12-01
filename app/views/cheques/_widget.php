@@ -22,18 +22,18 @@ if (is_array($chequesResumen)):
 <div class="alert <?= $vencidosCant > 0 ? 'alert-danger' : ($porVencerCant > 0 ? 'alert-warning' : 'alert-info') ?> d-flex justify-content-between align-items-start flex-wrap gap-2">
     <div>
         <strong><i class="bi bi-calendar-check"></i> Cheques pendientes de acreditación:</strong>
-        <?= $pendientesCant ?> por $ <?= number_format($pendientesMonto, 2, ',', '.') ?>
-        <span class="text-muted small">(en cartera <?= $enCarteraCant ?> / depositados <?= $depositadosCant ?>)</span>
+        <?= e($pendientesCant) ?> por $ <?= number_format($pendientesMonto, 2, ',', '.') ?>
+        <span class="text-muted small">(en cartera <?= e($enCarteraCant) ?> / depositados <?= e($depositadosCant) ?>)</span>
 
         <?php if ($vencidosCant > 0): ?>
             <span class="badge bg-danger ms-2">
-                <?= $vencidosCant ?> vencido<?= $vencidosCant === 1 ? '' : 's' ?> ($ <?= number_format($vencidosMonto, 2, ',', '.') ?>)
+                <?= e($vencidosCant) ?> vencido<?= $vencidosCant === 1 ? '' : 's' ?> ($ <?= number_format($vencidosMonto, 2, ',', '.') ?>)
             </span>
         <?php endif; ?>
 
         <?php if ($porVencerCant > 0): ?>
             <span class="badge bg-warning text-dark ms-1">
-                <?= $porVencerCant ?> por vencer en 30 días ($ <?= number_format($porVencerMonto, 2, ',', '.') ?>)
+                <?= e($porVencerCant) ?> por vencer en 30 días ($ <?= number_format($porVencerMonto, 2, ',', '.') ?>)
             </span>
         <?php endif; ?>
 
@@ -50,7 +50,7 @@ if (is_array($chequesResumen)):
                         <?php elseif ($dias === 0): ?>
                             <span class="text-danger fw-bold">(vence hoy)</span>
                         <?php else: ?>
-                            <span class="text-muted">(en <?= $dias ?> días)</span>
+                            <span class="text-muted">(en <?= e($dias) ?> días)</span>
                         <?php endif; ?>
                     </span>
                 <?php endforeach; ?>

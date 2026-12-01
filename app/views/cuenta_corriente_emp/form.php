@@ -13,7 +13,7 @@ $accion = $isEdit
 </div>
 
 <div class="card p-4 shadow col-md-8 mx-auto">
-    <form method="POST" action="<?= $accion ?>">
+    <form method="POST" action="<?= e($accion) ?>">
         <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(Csrf::generate()) ?>">
 
         <div class="row">

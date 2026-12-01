@@ -1,5 +1,5 @@
 <?php require_once BASE_PATH . '/app/core/Role.php'; ?>
-<h4 class="mb-3"><?= $title ?></h4>
+<h4 class="mb-3"><?= e($title) ?></h4>
 <form method="POST" class="card p-4 col-md-6 mx-auto shadow">
     <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf) ?>">
 
@@ -29,7 +29,7 @@
         <label class="form-label">Rol</label>
         <select class="form-select" name="rol" required>
             <?php foreach (Role::getAllRoles() as $key => $label): ?>
-            <option value="<?= $key ?>"
+            <option value="<?= e($key) ?>"
                 <?= (strtoupper($user['rol'] ?? '') === strtoupper($key)) ? 'selected' : '' ?>>
                 <?= htmlspecialchars($label) ?>
             </option>
@@ -51,10 +51,10 @@
                 <?php foreach ($tenants as $t): ?>
                 <div class="form-check">
                     <input class="form-check-input" type="checkbox"
-                           name="tenants[]" value="<?= $t['id'] ?>"
-                           id="tenant_<?= $t['id'] ?>"
+                           name="tenants[]" value="<?= e($t['id']) ?>"
+                           id="tenant_<?= e($t['id']) ?>"
                            <?= in_array($t['id'], $selectedTenants) ? 'checked' : '' ?>>
-                    <label class="form-check-label" for="tenant_<?= $t['id'] ?>">
+                    <label class="form-check-label" for="tenant_<?= e($t['id']) ?>">
                         <?= htmlspecialchars($t['nombre']) ?>
                         <small class="text-muted">(<?= htmlspecialchars($t['dbname']) ?>)</small>
                     </label>

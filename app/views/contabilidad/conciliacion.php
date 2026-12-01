@@ -15,10 +15,10 @@
                 <select name="caja_id" class="form-select" required id="selectCaja">
                     <option value="">Seleccionar...</option>
                     <?php foreach ($cajas as $c): ?>
-                        <option value="<?= $c['id'] ?>" 
-                                data-tipo="<?= $c['tipo'] ?>"
+                        <option value="<?= e($c['id']) ?>"
+                                data-tipo="<?= e($c['tipo']) ?>"
                                 <?= $cajaId == $c['id'] ? 'selected' : '' ?>>
-                            <?= htmlspecialchars($c['nombre']) ?> (<?= $c['tipo'] ?>) - Saldo: $ <?= number_format($c['saldo_actual'], 2, ',', '.') ?>
+                            <?= htmlspecialchars($c['nombre']) ?> (<?= e($c['tipo']) ?>) - Saldo: $ <?= number_format($c['saldo_actual'], 2, ',', '.') ?>
                         </option>
                     <?php endforeach; ?>
                 </select>
@@ -26,7 +26,7 @@
             <?php if ($cajaInfo && $cajaInfo['tipo'] === 'CAJA'): ?>
             <div class="col-md-3">
                 <label class="form-label">Fecha de Control</label>
-                <input type="date" name="fecha" class="form-control" value="<?= $fechaControl ?>">
+                <input type="date" name="fecha" class="form-control" value="<?= e($fechaControl) ?>">
             </div>
             <?php endif; ?>
             <div class="col-md-2">
@@ -44,7 +44,7 @@
 <!-- ===================================================== -->
 <form method="POST" action="<?= BASE_URL ?>/contabilidad/conciliacion-store" id="formConciliacion">
     <input type="hidden" name="csrf_token" value="<?= e(Csrf::generate()) ?>">
-    <input type="hidden" name="caja_id" value="<?= $cajaId ?>">
+    <input type="hidden" name="caja_id" value="<?= e($cajaId) ?>">
     <input type="hidden" name="tipo_conciliacion" value="BANCO">
 
     <!-- Panel de resumen -->
@@ -67,7 +67,7 @@
                 </div>
                 <div class="col-md-3">
                     <label class="form-label fw-bold">Saldo Según Extracto (Banco) *</label>
-                    <input type="number" step="0.01" name="saldo_banco" class="form-control form-control-lg" 
+                    <input type="number" step="0.01" name="saldo_banco" class="form-control form-control-lg"
                            id="saldoBanco" placeholder="0.00" required>
                 </div>
                 <div class="col-md-3">
@@ -115,26 +115,26 @@
                     <tbody>
                         <?php foreach ($movimientos as $m): ?>
                         <tr>
-                            <td><input type="checkbox" name="movimientos[]" value="<?= $m['id'] ?>" class="check-mov" data-monto="<?= $m['monto'] ?>"></td>
-                            <td><?= $m['id'] ?></td>
+                            <td><input type="checkbox" name="movimientos[]" value="<?= e($m['id']) ?>" class="check-mov" data-monto="<?= e($m['monto']) ?>"></td>
+                            <td><?= e($m['id']) ?></td>
                             <td><?= date('d/m/Y', strtotime($m['fecha'])) ?></td>
                             <td>
                                 <span class="badge <?= $m['tipo'] === 'INGRESO' ? 'bg-success' : 'bg-danger' ?>">
-                                    <?= $m['tipo'] ?>
+                                    <?= e($m['tipo']) ?>
                                 </span>
                             </td>
                             <td><?= htmlspecialchars($m['descripcion'] ?? '-') ?></td>
                             <td>
                                 <?php if ($m['referencia_modulo']): ?>
-                                    <small class="text-muted"><?= htmlspecialchars($m['referencia_modulo']) ?> #<?= $m['referencia_id'] ?></small>
+                                    <small class="text-muted"><?= htmlspecialchars($m['referencia_modulo']) ?> #<?= e($m['referencia_id']) ?></small>
                                 <?php else: ?>
                                     -
                                 <?php endif; ?>
                             </td>
                             <td class="text-end">$ <?= number_format($m['monto'], 2, ',', '.') ?></td>
                             <td>
-                                <input type="text" name="num_transaccion[<?= $m['id'] ?>]" 
-                                       class="form-control form-control-sm num-transaccion" 
+                                <input type="text" name="num_transaccion[<?= e($m['id']) ?>]"
+                                       class="form-control form-control-sm num-transaccion"
                                        placeholder="TX-00123..." disabled>
                             </td>
                         </tr>
@@ -167,7 +167,7 @@
 <!-- ===================================================== -->
 <form method="POST" action="<?= BASE_URL ?>/contabilidad/conciliacion-store" id="formConciliacion">
     <input type="hidden" name="csrf_token" value="<?= e(Csrf::generate()) ?>">
-    <input type="hidden" name="caja_id" value="<?= $cajaId ?>">
+    <input type="hidden" name="caja_id" value="<?= e($cajaId) ?>">
     <input type="hidden" name="tipo_conciliacion" value="CAJA">
 
     <!-- Panel de resumen -->
@@ -179,7 +179,7 @@
             <div class="row">
                 <div class="col-md-3">
                     <label class="form-label fw-bold">Fecha de Control *</label>
-                    <input type="date" name="fecha_conciliacion" class="form-control" value="<?= $fechaControl ?>" required>
+                    <input type="date" name="fecha_conciliacion" class="form-control" value="<?= e($fechaControl) ?>" required>
                 </div>
                 <?php if ($resumenDia): ?>
                 <div class="col-md-2">
@@ -212,7 +212,7 @@
             <div class="row">
                 <div class="col-md-4">
                     <label class="form-label fw-bold">Saldo según Arqueo de Caja (Físico) *</label>
-                    <input type="number" step="0.01" name="saldo_banco" class="form-control form-control-lg" 
+                    <input type="number" step="0.01" name="saldo_banco" class="form-control form-control-lg"
                            id="saldoBanco" placeholder="0.00" required>
                 </div>
                 <div class="col-md-4">
@@ -255,17 +255,17 @@
                 <tbody>
                     <?php foreach ($movimientos as $m): ?>
                     <tr>
-                        <td><input type="checkbox" name="movimientos[]" value="<?= $m['id'] ?>" class="check-mov" data-monto="<?= $m['monto'] ?>"></td>
-                        <td><?= $m['id'] ?></td>
+                        <td><input type="checkbox" name="movimientos[]" value="<?= e($m['id']) ?>" class="check-mov" data-monto="<?= e($m['monto']) ?>"></td>
+                        <td><?= e($m['id']) ?></td>
                         <td>
                             <span class="badge <?= $m['tipo'] === 'INGRESO' ? 'bg-success' : 'bg-danger' ?>">
-                                <?= $m['tipo'] ?>
+                                <?= e($m['tipo']) ?>
                             </span>
                         </td>
                         <td><?= htmlspecialchars($m['descripcion'] ?? '-') ?></td>
                         <td>
                             <?php if ($m['referencia_modulo']): ?>
-                                <small class="text-muted"><?= htmlspecialchars($m['referencia_modulo']) ?> #<?= $m['referencia_id'] ?></small>
+                                <small class="text-muted"><?= htmlspecialchars($m['referencia_modulo']) ?> #<?= e($m['referencia_id']) ?></small>
                             <?php else: ?>
                                 -
                             <?php endif; ?>
@@ -326,7 +326,7 @@
             <tbody>
                 <?php foreach ($conciliaciones as $conc): ?>
                 <tr>
-                    <td><?= $conc['id'] ?></td>
+                    <td><?= e($conc['id']) ?></td>
                     <td><?= date('d/m/Y', strtotime($conc['fecha_conciliacion'])) ?></td>
                     <td class="text-end">$ <?= number_format($conc['saldo_segun_banco'], 2, ',', '.') ?></td>
                     <td class="text-end">$ <?= number_format($conc['saldo_segun_sistema'], 2, ',', '.') ?></td>
@@ -335,13 +335,13 @@
                     </td>
                     <td>
                         <span class="badge <?= $conc['estado'] === 'CONCILIADA' ? 'bg-success' : 'bg-warning' ?>">
-                            <?= $conc['estado'] ?>
+                            <?= e($conc['estado']) ?>
                         </span>
                     </td>
                     <td><?= htmlspecialchars($conc['usuario_nombre']) ?></td>
                     <td class="text-center">
-                        <button type="button" class="btn btn-sm btn-outline-primary btn-ver-detalle" 
-                                data-id="<?= $conc['id'] ?>" title="Ver detalle">
+                        <button type="button" class="btn btn-sm btn-outline-primary btn-ver-detalle"
+                                data-id="<?= e($conc['id']) ?>" title="Ver detalle">
                             <i class="bi bi-eye"></i>
                         </button>
                     </td>
@@ -422,6 +422,14 @@
 <?php endif; ?>
 
 <script>
+function escapeHtml(valor) {
+    return String(valor ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
 document.addEventListener('DOMContentLoaded', function() {
     const checkAll = document.getElementById('checkAll');
     const btnConciliar = document.getElementById('btnConciliar');
@@ -490,9 +498,9 @@ document.addEventListener('DOMContentLoaded', function() {
     function actualizarDiferencia() {
         const saldoBanco = parseFloat(saldoBancoInput.value) || 0;
         const diferencia = saldoBanco - saldoSistema;
-        
+
         diferenciaEl.textContent = '$ ' + formatMoney(diferencia);
-        
+
         if (Math.abs(diferencia) < 0.01) {
             panelDiferencia.className = 'p-3 rounded text-center bg-success bg-opacity-10';
             diferenciaEl.className = 'mb-0 text-success';
@@ -548,8 +556,8 @@ document.addEventListener('DOMContentLoaded', function() {
                 if (sinNumero > 0) {
                     e.preventDefault();
                     Swal.fire({
-                        icon: 'warning', 
-                        title: 'Faltan números de transacción', 
+                        icon: 'warning',
+                        title: 'Faltan números de transacción',
                         text: sinNumero + ' movimiento(s) sin número de transacción del banco.',
                         confirmButtonText: 'Entendido'
                     });
@@ -586,7 +594,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     .then(r => r.json())
                     .then(data => {
                         if (data.error) {
-                            document.getElementById('mdDetalleBody').innerHTML = '<tr><td colspan="6" class="text-center text-danger">' + data.error + '</td></tr>';
+                            document.getElementById('mdDetalleBody').innerHTML = '<tr><td colspan="6" class="text-center text-danger">' + escapeHtml(data.error) + '</td></tr>';
                             return;
                         }
 
@@ -595,7 +603,7 @@ document.addEventListener('DOMContentLoaded', function() {
                         document.getElementById('mdFecha').textContent = new Date(data.fecha_conciliacion + 'T00:00:00').toLocaleDateString('es-AR');
                         document.getElementById('mdSaldoBanco').textContent = '$ ' + parseFloat(data.saldo_segun_banco).toLocaleString('es-AR', {minimumFractionDigits: 2});
                         document.getElementById('mdSaldoSistema').textContent = '$ ' + parseFloat(data.saldo_segun_sistema).toLocaleString('es-AR', {minimumFractionDigits: 2});
-                        
+
                         const dif = parseFloat(data.diferencia);
                         const mdDif = document.getElementById('mdDiferencia');
                         mdDif.textContent = '$ ' + dif.toLocaleString('es-AR', {minimumFractionDigits: 2});
@@ -616,10 +624,10 @@ document.addEventListener('DOMContentLoaded', function() {
                                 const badgeClass = tipo === 'INGRESO' ? 'bg-success' : (tipo === 'EGRESO' ? 'bg-danger' : 'bg-secondary');
                                 html += '<tr>';
                                 html += '<td>' + new Date(d.fecha_movimiento + 'T00:00:00').toLocaleDateString('es-AR') + '</td>';
-                                html += '<td><span class="badge ' + badgeClass + '">' + tipo + '</span></td>';
-                                html += '<td>' + (d.descripcion || d.mov_descripcion || '-') + '</td>';
+                                html += '<td><span class="badge ' + badgeClass + '">' + escapeHtml(tipo) + '</span></td>';
+                                html += '<td>' + escapeHtml(d.descripcion || d.mov_descripcion || '-') + '</td>';
                                 html += '<td class="text-end">$ ' + parseFloat(d.monto).toLocaleString('es-AR', {minimumFractionDigits: 2}) + '</td>';
-                                html += '<td>' + (d.numero_transaccion || '<em class="text-muted">-</em>') + '</td>';
+                                html += '<td>' + (d.numero_transaccion ? escapeHtml(d.numero_transaccion) : '<em class="text-muted">-</em>') + '</td>';
                                 html += '<td class="text-center">' + (d.conciliado ? '<i class="bi bi-check-circle-fill text-success"></i>' : '<i class="bi bi-x-circle text-danger"></i>') + '</td>';
                                 html += '</tr>';
                             });

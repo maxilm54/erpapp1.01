@@ -1,4 +1,4 @@
-<h1>Deudas de <?= $cliente['razon_social'] ?></h1>
+<h1>Deudas de <?= e($cliente['razon_social']) ?></h1>
 <hr>
 <table class="table table-bordered">
 <thead>
@@ -11,9 +11,9 @@
 <tbody>
 <?php foreach ($cliente_mov as $d): ?>
 <tr>
-    <td><?= $d['Debito'] ?></td>
-    <td><?= $d['Credito'] ?></td>
-    <td><span class="badge bg-<?= $d['saldo'] > 0 ? 'danger' : 'success' ?>"><?= $d['saldo'] ?></span></td>
+    <td><?= number_format((float)$d['Debito'], 2, ',', '.') ?></td>
+    <td><?= number_format((float)$d['Credito'], 2, ',', '.') ?></td>
+    <td><span class="badge bg-<?= $d['saldo'] > 0 ? 'danger' : 'success' ?>"><?= number_format((float)$d['saldo'], 2, ',', '.') ?></span></td>
 </tr>
 <?php endforeach ?>
 </tbody>
@@ -32,9 +32,9 @@
     <tbody>
     <?php foreach ($deudas as $d): ?>
     <tr>
-        <td><?= $d['fecha'] ?></td>
-        <td><?= $d['origen'] ?></td>
-        <td>#<?= $d['referencia_id'] ?></td>
+        <td><?= e($d['fecha']) ?></td>
+        <td><?= e($d['origen']) ?></td>
+        <td>#<?= (int)$d['referencia_id'] ?></td>
         <td><?= number_format($d['monto'],2) ?></td>
     </tr>
     <?php endforeach ?>
@@ -44,8 +44,8 @@
 <hr>
 
 <form method="POST"> <!-- /ctacte/registrarpago -->
-    <input type="hidden" name="csrf_token" value="<?= Csrf::generate() ?>">
-    <input type="hidden" name="cliente_id" value="<?= $cliente['id'] ?>">
+    <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(Csrf::generate()) ?>">
+    <input type="hidden" name="cliente_id" value="<?= (int)$cliente['id'] ?>">
 
     <div class="row">
         <div class="col-md-4 mb-3">
@@ -66,7 +66,7 @@
             <select name="caja_banco_id" class="form-select">
                 <option value="">Sin especificar</option>
                 <?php foreach (($cajasBancos ?? []) as $cb): ?>
-                    <option value="<?= $cb['id'] ?>">
+                    <option value="<?= e($cb['id']) ?>">
                         <?= htmlspecialchars($cb['nombre']) ?>
                         (Saldo: $ <?= number_format($cb['saldo_actual'], 2, ',', '.') ?>)
                     </option>

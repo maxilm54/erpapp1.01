@@ -5,14 +5,14 @@
 <hr>
 
 <?php if (!empty($_SESSION['error'])): ?>
-<div class="alert alert-danger"><?= $_SESSION['error']; unset($_SESSION['error']); ?></div>
+<div class="alert alert-danger"><?= e($_SESSION['error']); unset($_SESSION['error']); ?></div>
 <?php endif; ?>
 
 <div class="card">
     <div class="card-body">
         <form method="post" action="<?= BASE_URL ?>/email/save-template">
             <?php if ($template): ?>
-                <input type="hidden" name="id" value="<?= $template['id'] ?>">
+                <input type="hidden" name="id" value="<?= e($template['id']) ?>">
             <?php endif; ?>
 
             <div class="row mb-3">
@@ -20,8 +20,8 @@
                     <label class="form-label">Tipo de Email *</label>
                     <select name="tipo" class="form-select" required>
                         <?php foreach ($tipos as $key => $label): ?>
-                            <option value="<?= $key ?>" <?= ($template['tipo'] ?? '') === $key ? 'selected' : '' ?>>
-                                <?= $label ?>
+                            <option value="<?= e($key) ?>" <?= ($template['tipo'] ?? '') === $key ? 'selected' : '' ?>>
+                                <?= e($label) ?>
                             </option>
                         <?php endforeach; ?>
                     </select>

@@ -1,9 +1,9 @@
-<h3 class="mb-3"><?= $title ?></h3>
+<h3 class="mb-3"><?= e($title) ?></h3>
 
 <form method="POST" class="card p-4 col-md-10 mx-auto" id="formIngreso">
     <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(Csrf::generate()) ?>">
     <div class="mb-3">
-        <label class="form-label">Proveedor: <?= htmlspecialchars($proveedor) ?> #OC: <?= $orden_compra_id ?></label>
+        <label class="form-label">Proveedor: <?= htmlspecialchars($proveedor) ?> #OC: <?= (int)$orden_compra_id ?></label>
     </div>
     <div class="mb-3">
         <label class="form-label">Remito</label>
@@ -19,7 +19,7 @@
         <select name="deposito_id" class="form-select" required id="depositoGlobal">
             <option value="">Seleccionar depósito...</option>
             <?php foreach ($depositos as $d): ?>
-            <option value="<?= $d['id'] ?>"><?= htmlspecialchars($d['nombre']) ?></option>
+            <option value="<?= (int)$d['id'] ?>"><?= htmlspecialchars($d['nombre']) ?></option>
             <?php endforeach; ?>
         </select>
     </div>
@@ -57,7 +57,7 @@
             <?php if ($esSerie && $faltante > 0): ?>
             <!-- ITEM CON SERIE: una fila por cada unidad faltante -->
             <?php for ($u = 0; $u < (int)$faltante; $u++): ?>
-            <tr class="fila-serie" data-tipo="<?= ($item['tipo'] ?? 'materia_prima') ?>">
+            <tr class="fila-serie" data-tipo="<?= e($item['tipo'] ?? 'materia_prima') ?>">
                 <td>
                     <span class="badge bg-<?= ($item['tipo'] ?? 'materia_prima') === 'producto' ? 'info' : 'warning' ?>">
                         <?= ($item['tipo'] ?? 'materia_prima') === 'producto' ? 'Producto' : 'M.Prima' ?>
@@ -70,22 +70,22 @@
                 <td><?= number_format($item['recibida'], 0) ?></td>
                 <td><?= number_format($faltante, 0) ?></td>
                 <td>
-                    <input type="hidden" name="tipo[<?= $index ?>]" value="<?= $item['tipo'] ?? 'materia_prima' ?>">
-                    <input type="hidden" name="materia_prima_id[<?= $index ?>]" value="<?= $item['materia_prima_id'] ?? '' ?>">
-                    <input type="hidden" name="producto_id[<?= $index ?>]" value="<?= $item['producto_id'] ?? '' ?>">
-                    <input type="hidden" name="items[<?= $index ?>]" value="1">
-                    <input type="hidden" name="usa_serie[<?= $index ?>]" value="1">
+                    <input type="hidden" name="tipo[<?= (int)$index ?>]" value="<?= e($item['tipo'] ?? 'materia_prima') ?>">
+                    <input type="hidden" name="materia_prima_id[<?= (int)$index ?>]" value="<?= !empty($item['materia_prima_id']) ? (int)$item['materia_prima_id'] : '' ?>">
+                    <input type="hidden" name="producto_id[<?= (int)$index ?>]" value="<?= !empty($item['producto_id']) ? (int)$item['producto_id'] : '' ?>">
+                    <input type="hidden" name="items[<?= e($index) ?>]" value="1">
+                    <input type="hidden" name="usa_serie[<?= e($index) ?>]" value="1">
                     <span class="badge bg-secondary">1 unidad</span>
                 </td>
                 <td>
-                    <input type="text" name="codigo_lote[<?= $index ?>]" class="form-control form-control-sm" placeholder="Lote (opcional)">
+                    <input type="text" name="codigo_lote[<?= e($index) ?>]" class="form-control form-control-sm" placeholder="Lote (opcional)">
                 </td>
                 <td>
-                    <input type="text" name="numero_serie[<?= $index ?>]" class="form-control form-control-sm" 
+                    <input type="text" name="numero_serie[<?= e($index) ?>]" class="form-control form-control-sm"
                            placeholder="Vacío = no recibir">
                 </td>
                 <td>
-                    <input type="date" name="fecha_vencimiento[<?= $index ?>]" class="form-control form-control-sm fecha-vencimiento">
+                    <input type="date" name="fecha_vencimiento[<?= e($index) ?>]" class="form-control form-control-sm fecha-vencimiento">
                 </td>
             </tr>
             <?php $index++; endfor; ?>
@@ -104,28 +104,28 @@
                 <td><?= number_format($faltante, 3, ',', '.') ?></td>
                 <td>
                     <?php if ($faltante > 0): ?>
-                        <input type="hidden" name="tipo[<?= $index ?>]" value="<?= $item['tipo'] ?? 'materia_prima' ?>">
-                        <input type="hidden" name="materia_prima_id[<?= $index ?>]" value="<?= $item['materia_prima_id'] ?? '' ?>">
-                        <input type="hidden" name="producto_id[<?= $index ?>]" value="<?= $item['producto_id'] ?? '' ?>">
-                        <input type="number" name="items[<?= $index ?>]" class="form-control" step="0.01" min="0" 
-                            max="<?= $faltante ?>" value="<?= $faltante ?>">
+                        <input type="hidden" name="tipo[<?= (int)$index ?>]" value="<?= e($item['tipo'] ?? 'materia_prima') ?>">
+                        <input type="hidden" name="materia_prima_id[<?= (int)$index ?>]" value="<?= !empty($item['materia_prima_id']) ? (int)$item['materia_prima_id'] : '' ?>">
+                        <input type="hidden" name="producto_id[<?= (int)$index ?>]" value="<?= !empty($item['producto_id']) ? (int)$item['producto_id'] : '' ?>">
+                        <input type="number" name="items[<?= (int)$index ?>]" class="form-control" step="0.01" min="0"
+                            max="<?= (float)$faltante ?>" value="<?= (float)$faltante ?>">
                     <?php else: ?>
                         <span class="badge bg-success">Completo</span>
                     <?php endif; ?>
                 </td>
                 <td>
                     <?php if ($faltante > 0): ?>
-                    <input type="text" name="codigo_lote[<?= $index ?>]" class="form-control" placeholder="Lote">
+                    <input type="text" name="codigo_lote[<?= e($index) ?>]" class="form-control" placeholder="Lote">
                     <?php endif; ?>
                 </td>
                 <td>
                     <?php if ($faltante > 0): ?>
-                    <input type="text" name="numero_serie[<?= $index ?>]" class="form-control" placeholder="(sin serie)">
+                    <input type="text" name="numero_serie[<?= e($index) ?>]" class="form-control" placeholder="(sin serie)">
                     <?php endif; ?>
                 </td>
                 <td>
                     <?php if ($faltante > 0): ?>
-                    <input type="date" name="fecha_vencimiento[<?= $index ?>]" class="form-control fecha-vencimiento">
+                    <input type="date" name="fecha_vencimiento[<?= e($index) ?>]" class="form-control fecha-vencimiento">
                     <?php endif; ?>
                 </td>
             </tr>

@@ -1,4 +1,4 @@
-<h3><?= $title ?></h3>
+<h3><?= e($title) ?></h3>
 
 <form method="POST" action="<?= BASE_URL ?>/transferencias/store" id="formTransferencia" class="card p-4">
     <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(Csrf::generate()) ?>">
@@ -9,7 +9,7 @@
             <select name="deposito_origen_id" id="depositoOrigen" class="form-select" required>
                 <option value="">Seleccionar...</option>
                 <?php foreach ($depositos as $d): ?>
-                <option value="<?= $d['id'] ?>" <?= ($origen_preseleccionado === (int)$d['id']) ? 'selected' : '' ?>><?= htmlspecialchars($d['nombre']) ?></option>
+                <option value="<?= e($d['id']) ?>" <?= ($origen_preseleccionado === (int)$d['id']) ? 'selected' : '' ?>><?= htmlspecialchars($d['nombre']) ?></option>
                 <?php endforeach; ?>
             </select>
         </div>
@@ -21,7 +21,7 @@
             <select name="deposito_destino_id" id="depositoDestino" class="form-select" required>
                 <option value="">Seleccionar...</option>
                 <?php foreach ($depositos as $d): ?>
-                <option value="<?= $d['id'] ?>"><?= htmlspecialchars($d['nombre']) ?></option>
+                <option value="<?= e($d['id']) ?>"><?= htmlspecialchars($d['nombre']) ?></option>
                 <?php endforeach; ?>
             </select>
         </div>

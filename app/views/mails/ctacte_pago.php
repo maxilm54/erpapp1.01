@@ -46,7 +46,7 @@ $fechaPago = date('d/m/Y', strtotime($pago['fecha']));
     <p>Estimado/a <strong><?= htmlspecialchars($pago['tenant_nombre']) ?></strong>,</p>
     <p>
         <?= $anulado ? 'Le informamos que el siguiente pago fue anulado' : 'Registramos el siguiente pago' ?>
-        con fecha <strong><?= $fechaPago ?></strong>.
+        con fecha <strong><?= e($fechaPago) ?></strong>.
     </p>
 
     <p class="monto">Monto: $ <?= $fmt($pago['monto']) ?></p>
@@ -54,7 +54,7 @@ $fechaPago = date('d/m/Y', strtotime($pago['fecha']));
     <table>
         <tbody>
             <tr><td><strong>Comprobante</strong></td><td><?= htmlspecialchars($nro) ?></td></tr>
-            <tr><td><strong>Fecha del pago</strong></td><td><?= $fechaPago ?></td></tr>
+            <tr><td><strong>Fecha del pago</strong></td><td><?= e($fechaPago) ?></td></tr>
             <tr><td><strong>Registrado por</strong></td><td><?= htmlspecialchars($pago['usuario_nombre'] ?? '-') ?></td></tr>
             <tr><td><strong>Estado</strong></td><td><?= $anulado ? 'ANULADO' : 'ACTIVO' ?></td></tr>
             <?php if (!empty($pago['obs'])): ?>

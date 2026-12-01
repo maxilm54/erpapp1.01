@@ -48,7 +48,7 @@
                         default     => 'bg-secondary',
                     };
                     ?>
-                    <span class="badge <?= $badgeClass ?>"><?= e($d['estado']) ?></span>
+                    <span class="badge <?= e($badgeClass) ?>"><?= e($d['estado']) ?></span>
                 </td>
                 <td><?= htmlspecialchars($d['nombre_usuario']) ?></td>
                 <td class="text-center">

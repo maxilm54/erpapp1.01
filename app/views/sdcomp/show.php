@@ -16,17 +16,17 @@ if ($mov['estado'] === 'COBRADO') $estadoLabel = $esVenta ? 'COBRADO' : 'PAGADO'
 <div class="d-flex justify-content-between align-items-center mb-3">
     <h4>
         <i class="bi bi-file-earmark-text"></i>
-        Comprobante #<?= $mov['id'] ?>
-        <span class="badge <?= $badge ?> fs-6"><?= $estadoLabel ?></span>
+        Comprobante #<?= (int)$mov['id'] ?>
+        <span class="badge <?= e($badge) ?> fs-6"><?= e($estadoLabel) ?></span>
     </h4>
     <div>
         <?php if ($mov['estado'] !== 'ANULADO'): ?>
-        <a href="<?= BASE_URL ?>/sdcomp/movimiento-stock/<?= $mov['id'] ?>" class="btn btn-primary btn-sm">
+        <a href="<?= BASE_URL ?>/sdcomp/movimiento-stock/<?= (int)$mov['id'] ?>" class="btn btn-primary btn-sm">
             <i class="bi bi-boxes"></i> <?= $esVenta ? 'Registrar Salida' : 'Registrar Entrada' ?>
         </a>
         <?php endif; ?>
         <?php if ($mov['estado'] !== 'ANULADO' && $mov['estado'] !== 'COBRADO'): ?>
-        <a href="<?= BASE_URL ?>/sdcomp/pago/<?= $mov['id'] ?>" class="btn btn-success btn-sm">
+        <a href="<?= BASE_URL ?>/sdcomp/pago/<?= (int)$mov['id'] ?>" class="btn btn-success btn-sm">
             <i class="bi bi-cash"></i> <?= $esVenta ? 'Registrar Cobro' : 'Registrar Pago' ?>
         </a>
         <form method="POST" action="<?= BASE_URL ?>/sdcomp/anular/<?= e($mov['id']) ?>" class="d-inline"
@@ -36,7 +36,7 @@ if ($mov['estado'] === 'COBRADO') $estadoLabel = $esVenta ? 'COBRADO' : 'PAGADO'
         </form>
         <?php endif; ?>
         <a href="<?= BASE_URL ?>/sdcomp" class="btn btn-secondary btn-sm">Volver</a>
-        <a href="<?= BASE_URL ?>/sdcomp/generar-pdf/<?= $mov['id'] ?>" class="btn btn-info btn-sm" target="_blank">
+        <a href="<?= BASE_URL ?>/sdcomp/generar-pdf/<?= (int)$mov['id'] ?>" class="btn btn-info btn-sm" target="_blank">
             <i class="bi bi-file-earmark-pdf"></i> Generar PDF
         </a>
     </div>
@@ -107,7 +107,7 @@ if ($mov['estado'] === 'COBRADO') $estadoLabel = $esVenta ? 'COBRADO' : 'PAGADO'
                 ?>
                 <tr>
                     <td><?= $i++ ?></td>
-                    <td><span class="badge <?= $tipoClass ?>"><?= $tipoLabel ?></span></td>
+                    <td><span class="badge <?= e($tipoClass) ?>"><?= e($tipoLabel) ?></span></td>
                     <td><?= htmlspecialchars($d['sku'] ?? '-') ?></td>
                     <td><?= htmlspecialchars($nombreItem) ?></td>
                     <td class="text-end"><?= number_format((float)$d['cantidad'], 2, ',', '.') ?></td>

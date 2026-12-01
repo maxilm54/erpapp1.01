@@ -49,7 +49,7 @@
                     <select name="estado" class="form-select form-select-sm">
                         <option value="">Todos</option>
                         <?php foreach ($estados as $clave => $etiqueta): ?>
-                            <option value="<?= $clave ?>" <?= ($filtros['estado'] ?? '') === $clave ? 'selected' : '' ?>>
+                            <option value="<?= e($clave) ?>" <?= ($filtros['estado'] ?? '') === $clave ? 'selected' : '' ?>>
                                 <?= htmlspecialchars($etiqueta) ?>
                             </option>
                         <?php endforeach; ?>
@@ -111,7 +111,7 @@
                 <td class="text-end"><?= number_format((float)$op['monto'], 2, ',', '.') ?></td>
                 <td><?= htmlspecialchars($op['medio_pago']) ?></td>
                 <td><?= htmlspecialchars($op['caja_nombre'] ?? '-') ?></td>
-                <td><span class="badge <?= $badgeOp ?>"><?= htmlspecialchars(OrdenPago::ESTADOS[$op['estado']] ?? $op['estado']) ?></span></td>
+                <td><span class="badge <?= e($badgeOp) ?>"><?= htmlspecialchars(OrdenPago::ESTADOS[$op['estado']] ?? $op['estado']) ?></span></td>
                 <td class="text-center">
                     <a href="<?= BASE_URL ?>/ordenespago/show/<?= (int)$op['id'] ?>" class="btn btn-sm btn-outline-primary" title="Ver detalle">
                         <i class="bi bi-eye"></i>

@@ -1,5 +1,5 @@
 <div class="d-flex justify-content-between mb-3">
-    <h3><i class="bi bi-bank"></i> Credito #<?= $credito['id'] ?> - <?= htmlspecialchars($credito['entidad']) ?></h3>
+    <h3><i class="bi bi-bank"></i> Credito #<?= e($credito['id']) ?> - <?= htmlspecialchars($credito['entidad']) ?></h3>
     <div>
         <?php if ($credito['estado'] === 'ACTIVO'): ?>
         <a href="<?= BASE_URL ?>/creditos/dashboard" class="btn btn-info">
@@ -34,8 +34,8 @@
                     </div>
                     <div class="col-md-6">
                         <table class="table table-borderless mb-0">
-                            <tr><th style="width:160px">Tasa Interes:</th><td><?= $credito['tasa_interes'] ?>% anual</td></tr>
-                            <tr><th>Cuotas:</th><td><?= $credito['cantidad_cuotas'] ?></td></tr>
+                            <tr><th style="width:160px">Tasa Interes:</th><td><?= e($credito['tasa_interes']) ?>% anual</td></tr>
+                            <tr><th>Cuotas:</th><td><?= e($credito['cantidad_cuotas']) ?></td></tr>
                             <tr><th>Desembolso:</th><td><?= date('d/m/Y', strtotime($credito['fecha_desembolso'])) ?></td></tr>
                             <tr><th>Estado:</th><td>
                                 <?php if ($credito['estado'] === 'ACTIVO'): ?>
@@ -71,15 +71,15 @@
                     else $pendientes++;
                 }
                 ?>
-                <p><strong>Pagadas:</strong> <span class="text-success"><?= $pagadas ?></span></p>
-                <p><strong>Pendientes:</strong> <span class="text-warning"><?= $pendientes ?></span></p>
-                <p><strong>Total Cuotas:</strong> <?= $credito['cantidad_cuotas'] ?></p>
+                <p><strong>Pagadas:</strong> <span class="text-success"><?= e($pagadas) ?></span></p>
+                <p><strong>Pendientes:</strong> <span class="text-warning"><?= e($pendientes) ?></span></p>
+                <p><strong>Total Cuotas:</strong> <?= e($credito['cantidad_cuotas']) ?></p>
                 <div class="progress mb-3">
                     <div class="progress-bar bg-success" style="width: <?= $credito['cantidad_cuotas'] > 0 ? ($pagadas / $credito['cantidad_cuotas'] * 100) : 0 ?>%"></div>
                 </div>
                 <?php if ($credito['estado'] === 'ACTIVO' && $pendientes > 0): ?>
-                <form method="POST" action="<?= BASE_URL ?>/creditos/cancelar/<?= $credito['id'] ?>" class="mt-2">
-                    <input type="hidden" name="csrf_token" value="<?= $csrf ?>">
+                <form method="POST" action="<?= BASE_URL ?>/creditos/cancelar/<?= e($credito['id']) ?>" class="mt-2">
+                    <input type="hidden" name="csrf_token" value="<?= e($csrf) ?>">
                     <button class="btn btn-sm btn-outline-danger w-100"
                             onclick="return confirm('Cancelar este credito? Las cuotas pendientes quedaran como vencidas.')">
                         <i class="bi bi-x-circle"></i> Cancelar Credito
@@ -114,7 +114,7 @@
             <tbody>
                 <?php foreach ($cuotas as $cu): ?>
                 <tr class="<?= $cu['estado'] === 'PAGADO' ? 'table-light' : ($cu['estado'] === 'PENDIENTE' && strtotime($cu['fecha_vencimiento']) < time() ? 'table-danger' : '') ?>">
-                    <td><?= $cu['numero_cuota'] ?></td>
+                    <td><?= e($cu['numero_cuota']) ?></td>
                     <td>$ <?= number_format($cu['capital'], 2, ',', '.') ?></td>
                     <td>$ <?= number_format($cu['interes'], 2, ',', '.') ?></td>
                     <td><strong>$ <?= number_format($cu['monto'], 2, ',', '.') ?></strong></td>
@@ -133,8 +133,8 @@
                         <?php if ($cu['estado'] === 'PENDIENTE' && $credito['estado'] === 'ACTIVO'): ?>
                         <button class="btn btn-sm btn-success" data-bs-toggle="modal"
                                 data-bs-target="#pagarModal"
-                                data-cuota-id="<?= $cu['id'] ?>"
-                                data-cuota-num="<?= $cu['numero_cuota'] ?>"
+                                data-cuota-id="<?= e($cu['id']) ?>"
+                                data-cuota-num="<?= e($cu['numero_cuota']) ?>"
                                 data-cuota-monto="<?= number_format($cu['monto'], 2, ',', '.') ?>">
                             <i class="bi bi-cash"></i> Pagar
                         </button>
@@ -153,8 +153,8 @@
     <div class="modal-dialog">
         <div class="modal-content">
             <form method="POST" action="<?= BASE_URL ?>/creditos/pagar-cuota">
-                <input type="hidden" name="csrf_token" value="<?= $csrf ?>">
-                <input type="hidden" name="credito_id" value="<?= $credito['id'] ?>">
+                <input type="hidden" name="csrf_token" value="<?= e($csrf) ?>">
+                <input type="hidden" name="credito_id" value="<?= e($credito['id']) ?>">
                 <input type="hidden" name="cuota_id" id="modalCuotaId">
 
                 <div class="modal-header bg-success text-white">
@@ -169,7 +169,7 @@
                         <select class="form-select" name="caja_banco_id" required>
                             <option value="">Seleccionar...</option>
                             <?php foreach ($cajas as $caja): ?>
-                            <option value="<?= $caja['id'] ?>">
+                            <option value="<?= e($caja['id']) ?>">
                                 <?= htmlspecialchars($caja['nombre']) ?>
                                 ($ <?= number_format($caja['saldo_actual'], 2, ',', '.') ?>)
                             </option>

@@ -5,7 +5,7 @@
         <select name="deposito_id" class="form-select" onchange="this.form.submit()">
             <option value="">Todos los depósitos</option>
             <?php foreach ($depositos as $d): ?>
-            <option value="<?= $d['id'] ?>" <?= ($deposito_id == $d['id']) ? 'selected' : '' ?>>
+            <option value="<?= e($d['id']) ?>" <?= ($deposito_id == $d['id']) ? 'selected' : '' ?>>
                 <?= htmlspecialchars($d['nombre']) ?>
             </option>
             <?php endforeach; ?>
@@ -42,7 +42,7 @@
                 <td class="text-center"><?= number_format($p['stock_minimo'], 2, ',', '.') ?></td>
                 <td class="text-center"><?= number_format($p['stock_maximo'], 2, ',', '.') ?></td>
                 <td class="text-center">
-                    <span class="badge <?= $badgeClass ?>"><?= strtoupper($p['estado'] ?? 'NORMAL') ?></span>
+                    <span class="badge <?= e($badgeClass) ?>"><?= e(strtoupper($p['estado'] ?? 'NORMAL')) ?></span>
                 </td>
             </tr>
             <?php endforeach; ?>

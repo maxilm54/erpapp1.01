@@ -11,7 +11,7 @@ unset($_SESSION['cobro_exito']);
     </a>
 </div>
 
-<h3><i class="bi bi-cash-coin"></i> Cobro #<?= $cobro['id'] ?></h3>
+<h3><i class="bi bi-cash-coin"></i> Cobro #<?= e($cobro['id']) ?></h3>
 
 <?php if ($anulado): ?>
     <span class="badge bg-danger mb-2 fs-6">ANULADO</span>
@@ -53,8 +53,8 @@ unset($_SESSION['cobro_exito']);
             <div class="col-md-3">
                 <strong>Remito:</strong><br>
                 <?php if (!empty($cobro['remito_id'])): ?>
-                    <a href="<?= BASE_URL ?>/remitossalida/show/<?= $cobro['remito_id'] ?>" class="text-decoration-none">
-                        #<?= $cobro['remito_id'] ?> <i class="bi bi-box-arrow-up-right"></i>
+                    <a href="<?= BASE_URL ?>/remitossalida/show/<?= e($cobro['remito_id']) ?>" class="text-decoration-none">
+                        #<?= e($cobro['remito_id']) ?> <i class="bi bi-box-arrow-up-right"></i>
                     </a>
                 <?php else: ?>
                     -
@@ -113,7 +113,7 @@ $estadosCheque = [
                     <?php elseif ($diasCh === 0): ?>
                         <span class="badge bg-danger">Vence hoy</span>
                     <?php else: ?>
-                        <span class="badge bg-light text-dark border">En <?= $diasCh ?> días</span>
+                        <span class="badge bg-light text-dark border">En <?= e($diasCh) ?> días</span>
                     <?php endif; ?>
                 <?php endif; ?>
             </div>
@@ -171,15 +171,15 @@ $estadosCheque = [
     </div>
     <div class="card-body">
         <?php if (!empty($cobro['pdf_path']) && file_exists($cobro['pdf_path'])): ?>
-            <a href="<?= BASE_URL ?>/cobros/pdf/<?= $cobro['id'] ?>" target="_blank" class="btn btn-outline-danger">
+            <a href="<?= BASE_URL ?>/cobros/pdf/<?= e($cobro['id']) ?>" target="_blank" class="btn btn-outline-danger">
                 <i class="bi bi-file-pdf"></i> Ver / Descargar PDF
             </a>
-            <a href="<?= BASE_URL ?>/cobros/regenerar-pdf/<?= $cobro['id'] ?>" class="btn btn-outline-warning"
+            <a href="<?= BASE_URL ?>/cobros/regenerar-pdf/<?= e($cobro['id']) ?>" class="btn btn-outline-warning"
                onclick="return confirm('¿Regenerar el comprobante PDF? Se sobreescribirá el actual.')">
                 <i class="bi bi-arrow-clockwise"></i> Regenerar PDF
             </a>
         <?php else: ?>
-            <a href="<?= BASE_URL ?>/cobros/regenerar-pdf/<?= $cobro['id'] ?>" class="btn btn-outline-success">
+            <a href="<?= BASE_URL ?>/cobros/regenerar-pdf/<?= e($cobro['id']) ?>" class="btn btn-outline-success">
                 <i class="bi bi-file-earmark-plus"></i> Generar PDF
             </a>
         <?php endif; ?>
@@ -190,10 +190,10 @@ $estadosCheque = [
 <div class="d-flex gap-2">
     <a href="<?= BASE_URL ?>/cobros" class="btn btn-secondary">Volver</a>
     <?php if (!$anulado): ?>
-        <a href="<?= BASE_URL ?>/cobros/reenviar/<?= $cobro['id'] ?>" class="btn btn-outline-primary">
+        <a href="<?= BASE_URL ?>/cobros/reenviar/<?= e($cobro['id']) ?>" class="btn btn-outline-primary">
             <i class="bi bi-envelope"></i> Enviar por Email
         </a>
-        <form method="POST" action="<?= BASE_URL ?>/cobros/anular/<?= $cobro['id'] ?>" class="d-inline"
+        <form method="POST" action="<?= BASE_URL ?>/cobros/anular/<?= e($cobro['id']) ?>" class="d-inline"
               onsubmit="return confirm('¿Está seguro de anular este cobro? Se revertirá el movimiento en ctacte y caja.')">
             <input type="hidden" name="csrf_token" value="<?= Csrf::generate() ?>">
             <button type="submit" class="btn btn-outline-danger">
@@ -213,18 +213,18 @@ $estadosCheque = [
                     <i class="bi bi-check-circle-fill text-success" style="font-size: 4rem;"></i>
                 </div>
                 <h4 class="text-success">Cobro Registrado</h4>
-                <p class="mb-1">Cobro #<?= $cobroExito['id'] ?> registrado exitosamente.</p>
+                <p class="mb-1">Cobro #<?= e($cobroExito['id']) ?> registrado exitosamente.</p>
                 <p class="mb-0"><strong>$ <?= number_format((float)$cobroExito['monto'], 2, ',', '.') ?></strong> — <?= htmlspecialchars($cobroExito['cliente']) ?></p>
 
                 <hr>
 
                 <div class="d-flex justify-content-center gap-2 flex-wrap">
                     <?php if (!empty($cobro['pdf_path']) && file_exists($cobro['pdf_path'])): ?>
-                    <a href="<?= BASE_URL ?>/cobros/pdf/<?= $cobroExito['id'] ?>" target="_blank" class="btn btn-outline-danger">
+                    <a href="<?= BASE_URL ?>/cobros/pdf/<?= e($cobroExito['id']) ?>" target="_blank" class="btn btn-outline-danger">
                         <i class="bi bi-file-pdf"></i> Ver PDF
                     </a>
                     <?php endif; ?>
-                    <a href="<?= BASE_URL ?>/cobros/reenviar/<?= $cobroExito['id'] ?>" class="btn btn-outline-primary">
+                    <a href="<?= BASE_URL ?>/cobros/reenviar/<?= e($cobroExito['id']) ?>" class="btn btn-outline-primary">
                         <i class="bi bi-envelope"></i> Enviar por Email
                     </a>
                     <a href="<?= BASE_URL ?>/cobros/ventas-no-cobradas" class="btn btn-warning">

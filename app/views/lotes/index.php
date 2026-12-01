@@ -48,13 +48,13 @@
                 <td>
                     <span class="badge bg-<?= $esProducto ? 'info' : 'warning' ?>"><?= $esProducto ? 'Producto' : 'M.Prima' ?></span>
                 </td>
-                <td><a href="<?= $link ?>"><?= htmlspecialchars($nombre ?? '(sin nombre)') ?></a></td>
+                <td><a href="<?= e($link) ?>"><?= htmlspecialchars($nombre ?? '(sin nombre)') ?></a></td>
                 <td><?= htmlspecialchars($l['codigo_lote']) ?></td>
                 <td><?= htmlspecialchars($l['numero_serie'] ?? '') ?></td>
                 <td class="text-end"><?= number_format($l['stock_actual'], 3, ',', '.') ?></td>
                 <td><?= date('d/m/Y', strtotime($l['fecha_vencimiento'])) ?></td>
-                <td><span class="badge bg-danger"><?= $diasVencido ?> días</span></td>
-                <td><a href="<?= $link ?>" class="btn btn-sm btn-outline-danger"><i class="bi bi-eye"></i> Ver</a></td>
+                <td><span class="badge bg-danger"><?= e($diasVencido) ?> días</span></td>
+                <td><a href="<?= e($link) ?>" class="btn btn-sm btn-outline-danger"><i class="bi bi-eye"></i> Ver</a></td>
             </tr>
             <?php endforeach; ?>
             <?php endif; ?>
@@ -92,13 +92,13 @@
                 <td>
                     <span class="badge bg-<?= $esProducto ? 'info' : 'warning' ?>"><?= $esProducto ? 'Producto' : 'M.Prima' ?></span>
                 </td>
-                <td><a href="<?= $link ?>"><?= htmlspecialchars($nombre ?? '(sin nombre)') ?></a></td>
+                <td><a href="<?= e($link) ?>"><?= htmlspecialchars($nombre ?? '(sin nombre)') ?></a></td>
                 <td><?= htmlspecialchars($l['codigo_lote']) ?></td>
                 <td><?= htmlspecialchars($l['numero_serie'] ?? '') ?></td>
                 <td class="text-end"><?= number_format($l['stock_actual'], 3, ',', '.') ?></td>
                 <td><?= date('d/m/Y', strtotime($l['fecha_vencimiento'])) ?></td>
-                <td><span class="badge bg-warning text-dark"><?= $faltan ?> días</span></td>
-                <td><a href="<?= $link ?>" class="btn btn-sm btn-outline-warning"><i class="bi bi-eye"></i> Ver</a></td>
+                <td><span class="badge bg-warning text-dark"><?= e($faltan) ?> días</span></td>
+                <td><a href="<?= e($link) ?>" class="btn btn-sm btn-outline-warning"><i class="bi bi-eye"></i> Ver</a></td>
             </tr>
             <?php endforeach; ?>
             <?php endif; ?>

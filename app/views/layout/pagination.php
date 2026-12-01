@@ -42,9 +42,9 @@ $end    = min($totalPages, $page + $window);
         <?php for ($i = $start; $i <= $end; $i++): ?>
         <li class="page-item <?= $i === $page ? 'active' : '' ?>">
             <?php if ($i === $page): ?>
-            <span class="page-link"><?= $i ?></span>
+            <span class="page-link"><?= e($i) ?></span>
             <?php else: ?>
-            <a class="page-link" href="<?= htmlspecialchars($buildUrl($i)) ?>"><?= $i ?></a>
+            <a class="page-link" href="<?= htmlspecialchars($buildUrl($i)) ?>"><?= e($i) ?></a>
             <?php endif; ?>
         </li>
         <?php endfor; ?>

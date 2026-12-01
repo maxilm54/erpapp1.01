@@ -48,7 +48,7 @@ $urlFiltro = $inactivos ? '?estado=inactivos' : '';
             <div class="col-auto">
                 <button class="btn btn-primary btn-sm"><i class="bi bi-search"></i> Buscar</button>
                 <?php if ($buscar !== ''): ?>
-                    <a href="<?= BASE_URL ?>/productos<?= $urlFiltro ?>" class="btn btn-secondary btn-sm">Limpiar</a>
+                    <a href="<?= BASE_URL ?>/productos<?= e($urlFiltro) ?>" class="btn btn-secondary btn-sm">Limpiar</a>
                 <?php endif; ?>
             </div>
         </form>
@@ -83,37 +83,37 @@ $urlFiltro = $inactivos ? '?estado=inactivos' : '';
             <?php
                 $stock = (float)($p['stock_total'] ?? 0);
                 $imgPath = $p['imagen'] ?? null;
-                $imgUrl = $imgPath ? empresaUploadUrl('productos') . '/' . htmlspecialchars($imgPath) : empresaUploadUrl('productos') . '/sin-imagen.jpg';
+                $imgUrl = $imgPath ? empresaUploadUrl('productos') . '/' . $imgPath : empresaUploadUrl('productos') . '/sin-imagen.jpg';
             ?>
             <tr>
                 <td>
-                    <img src="<?= $imgUrl ?>" width="50" height="50" style="object-fit: cover;" alt="img">
+                    <img src="<?= e($imgUrl) ?>" width="50" height="50" style="object-fit: cover;" alt="img">
                 </td>
                 <td><?= htmlspecialchars($p['nombre']) ?></td>
                 <td><?= htmlspecialchars($p['sku']) ?></td>
                 <td>$<?= number_format((float)$p['precio_venta'], 2, ',', '.') ?></td>
                 <td class="text-end"><?= number_format($stock, 3, ',', '.') ?></td>
                 <td class="text-nowrap">
-                    <a href="<?= BASE_URL ?>/productos/show/<?= $p['id'] ?>" class="btn btn-sm btn-info" title="Ver"><i class="bi bi-eye"></i></a>
-                    <a href="<?= BASE_URL ?>/productos/update/<?= $p['id'] ?>" class="btn btn-sm btn-warning" title="Editar"><i class="bi bi-pencil-square"></i></a>
+                    <a href="<?= BASE_URL ?>/productos/show/<?= (int)$p['id'] ?>" class="btn btn-sm btn-info" title="Ver"><i class="bi bi-eye"></i></a>
+                    <a href="<?= BASE_URL ?>/productos/update/<?= (int)$p['id'] ?>" class="btn btn-sm btn-warning" title="Editar"><i class="bi bi-pencil-square"></i></a>
                     <?php if ($inactivos): ?>
                         <form method="post" action="<?= BASE_URL ?>/productos/reactivar/<?= (int)$p['id'] ?>"
                               class="d-inline js-form-reactivar"
                               data-nombre="<?= htmlspecialchars($p['nombre']) ?>">
-                            <input type="hidden" name="csrf_token" value="<?= $csrf ?>">
+                            <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf) ?>">
                             <button type="submit" class="btn btn-sm btn-success" title="Reactivar">
                                 <i class="bi bi-arrow-repeat"></i> Reactivar
                             </button>
                         </form>
                     <?php else: ?>
-                        <a href="<?= BASE_URL ?>/productos/updatebarcode/<?= $p['id'] ?>" class="btn btn-sm btn-secondary" title="Códigos de barras"><i class="bi bi-upc-scan"></i></a>
-                        <a href="<?= BASE_URL ?>/productos/stockdata/<?= $p['id'] ?>" class="btn btn-sm btn-info" title="Parámetros de stock"><i class="bi bi-boxes"></i></a>
-                        <a href="<?= BASE_URL ?>/productos/preciocompra/<?= $p['id'] ?>" class="btn btn-sm btn-success" title="Costos y Precios"><i class="bi bi-tag"></i></a>
+                        <a href="<?= BASE_URL ?>/productos/updatebarcode/<?= (int)$p['id'] ?>" class="btn btn-sm btn-secondary" title="Códigos de barras"><i class="bi bi-upc-scan"></i></a>
+                        <a href="<?= BASE_URL ?>/productos/stockdata/<?= (int)$p['id'] ?>" class="btn btn-sm btn-info" title="Parámetros de stock"><i class="bi bi-boxes"></i></a>
+                        <a href="<?= BASE_URL ?>/productos/preciocompra/<?= (int)$p['id'] ?>" class="btn btn-sm btn-success" title="Costos y Precios"><i class="bi bi-tag"></i></a>
                         <form method="post" action="<?= BASE_URL ?>/productos/delete/<?= (int)$p['id'] ?>"
                               class="d-inline js-form-inactivar"
                               data-nombre="<?= htmlspecialchars($p['nombre']) ?>"
-                              data-stock="<?= $stock ?>">
-                            <input type="hidden" name="csrf_token" value="<?= $csrf ?>">
+                              data-stock="<?= e($stock) ?>">
+                            <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf) ?>">
                             <input type="hidden" name="forzar_stock" value="0">
                             <button type="submit" class="btn btn-sm btn-danger" title="Inactivar"><i class="bi bi-trash"></i></button>
                         </form>

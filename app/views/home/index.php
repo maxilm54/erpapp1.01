@@ -37,7 +37,7 @@
                                 $labels = ['critico' => 'Crítico', 'bajo' => 'Bajo', 'normal' => 'Normal', 'alto' => 'Alto'];
                                 ?>
                                 <span class="badge bg-<?= $colors[$p['estado']] ?? 'secondary' ?>">
-                                    <?= $labels[$p['estado']] ?? $p['estado'] ?>
+                                    <?= e($labels[$p['estado']] ?? $p['estado']) ?>
                                 </span>
                             </td>
                         </tr>
@@ -84,7 +84,7 @@
                                 $labels = ['critico' => 'Crítico', 'bajo' => 'Bajo', 'normal' => 'Normal', 'alto' => 'Alto'];
                                 ?>
                                 <span class="badge bg-<?= $colors[$mp['estado']] ?? 'secondary' ?>">
-                                    <?= $labels[$mp['estado']] ?? $mp['estado'] ?>
+                                    <?= e($labels[$mp['estado']] ?? $mp['estado']) ?>
                                 </span>
                             </td>
                         </tr>
@@ -115,8 +115,8 @@
 
                 <div class="d-flex justify-content-between mb-1">
                     <span><?= htmlspecialchars($mp['nombre']) ?></span>
-                    <span class="badge bg-<?= $estado['color'] ?>">
-                        <?= $mp['stock'] ?>
+                    <span class="badge bg-<?= e($estado['color']) ?>">
+                        <?= e($mp['stock']) ?>
                     </span>
                 </div>
             <?php } ?>

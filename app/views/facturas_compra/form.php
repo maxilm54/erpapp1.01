@@ -180,6 +180,14 @@ $ocSaldo = max(0, $ocTotal - $ocFacturado);
 </form>
 
 <script>
+function escapeHtml(valor) {
+    return String(valor ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
 const base = document.getElementById('montoBase');
 const iva = document.getElementById('montoIva');
 const total = document.getElementById('montoTotal');
@@ -241,7 +249,7 @@ async function cargarOcs() {
                 <div class="form-check flex-grow-1">
                     <input class="form-check-input oc-check" type="checkbox" value="${o.id}" id="oc_${o.id}">
                     <label class="form-check-label" for="oc_${o.id}">
-                        OC #${o.id} — ${o.estado} — Total $ ${fmt(o.total_oc)}
+                        OC #${o.id} — ${escapeHtml(o.estado)} — Total $ ${fmt(o.total_oc)}
                         — facturado $ ${fmt(o.total_facturado)} — saldo $ ${fmt(saldo)}
                     </label>
                 </div>

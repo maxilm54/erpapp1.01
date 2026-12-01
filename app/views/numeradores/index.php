@@ -24,7 +24,7 @@
         <?php else: ?>
         <?php foreach ($numeradores as $n): ?>
         <tr>
-            <td><?= $n['id'] ?></td>
+            <td><?= e($n['id']) ?></td>
             <td>
                 <strong><code><?= htmlspecialchars($n['tipo']) ?></code></strong>
             </td>
@@ -47,12 +47,12 @@
                 </span>
             </td>
             <td>
-                <a href="<?= BASE_URL ?>/numeradores/edit/<?= $n['id'] ?>" class="btn btn-sm btn-outline-warning">
+                <a href="<?= BASE_URL ?>/numeradores/edit/<?= e($n['id']) ?>" class="btn btn-sm btn-outline-warning">
                     <i class="bi bi-pencil"></i>
                 </a>
-                <form method="POST" action="<?= BASE_URL ?>/numeradores/delete/<?= $n['id'] ?>" class="d-inline"
+                <form method="POST" action="<?= BASE_URL ?>/numeradores/delete/<?= e($n['id']) ?>" class="d-inline"
                       onsubmit="return confirm('Seguro que quieres eliminar este numerador?')">
-                    <input type="hidden" name="csrf_token" value="<?= $_SESSION['csrf_token'] ?? '' ?>">
+                    <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_token'] ?? '') ?>">
                     <button type="submit" class="btn btn-sm btn-outline-danger">
                         <i class="bi bi-trash"></i>
                     </button>

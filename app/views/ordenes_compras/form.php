@@ -1,4 +1,4 @@
-<h3 class="mb-3"><?= $title ?></h3>
+<h3 class="mb-3"><?= e($title) ?></h3>
 
 <form method="POST" class="card p-4" enctype="multipart/form-data">
     <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(Csrf::generate()) ?>">
@@ -7,7 +7,7 @@
         <select name="proveedor_id" class="form-select" required>
             <option value="">Seleccione proveedor</option>
             <?php foreach ($proveedores as $p): ?>
-                <option value="<?= $p['id'] ?>"
+                <option value="<?= e($p['id']) ?>"
                     <?= isset($orden) && $orden['proveedor_id']==$p['id'] ? 'selected' : '' ?>>
                     <?= htmlspecialchars($p['razon_social']) ?>
                 </option>
@@ -96,6 +96,15 @@ let itemsCache = [];
 let itemSeleccionado = null;
 let itemCount = <?= isset($detalle) && is_array($detalle) ? count($detalle) : 0 ?>;
 
+function escapeHtml(valor) {
+    return String(valor ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
 // Unidad de compra (si la MP se compra en otra unidad) y equivalencia con el stock.
 function datosUnidad(item) {
     const tipo = item.tipo || 'materia_prima';
@@ -117,7 +126,7 @@ function datosUnidad(item) {
 // 📥 Cargar items existentes al iniciar (para modo edición)
 <?php if (isset($detalle) && is_array($detalle)): ?>
 document.addEventListener('DOMContentLoaded', function() {
-    const detalleData = <?= json_encode($detalle) ?>;
+    const detalleData = <?= json_encode($detalle, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
     console.log('detalleData:', detalleData);
     detalleData.forEach(function(item) {
         agregarLineaExistente(item);
@@ -140,8 +149,8 @@ function agregarLineaExistente(item) {
     
     tr.innerHTML = `
         <td><span class="badge bg-${tipo === 'producto' ? 'info' : 'warning'}">${tipoLabel}</span></td>
-        <td>${item.nombre}</td>
-        <td>${unidad.unidad}${unidad.detalle ? '<br><small class="text-muted">' + unidad.detalle + '</small>' : ''}</td>
+        <td>${escapeHtml(item.nombre)}</td>
+        <td>${escapeHtml(unidad.unidad)}${unidad.detalle ? '<br><small class="text-muted">' + escapeHtml(unidad.detalle) + '</small>' : ''}</td>
         <td>
             <input type="number" step="${stepCantidad}" min="${minCantidad}" class="form-control cantidad-input"
                 data-index="${itemCount}" value="${item.pedida || ''}">
@@ -221,7 +230,7 @@ function mostrarResultados(items) {
             : '<span class="badge bg-warning">Materia Prima</span>';
         
         itemDiv.innerHTML = `
-            <span>${item.nombre}</span>
+            <span>${escapeHtml(item.nombre)}</span>
             ${tipoBadge}
         `;
 
@@ -267,8 +276,8 @@ function agregarLinea(item) {
     const unidad = datosUnidad(item);
     tr.innerHTML = `
         <td><span class="badge bg-${tipo === 'producto' ? 'info' : 'warning'}">${tipoLabel}</span></td>
-        <td>${item.nombre}</td>
-        <td>${unidad.unidad}${unidad.detalle ? '<br><small class="text-muted">' + unidad.detalle + '</small>' : ''}</td>
+        <td>${escapeHtml(item.nombre)}</td>
+        <td>${escapeHtml(unidad.unidad)}${unidad.detalle ? '<br><small class="text-muted">' + escapeHtml(unidad.detalle) + '</small>' : ''}</td>
         <td>
             <input type="number" step="${stepCantidad}" min="${minCantidad}" class="form-control cantidad-input" required>
         </td>

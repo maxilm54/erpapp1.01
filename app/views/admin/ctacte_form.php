@@ -47,7 +47,7 @@ $fmt = fn($v) => number_format((float)$v, 2, ',', '.');
 </div>
 <?php endif; ?>
 
-<form method="POST" action="<?= $accion ?>" class="card p-4 col-md-8 mx-auto shadow-sm">
+<form method="POST" action="<?= e($accion) ?>" class="card p-4 col-md-8 mx-auto shadow-sm">
     <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf) ?>">
 
     <div class="row g-3">

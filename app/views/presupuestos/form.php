@@ -168,7 +168,7 @@ $action = $isEdit
                             <td>
                                 <?= htmlspecialchars($item['nombre']) ?>
                                 <?php if (!empty($item['producto_id'])): ?>
-                                    <input type="hidden" name="items[<?= $idx ?>][producto_id]" value="<?= (int)$item['producto_id'] ?>">
+                                    <input type="hidden" name="items[<?= e($idx) ?>][producto_id]" value="<?= (int)$item['producto_id'] ?>">
                                 <?php else: ?>
                                     <span class="badge bg-info">Libre</span>
                                     <?php if (!empty($item['receta_id'])): ?>
@@ -176,16 +176,16 @@ $action = $isEdit
                                             <a href="<?= BASE_URL ?>/recetas/show/<?= (int)$item['receta_id'] ?>"
                                                class="badge bg-primary text-decoration-none">Receta #<?= (int)$item['receta_id'] ?></a>
                                         <?php endif; ?>
-                                        <input type="hidden" name="items[<?= $idx ?>][receta_id]" value="<?= (int)$item['receta_id'] ?>">
+                                        <input type="hidden" name="items[<?= e($idx) ?>][receta_id]" value="<?= (int)$item['receta_id'] ?>">
                                     <?php endif; ?>
-                                    <input type="hidden" name="items[<?= $idx ?>][descripcion]" value="<?= htmlspecialchars($item['descripcion'] ?? $item['nombre']) ?>">
+                                    <input type="hidden" name="items[<?= e($idx) ?>][descripcion]" value="<?= htmlspecialchars($item['descripcion'] ?? $item['nombre']) ?>">
                                 <?php endif; ?>
                             </td>
                             <td>
-                                <input type="number" step="<?= $stepCantidad ?>" min="<?= $stepCantidad ?>" name="items[<?= $idx ?>][cantidad]" value="<?= (float)$item['cantidad'] ?>" class="form-control" required>
+                                <input type="number" step="<?= e($stepCantidad) ?>" min="<?= e($stepCantidad) ?>" name="items[<?= e($idx) ?>][cantidad]" value="<?= (float)$item['cantidad'] ?>" class="form-control" required>
                             </td>
                             <td>
-                                <input type="number" step="0.01" name="items[<?= $idx ?>][precio]" value="<?= (float)$item['precio'] ?>" class="form-control" required
+                                <input type="number" step="0.01" name="items[<?= e($idx) ?>][precio]" value="<?= (float)$item['precio'] ?>" class="form-control" required
                                        <?= !empty($item['producto_id']) ? 'data-producto-id="' . (int)$item['producto_id'] . '"' : '' ?>>
                             </td>
                             <td class="text-center">

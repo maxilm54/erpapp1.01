@@ -58,7 +58,7 @@ $adjAccept = '.' . implode(',.', $adjExtensiones);
                     <tr>
                         <td>
                             <a href="<?= BASE_URL ?>/adjuntos/descargar/<?= (int)$a['id'] ?>" target="_blank">
-                                <i class="bi <?= $adjIcono ?>"></i> <?= htmlspecialchars($a['nombre_original']) ?>
+                                <i class="bi <?= e($adjIcono) ?>"></i> <?= htmlspecialchars($a['nombre_original']) ?>
                             </a>
                         </td>
                         <td class="small"><?= number_format(((int)$a['tamano']) / 1024, 0) ?> KB</td>
@@ -67,7 +67,7 @@ $adjAccept = '.' . implode(',.', $adjExtensiones);
                         <?php if (!$adjSoloLectura): ?>
                             <td class="text-end">
                                 <form method="POST" action="<?= BASE_URL ?>/adjuntos/eliminar/<?= (int)$a['id'] ?>" style="display:inline"
-                                      onsubmit="return confirm('¿Eliminar el adjunto <?= htmlspecialchars($a['nombre_original']) ?>?')">
+                                      onsubmit="return confirm(<?= js('¿Eliminar el adjunto ' . $a['nombre_original'] . '?') ?>)">
                                     <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(Csrf::generate()) ?>">
                                     <button class="btn btn-sm btn-outline-danger" title="Eliminar adjunto">
                                         <i class="bi bi-trash"></i>
@@ -82,7 +82,7 @@ $adjAccept = '.' . implode(',.', $adjExtensiones);
         <?php endif; ?>
 
         <?php if (!$adjSoloLectura): ?>
-            <form method="POST" action="<?= BASE_URL ?>/adjuntos/subir/<?= $adjModulo ?>/<?= $adjDocId ?>"
+            <form method="POST" action="<?= BASE_URL ?>/adjuntos/subir/<?= e($adjModulo) ?>/<?= e($adjDocId) ?>"
                   enctype="multipart/form-data" class="d-flex gap-2 align-items-center">
                 <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(Csrf::generate()) ?>">
                 <input type="file" class="form-control form-control-sm" name="archivos[]" multiple

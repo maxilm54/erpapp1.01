@@ -13,7 +13,7 @@
             </div>
             <div class="card-body">
                 <form method="POST" action="<?= BASE_URL ?>/empresa/update" enctype="multipart/form-data">
-                    <input type="hidden" name="csrf_token" value="<?= $csrf ?>">
+                    <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf) ?>">
 
                     <div class="mb-3">
                         <label for="nombre" class="form-label">Nombre de la Empresa</label>
@@ -92,7 +92,7 @@
                         <span class="badge bg-secondary">Inactivo</span>
                     <?php endif; ?>
                 </p>
-                <p><strong>Creado:</strong> <?= $tenant['created_at'] ?></p>
+                <p><strong>Creado:</strong> <?= e($tenant['created_at']) ?></p>
 
                 <?php if (!empty($empresaConfig['logo_file'])): ?>
                     <hr>

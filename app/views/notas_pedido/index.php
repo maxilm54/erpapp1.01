@@ -30,7 +30,7 @@
                 <td><?= (int)$n['id'] ?></td>
                 <td><?= htmlspecialchars($n['razon_social']) ?></td>
                 <td>
-                    <span class="badge bg-<?= $badgeEstado ?>"><?= htmlspecialchars($n['estado']) ?></span>
+                    <span class="badge bg-<?= e($badgeEstado) ?>"><?= htmlspecialchars($n['estado']) ?></span>
                     <?php if (!empty($n['produccion_pendiente'])): ?>
                         <span class="badge bg-warning text-dark">Producción</span>
                     <?php endif; ?>

@@ -24,7 +24,7 @@ $metodos = [
     <?php
     $estadoInfo = $estados[$devolucion['estado']] ?? [$devolucion['estado'], 'secondary'];
     ?>
-    <span class="badge bg-<?= $estadoInfo[1] ?> fs-6"><?= e($estadoInfo[0]) ?></span>
+    <span class="badge bg-<?= e($estadoInfo[1]) ?> fs-6"><?= e($estadoInfo[0]) ?></span>
 
     <?php if ($devolucion['estado'] !== 'ANULADA'): ?>
         <a href="<?= BASE_URL ?>/devoluciones/anular/<?= (int)$devolucion['id'] ?>"
@@ -152,7 +152,7 @@ $metodos = [
                 <tr>
                     <td class="text-muted"><?= $i++ ?></td>
                     <td><?= htmlspecialchars($item['producto_nombre']) ?></td>
-                    <td><span class="badge bg-<?= $condInfo[1] ?>"><?= e($condInfo[0]) ?></span></td>
+                    <td><span class="badge bg-<?= e($condInfo[1]) ?>"><?= e($condInfo[0]) ?></span></td>
                     <td class="text-end"><?= number_format($cant, 2) ?></td>
                     <td class="text-end"><?= number_format((float)$item['cantidad_reingresa'], 2) ?></td>
                     <td class="text-end"><?= number_format((float)$item['cantidad_descarta'], 2) ?></td>
@@ -192,7 +192,7 @@ $metodos = [
                 $metInfo = $metodos[$r['metodo']] ?? [$r['metodo'], 'secondary'];
             ?>
                 <tr>
-                    <td><span class="badge bg-<?= $metInfo[1] ?>"><?= e($metInfo[0]) ?></span></td>
+                    <td><span class="badge bg-<?= e($metInfo[1]) ?>"><?= e($metInfo[0]) ?></span></td>
                     <td class="text-end fw-bold">$ <?= number_format((float)$r['monto'], 2, ',', '.') ?></td>
                     <td><?= htmlspecialchars($r['caja_nombre'] ?? '-') ?></td>
                     <td><?= htmlspecialchars($r['observaciones'] ?? '-') ?></td>

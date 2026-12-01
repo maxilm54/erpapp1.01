@@ -68,7 +68,7 @@ $totalDevoluciones = array_sum(array_column($ventas, 'devoluciones'));
                 <tbody>
                     <?php foreach ($ventas as $v): ?>
                     <tr>
-                        <td><strong>#<?= $v['remito_id'] ?></strong></td>
+                        <td><strong>#<?= e($v['remito_id']) ?></strong></td>
                         <td><?= htmlspecialchars($v['cliente']) ?></td>
                         <td><?= date('d/m/Y', strtotime($v['fecha'])) ?></td>
                         <td class="text-end">$ <?= number_format($v['monto_total'], 2, ',', '.') ?></td>
@@ -78,13 +78,13 @@ $totalDevoluciones = array_sum(array_column($ventas, 'devoluciones'));
                         <td class="text-center">
                             <?php if ($v['saldo_pendiente'] > 0.01): ?>
                             <button type="button" class="btn btn-sm btn-success btn-cobrar"
-                                    data-remito-id="<?= $v['remito_id'] ?>"
-                                    data-cliente-id="<?= $v['cliente_id'] ?>"
+                                    data-remito-id="<?= e($v['remito_id']) ?>"
+                                    data-cliente-id="<?= e($v['cliente_id']) ?>"
                                     data-cliente-nombre="<?= htmlspecialchars($v['cliente']) ?>"
-                                    data-monto-total="<?= $v['monto_total'] ?>"
-                                    data-pagado="<?= $v['pagado'] ?>"
-                                    data-saldo="<?= $v['saldo_pendiente'] ?>"
-                                    data-fecha="<?= $v['fecha'] ?>">
+                                    data-monto-total="<?= e($v['monto_total']) ?>"
+                                    data-pagado="<?= e($v['pagado']) ?>"
+                                    data-saldo="<?= e($v['saldo_pendiente']) ?>"
+                                    data-fecha="<?= e($v['fecha']) ?>">
                                 <i class="bi bi-cash"></i> Cobrar
                             </button>
                             <?php else: ?>
@@ -188,7 +188,7 @@ $totalDevoluciones = array_sum(array_column($ventas, 'devoluciones'));
                             <select id="modalCajaBanco" name="caja_banco_id" class="form-select">
                                 <option value="">Sin asignar</option>
                                 <?php foreach ($cajas as $cb): ?>
-                                    <option value="<?= $cb['id'] ?>"><?= htmlspecialchars($cb['nombre']) ?> (<?= number_format((float)$cb['saldo_actual'], 2, ',', '.') ?>)</option>
+                                    <option value="<?= e($cb['id']) ?>"><?= htmlspecialchars($cb['nombre']) ?> (<?= number_format((float)$cb['saldo_actual'], 2, ',', '.') ?>)</option>
                                 <?php endforeach; ?>
                             </select>
                         </div>

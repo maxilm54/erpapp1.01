@@ -1,4 +1,4 @@
-<h4 class="mb-3"><?= $title ?></h4>
+<h4 class="mb-3"><?= e($title) ?></h4>
 <form method="POST" class="card p-4 col-md-6 mx-auto shadow">
     <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf) ?>">
 

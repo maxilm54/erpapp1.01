@@ -3,7 +3,7 @@
         <div class="card bg-primary text-white">
             <div class="card-body">
                 <h6 class="card-title"><i class="bi bi-building"></i> Empresas</h6>
-                <h2 class="mb-0"><?= $totalTenants ?></h2>
+                <h2 class="mb-0"><?= e($totalTenants) ?></h2>
             </div>
         </div>
     </div>
@@ -11,7 +11,7 @@
         <div class="card bg-success text-white">
             <div class="card-body">
                 <h6 class="card-title"><i class="bi bi-people"></i> Usuarios</h6>
-                <h2 class="mb-0"><?= $totalUsers ?></h2>
+                <h2 class="mb-0"><?= e($totalUsers) ?></h2>
             </div>
         </div>
     </div>
@@ -68,7 +68,7 @@
                                 <?php endif; ?>
                             </td>
                             <td>
-                                <a href="<?= BASE_URL ?>/admin/show/<?= $t['id'] ?>" class="btn btn-sm btn-outline-primary">
+                                <a href="<?= BASE_URL ?>/admin/show/<?= e($t['id']) ?>" class="btn btn-sm btn-outline-primary">
                                     <i class="bi bi-eye"></i>
                                 </a>
                             </td>

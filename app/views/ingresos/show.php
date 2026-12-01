@@ -2,11 +2,11 @@
 
 <div class="card mb-3">
     <div class="card-body">
-        <p><strong>Proveedor:</strong> <?= $ingreso['proveedor'] ?></p>
-        <p><strong>Remito:</strong> <?= $ingreso['remito'] ?></p>
+        <p><strong>Proveedor:</strong> <?= e($ingreso['proveedor']) ?></p>
+        <p><strong>Remito:</strong> <?= e($ingreso['remito']) ?></p>
         <p><strong>Fecha:</strong> <?= date('d/m/Y', strtotime($ingreso['fecha'])) ?></p>
-        <p><strong>Orden:</strong> OC-<?= $ingreso['orden_compra_id'] ?></p>
-        <p><strong>Ingreso:</strong> #-<?= $ingreso['ing_num_indicador'] ?></p>
+        <p><strong>Orden:</strong> OC-<?= (int)$ingreso['orden_compra_id'] ?></p>
+        <p><strong>Ingreso:</strong> #-<?= e($ingreso['ing_num_indicador']) ?></p>
     </div>
 </div>
 <div class="table-scroll mt-3">
@@ -17,7 +17,7 @@
                 <th>Unidad</th>
                 <th>Pedida</th>
                 <th>Ingresado</th>
-                <th>Ingreso OC-<?= $ingreso['orden_compra_id'] ?> Ing #-<?=$ingreso['ing_num_indicador'] ?></th>
+                <th>Ingreso OC-<?= (int)$ingreso['orden_compra_id'] ?> Ing #-<?= e($ingreso['ing_num_indicador']) ?></th>
                 <th>Faltante</th>
             </tr>
         </thead>
@@ -26,7 +26,7 @@
             $i=0;
             foreach ($ingreso['detalle'] as $d): ?>
             <tr>
-                <td><?= $d['nombre'] ?></td>
+                <td><?= e($d['nombre']) ?></td>
                 <td><?= htmlspecialchars($d['nombre_medida'] ?? '') ?></td>
                 <td><?= number_format($d['pedida'],2,',','.') ?></td>
                 <td><?= number_format(($faltante[$i]['total_cantidad'] ?? '0.000'),3,',','.') ?></td>

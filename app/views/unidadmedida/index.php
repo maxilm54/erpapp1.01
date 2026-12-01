@@ -1,5 +1,5 @@
 <div class="d-flex justify-content-between mb-3">
-    <h3><?= $title ?></h3>
+    <h3><?= e($title) ?></h3>
     <a href="<?= BASE_URL ?>/unidadmedida/create" class="btn btn-primary">Nueva Unidad de Medida</a>
 </div>
 

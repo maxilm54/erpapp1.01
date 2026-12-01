@@ -45,7 +45,7 @@
                             ? 'success'
                             : ($p['estado'] === 'ANULADO' ? 'danger' : 'secondary');
                         ?>
-                        <span class="badge bg-<?= $badgeEstado ?>">
+                        <span class="badge bg-<?= e($badgeEstado) ?>">
                             <?= e($p['estado']) ?>
                         </span>
                     </td>

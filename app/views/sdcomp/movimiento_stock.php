@@ -1,10 +1,10 @@
 <?php $esVenta = $mov['tipo'] === 'VENTA'; ?>
 
-<h4><i class="bi bi-boxes"></i> Registrar <?= $esVenta ? 'Salida' : 'Entrada' ?> de Mercaderia - Comprobante #<?= $mov['id'] ?></h4>
+<h4><i class="bi bi-boxes"></i> Registrar <?= $esVenta ? 'Salida' : 'Entrada' ?> de Mercaderia - Comprobante #<?= (int)$mov['id'] ?></h4>
 <hr>
 
 <?php if (!empty($_SESSION['error'])): ?>
-<div class="alert alert-danger"><?= $_SESSION['error']; unset($_SESSION['error']); ?></div>
+<div class="alert alert-danger"><?= e($_SESSION['error']); unset($_SESSION['error']); ?></div>
 <?php endif; ?>
 
 <div class="row">
@@ -14,7 +14,7 @@
                 <table class="table table-sm table-borderless mb-0">
                     <tr><td class="text-muted" style="width:140px">Tipo</td><td><span class="badge <?= $esVenta ? 'bg-info' : 'bg-warning text-dark' ?>"><?= $esVenta ? 'Salida' : 'Entrada' ?></span></td></tr>
                     <tr><td class="text-muted">Cliente/Prov.</td><td><?= htmlspecialchars($mov['razon_social'] ?? '-') ?></td></tr>
-                    <tr><td class="text-muted">Estado</td><td><?= $mov['estado'] ?></td></tr>
+                    <tr><td class="text-muted">Estado</td><td><?= e($mov['estado']) ?></td></tr>
                 </table>
             </div>
         </div>
@@ -62,29 +62,29 @@
                             $pendiente = max(0, $cantOriginal - $yaReg);
                             $completo = $pendiente <= 0;
                         ?>
-                        <tr id="row-<?= $idx ?>" data-pendiente="<?= $pendiente ?>">
+                        <tr id="row-<?= e($idx) ?>" data-pendiente="<?= e($pendiente) ?>">
                             <td><?= $idx + 1 ?></td>
-                            <td><span class="badge <?= $tipoClass ?>"><?= $tipoLabel ?></span></td>
+                            <td><span class="badge <?= e($tipoClass) ?>"><?= e($tipoLabel) ?></span></td>
                             <td>
                                 <?= htmlspecialchars($d['item_nombre'] ?? $d['descripcion'] ?? 'Sin nombre') ?>
-                                <input type="hidden" name="items[<?= $idx ?>][producto_id]" value="<?= $d['producto_id'] ?? '' ?>">
-                                <input type="hidden" name="items[<?= $idx ?>][materia_prima_id]" value="<?= $d['materia_prima_id'] ?? '' ?>">
-                                <input type="hidden" name="items[<?= $idx ?>][tipo_item]" value="<?= $tipoItem ?>">
-                                <input type="hidden" name="items[<?= $idx ?>][item_nombre]" value="<?= htmlspecialchars($d['item_nombre'] ?? $d['descripcion'] ?? 'Item') ?>">
+                                <input type="hidden" name="items[<?= (int)$idx ?>][producto_id]" value="<?= !empty($d['producto_id']) ? (int)$d['producto_id'] : '' ?>">
+                                <input type="hidden" name="items[<?= (int)$idx ?>][materia_prima_id]" value="<?= !empty($d['materia_prima_id']) ? (int)$d['materia_prima_id'] : '' ?>">
+                                <input type="hidden" name="items[<?= (int)$idx ?>][tipo_item]" value="<?= e($tipoItem) ?>">
+                                <input type="hidden" name="items[<?= e($idx) ?>][item_nombre]" value="<?= htmlspecialchars($d['item_nombre'] ?? $d['descripcion'] ?? 'Item') ?>">
                             </td>
                             <td class="text-end"><?= number_format($cantOriginal, 2, ',', '.') ?></td>
                             <td class="text-end"><?= number_format($yaReg, 2, ',', '.') ?></td>
-                            <td class="text-end pendiente-display" id="pendiente-<?= $idx ?>"><?= number_format($pendiente, 2, ',', '.') ?></td>
+                            <td class="text-end pendiente-display" id="pendiente-<?= e($idx) ?>"><?= number_format($pendiente, 2, ',', '.') ?></td>
                             <td>
                                 <?php if ($completo): ?>
                                 <span class="badge bg-success w-100">Agotado</span>
-                                <input type="hidden" name="items[<?= $idx ?>][cantidad]" value="0">
+                                <input type="hidden" name="items[<?= e($idx) ?>][cantidad]" value="0">
                                 <?php else: ?>
-                                <input type="number" name="items[<?= $idx ?>][cantidad]"
+                                <input type="number" name="items[<?= e($idx) ?>][cantidad]"
                                        class="form-control form-control-sm text-end input-cantidad"
-                                       step="0.01" min="0" max="<?= $pendiente ?>"
-                                       value="<?= $pendiente ?>"
-                                       data-idx="<?= $idx ?>" data-pendiente="<?= $pendiente ?>"
+                                       step="0.01" min="0" max="<?= e($pendiente) ?>"
+                                       value="<?= e($pendiente) ?>"
+                                       data-idx="<?= e($idx) ?>" data-pendiente="<?= e($pendiente) ?>"
                                        oninput="actualizarPendiente(this)" required>
                                 <?php endif; ?>
                             </td>
@@ -109,11 +109,11 @@
         <button type="submit" class="btn btn-success">
             <i class="bi bi-boxes"></i> Registrar Movimiento de Stock
         </button>
-        <a href="<?= BASE_URL ?>/sdcomp/show/<?= $mov['id'] ?>" class="btn btn-secondary">Cancelar</a>
+        <a href="<?= BASE_URL ?>/sdcomp/show/<?= (int)$mov['id'] ?>" class="btn btn-secondary">Cancelar</a>
     </div>
     <?php else: ?>
     <div class="col-12">
-        <a href="<?= BASE_URL ?>/sdcomp/show/<?= $mov['id'] ?>" class="btn btn-secondary">Volver</a>
+        <a href="<?= BASE_URL ?>/sdcomp/show/<?= (int)$mov['id'] ?>" class="btn btn-secondary">Volver</a>
     </div>
     <?php endif; ?>
 </form>

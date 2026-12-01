@@ -20,7 +20,7 @@
                     <?php foreach ($tenants as $t): ?>
                     <label class="list-group-item list-group-item-action d-flex justify-content-between align-items-center">
                         <div>
-                            <input type="radio" name="tenant_id" value="<?= $t['id'] ?>" required
+                            <input type="radio" name="tenant_id" value="<?= e($t['id']) ?>" required
                                    class="form-check-input me-2">
                             <strong><?= htmlspecialchars($t['nombre']) ?></strong>
                             <br>

@@ -14,9 +14,9 @@ $tipoLabels = [
 </div>
 
 <div class="d-flex justify-content-between align-items-center mb-3">
-    <h3><i class="bi bi-journal-text"></i> Asiento #<?= $asiento['numero'] ?></h3>
+    <h3><i class="bi bi-journal-text"></i> Asiento #<?= e($asiento['numero']) ?></h3>
     <div>
-        <span class="badge <?= $tipoLabels[$asiento['tipo']] ?? 'bg-secondary' ?> fs-6"><?= $asiento['tipo'] ?></span>
+        <span class="badge <?= $tipoLabels[$asiento['tipo']] ?? 'bg-secondary' ?> fs-6"><?= e($asiento['tipo']) ?></span>
         <?php if ($asiento['tipo'] !== 'AJUSTE'): ?>
         <form method="POST" action="<?= BASE_URL ?>/contabilidad/asiento-anular/<?= e($asiento['id']) ?>" class="d-inline ms-2"
               onsubmit="return confirm('¿Anular este asiento? Se generará un asiento inverso.')">
@@ -34,7 +34,7 @@ $tipoLabels = [
                 <div class="row mb-3">
                     <div class="col-md-4"><strong>Fecha:</strong> <?= date('d/m/Y', strtotime($asiento['fecha'])) ?></div>
                     <div class="col-md-4"><strong>Registrado por:</strong> <?= htmlspecialchars($asiento['usuario_nombre']) ?></div>
-                    <div class="col-md-4"><strong>Creado:</strong> <?= $asiento['created_at'] ?></div>
+                    <div class="col-md-4"><strong>Creado:</strong> <?= e($asiento['created_at']) ?></div>
                 </div>
                 <div class="mb-3">
                     <strong>Descripción:</strong><br>

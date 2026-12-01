@@ -1,4 +1,4 @@
-<h3><?= $title ?></h3>
+<h3><?= e($title) ?></h3>
 
 <?php if ($transferencia['estado'] === 'ANULADA'): ?>
 <div class="alert alert-danger">Esta transferencia fue anulada.</div>
@@ -11,7 +11,7 @@
 <?php else: ?>
 <div class="alert alert-success">
     <i class="bi bi-check-circle"></i> <strong>COMPLETADA</strong> — Mercadería acreditada en destino
-    <?= $transferencia['recibida_at'] ? 'el ' . $transferencia['recibida_at'] : '' ?>.
+    <?= $transferencia['recibida_at'] ? 'el ' . e($transferencia['recibida_at']) : '' ?>.
 </div>
 <?php endif; ?>
 
@@ -41,7 +41,7 @@
     <div class="row mt-3">
         <div class="col-md-4">
             <label class="form-label fw-bold">Fecha</label>
-            <div><?= $transferencia['created_at'] ?> (<?= htmlspecialchars($transferencia['usuario']) ?>)</div>
+            <div><?= e($transferencia['created_at']) ?> (<?= htmlspecialchars($transferencia['usuario']) ?>)</div>
         </div>
         <div class="col-md-4">
             <label class="form-label fw-bold">Recibida</label>

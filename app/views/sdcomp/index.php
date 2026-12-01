@@ -29,11 +29,11 @@
             </div>
             <div class="col-auto">
                 <label class="form-label mb-0 small">Desde</label>
-                <input type="date" name="fecha_desde" class="form-control form-control-sm" value="<?= $filtros['fecha_desde'] ?? '' ?>">
+                <input type="date" name="fecha_desde" class="form-control form-control-sm" value="<?= e($filtros['fecha_desde'] ?? '') ?>">
             </div>
             <div class="col-auto">
                 <label class="form-label mb-0 small">Hasta</label>
-                <input type="date" name="fecha_hasta" class="form-control form-control-sm" value="<?= $filtros['fecha_hasta'] ?? '' ?>">
+                <input type="date" name="fecha_hasta" class="form-control form-control-sm" value="<?= e($filtros['fecha_hasta'] ?? '') ?>">
             </div>
             <div class="col-auto">
                 <label class="form-label mb-0 small">Buscar</label>
@@ -76,7 +76,7 @@
                 $esVenta = $m['tipo'] === 'VENTA';
             ?>
             <tr>
-                <td><?= $m['id'] ?></td>
+                <td><?= (int)$m['id'] ?></td>
                 <td><?= date('d/m/Y H:i', strtotime($m['created_at'])) ?></td>
                 <td>
                     <span class="badge <?= $esVenta ? 'bg-info' : 'bg-warning text-dark' ?>">
@@ -101,12 +101,12 @@
                     ];
                     $badge = $estados[$m['estado']] ?? 'bg-secondary';
                     ?>
-                    <span class="badge <?= $badge ?>"><?= $estadoLabel ?></span>
+                    <span class="badge <?= e($badge) ?>"><?= e($estadoLabel) ?></span>
                 </td>
-                <td class="text-center"><?= $m['cantidad_pagos'] ?></td>
+                <td class="text-center"><?= e($m['cantidad_pagos']) ?></td>
                 <td><?= htmlspecialchars($m['usuario_nombre']) ?></td>
                 <td>
-                    <a href="<?= BASE_URL ?>/sdcomp/show/<?= $m['id'] ?>" class="btn btn-outline-primary btn-sm" title="Ver">
+                    <a href="<?= BASE_URL ?>/sdcomp/show/<?= (int)$m['id'] ?>" class="btn btn-outline-primary btn-sm" title="Ver">
                         <i class="bi bi-eye"></i>
                     </a>
                 </td>

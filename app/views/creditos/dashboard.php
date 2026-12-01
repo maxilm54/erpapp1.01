@@ -67,9 +67,9 @@
             <tbody>
                 <?php foreach ($proximas as $p): ?>
                 <tr>
-                    <td>#<?= $p['credito_id'] ?></td>
+                    <td>#<?= e($p['credito_id']) ?></td>
                     <td><?= htmlspecialchars($p['entidad']) ?></td>
-                    <td><?= $p['numero_cuota'] ?></td>
+                    <td><?= e($p['numero_cuota']) ?></td>
                     <td>$ <?= number_format($p['monto'], 2, ',', '.') ?></td>
                     <td>
                         <?php
@@ -80,13 +80,13 @@
                         if ($venc < $hoy) $clase = 'text-danger fw-bold';
                         elseif ($dias <= 7) $clase = 'text-warning fw-bold';
                         ?>
-                        <span class="<?= $clase ?>"><?= date('d/m/Y', strtotime($p['fecha_vencimiento'])) ?></span>
+                        <span class="<?= e($clase) ?>"><?= date('d/m/Y', strtotime($p['fecha_vencimiento'])) ?></span>
                         <?php if ($venc < $hoy): ?>
                             <small class="text-danger">(Vencida)</small>
                         <?php endif; ?>
                     </td>
                     <td>
-                        <a href="<?= BASE_URL ?>/creditos/show/<?= $p['credito_id'] ?>" class="btn btn-sm btn-outline-primary">
+                        <a href="<?= BASE_URL ?>/creditos/show/<?= e($p['credito_id']) ?>" class="btn btn-sm btn-outline-primary">
                             <i class="bi bi-eye"></i> Ver
                         </a>
                     </td>

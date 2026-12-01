@@ -15,18 +15,18 @@ $cpValores = is_array($cpValores ?? null) ? $cpValores : [];
             $cpTipo  = $cp['tipo'] ?? 'texto';
         ?>
         <div class="col-md-4">
-            <label class="form-label" for="cp_campo_<?= $cpId ?>"><?= htmlspecialchars($cp['nombre']) ?></label>
+            <label class="form-label" for="cp_campo_<?= e($cpId) ?>"><?= htmlspecialchars($cp['nombre']) ?></label>
             <?php if ($cpTipo === 'numero'): ?>
-                <input type="number" step="any" id="cp_campo_<?= $cpId ?>"
-                       name="campos_cp[<?= $cpId ?>]" value="<?= htmlspecialchars($cpValor) ?>"
+                <input type="number" step="any" id="cp_campo_<?= e($cpId) ?>"
+                       name="campos_cp[<?= e($cpId) ?>]" value="<?= htmlspecialchars($cpValor) ?>"
                        class="form-control">
             <?php elseif ($cpTipo === 'fecha'): ?>
-                <input type="date" id="cp_campo_<?= $cpId ?>"
-                       name="campos_cp[<?= $cpId ?>]" value="<?= htmlspecialchars($cpValor) ?>"
+                <input type="date" id="cp_campo_<?= e($cpId) ?>"
+                       name="campos_cp[<?= e($cpId) ?>]" value="<?= htmlspecialchars($cpValor) ?>"
                        class="form-control">
             <?php else: ?>
-                <input type="text" id="cp_campo_<?= $cpId ?>"
-                       name="campos_cp[<?= $cpId ?>]" value="<?= htmlspecialchars($cpValor) ?>"
+                <input type="text" id="cp_campo_<?= e($cpId) ?>"
+                       name="campos_cp[<?= e($cpId) ?>]" value="<?= htmlspecialchars($cpValor) ?>"
                        class="form-control" maxlength="255">
             <?php endif; ?>
         </div>

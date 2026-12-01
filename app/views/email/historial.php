@@ -2,7 +2,7 @@
 <hr>
 
 <?php if (!empty($_SESSION['success'])): ?>
-<div class="alert alert-success"><?= $_SESSION['success']; unset($_SESSION['success']); ?></div>
+<div class="alert alert-success"><?= e($_SESSION['success']); unset($_SESSION['success']); ?></div>
 <?php endif; ?>
 
 <!-- Filtros -->
@@ -14,7 +14,7 @@
                 <select name="tipo" class="form-select form-select-sm">
                     <option value="">Todos</option>
                     <?php foreach ($tipos as $key => $label): ?>
-                        <option value="<?= $key ?>" <?= ($filtros['tipo'] ?? '') === $key ? 'selected' : '' ?>><?= $label ?></option>
+                        <option value="<?= e($key) ?>" <?= ($filtros['tipo'] ?? '') === $key ? 'selected' : '' ?>><?= e($label) ?></option>
                     <?php endforeach; ?>
                 </select>
             </div>
@@ -81,7 +81,7 @@
                             default => 'bg-dark'
                         };
                         ?>
-                        <span class="badge <?= $badgeClass ?>"><?= $e['tipo'] ?></span>
+                        <span class="badge <?= e($badgeClass) ?>"><?= e($e['tipo']) ?></span>
                     </td>
                     <td class="small"><?= htmlspecialchars($e['email_destino']) ?></td>
                     <td class="small"><?= htmlspecialchars($e['asunto']) ?></td>

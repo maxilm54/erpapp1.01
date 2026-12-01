@@ -56,13 +56,13 @@ $formatearFecha = function (int $ts): string {
     foreach ($opciones as $op):
     ?>
     <div class="col-md-4">
-        <div class="card h-100 <?= $op[3] ?>">
+        <div class="card h-100 <?= e($op[3]) ?>">
             <div class="card-body">
-                <h5 class="card-title"><i class="bi <?= $op[1] ?>"></i> <?= $op[2] ?></h5>
+                <h5 class="card-title"><i class="bi <?= e($op[1]) ?>"></i> <?= e($op[2]) ?></h5>
                 <p class="card-text small text-muted"><?= $op[4] ?></p>
                 <form method="POST" action="<?= BASE_URL ?>/admin/backups-ejecutar">
                     <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(Csrf::generate()) ?>">
-                    <input type="hidden" name="modo" value="<?= $op[0] ?>">
+                    <input type="hidden" name="modo" value="<?= e($op[0]) ?>">
                     <button type="submit" class="btn btn-outline-primary w-100"
                             <?= empty($problemas) ? '' : 'disabled' ?>
                             onclick="return confirm('Se genera una copia de las bases ahora. Continuar?')">
@@ -121,7 +121,7 @@ $formatearFecha = function (int $ts): string {
                         <td class="text-end">
                             <form method="POST" action="<?= BASE_URL ?>/admin/backups-delete/<?= urlencode($r['nombre']) ?>"
                                   class="d-inline"
-                                  onsubmit="return confirm('Se elimina el respaldo <?= htmlspecialchars($r['nombre']) ?>. No se puede deshacer. Continuar?')">
+                                  onsubmit="return confirm(<?= js('Se elimina el respaldo ' . $r['nombre'] . '. No se puede deshacer. Continuar?') ?>)">
                                 <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(Csrf::generate()) ?>">
                                 <button type="submit" class="btn btn-sm btn-outline-danger" title="Eliminar respaldo">
                                     <i class="bi bi-trash"></i>
@@ -155,7 +155,7 @@ $formatearFecha = function (int $ts): string {
                         <span class="text-muted ms-1"><?= htmlspecialchars($meta['descripcion']) ?></span>
                     </span>
                     <span class="badge bg-<?= $meta['tipo'] === 'MASTER' ? 'primary' : 'success' ?>">
-                        <?= $meta['tipo'] ?>
+                        <?= e($meta['tipo']) ?>
                     </span>
                 </li>
                 <?php endforeach; ?>

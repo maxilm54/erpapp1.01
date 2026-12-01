@@ -252,13 +252,15 @@ Se quitaron los `use function Safe\error_log;` de `Cliente`, `Cuentacorrientecli
 - **Validaciones del remito:** `create($npId)` valida primero que la NP exista, luego cliente activo y estado APROBADA, antes de acceder a sus datos. Se quitaron logs de `$np`/`$_POST` completos.
 - Verificado local: OC 8 renderiza; OC 999999 redirige con warning; el formulario de remito de la NP 11 renderiza un token de 64 caracteres. Request completo de `/ordenescompra`: DmTech 19 filas (incluye la OC 29), Pistachos 6 filas y Gefamec estado vacío; `/proveedores`, `/materiasprimas` y `/listasprecios` sin warnings.
 
-### 30/11/2026 — Fase 1.4 XSS en remitos, NP, presupuestos, devoluciones, PDFs y mails
+### 30/11/2026 — Fase 1.4 XSS: barrido completo y normalización
 
-- Se escaparon con `e()`/`htmlspecialchars()` los datos de usuario en las vistas de remitos, notas de pedido, presupuestos y devoluciones; `nl2br(e())` en observaciones de NP.
-- Se agregó escape para JavaScript (`escHtml`, `escAttr`) en los formularios con `innerHTML` y `JSON_HEX_*` en los arrays inyectados en `<script>`.
-- PDFs y mails: logo/empresa/cliente/números escapados; IDs de URL casteados a `(int)`.
-- Evidencia: payloads `<script>…</script><img …>` sin salida cruda en NP/presupuesto/devolución/PDFs/mails; 27 scripts inline con `node --check`; `php -l` sin errores; requests completos de los módulos sin warnings.
-- Archivos principales: `views/remitos_salida/*`, `views/notas_pedido/*`, `views/presupuestos/*`, `views/devoluciones/*`, `views/pdf/*`, `views/mails/*`, `docs/registro-acciones-seguridad.md`.
+- Se escaparon con `e()`/`htmlspecialchars()` las salidas simples de todas las vistas (clientes, proveedores, productos, materias primas, ingresos, gastos, cobros, cheques, cta cte, contabilidad, producción, recetas, stock, admin, etc.), además de remitos, NP, presupuestos, devoluciones, PDFs y mails.
+- Se agregó el helper `js($dato)` para JavaScript dentro de atributos HTML (`onclick`, `onsubmit`, confirmaciones, modales y JSON de cuentas/impuestos). En bloques `<script>` se usan `json_encode` + `JSON_HEX_*`.
+- Se escaparon los mensajes flash directos de `$_SESSION`; los logos de PDFs/mails y todos los campos de empresa/cliente también.
+- Se normalizaron IDs a `(int)`, importes/cantidades a `(float)` y fechas con `date()`/`e()`; las clases CSS usan mapas estáticos. `$op[4]` en `admin/backups.php` es la única variable con HTML intencional.
+- Nuevo guardia: `php app/helpers/check_escaping.php` (188 vistas, 0 hallazgos). Es una heurística para salidas simples; las expresiones complejas y los bloques JS se revisan a mano.
+- Evidencia: payloads `<script>…</script><img …>` sin salida cruda en NP/presupuesto/devolución/PDFs/mails; `php -l` en 136 archivos sin errores; smoke test de más de 100 rutas tenant/admin con 0 fatales, 0 warnings nuevos y 0 etiquetas HTML escapadas; scripts inline con `node --check`.
+- Archivos principales: `app/helpers/validationHelper.php`, `app/helpers/check_escaping.php`, `views/*` y `docs/registro-acciones-seguridad.md`.
 
 ---
 
@@ -266,7 +268,7 @@ Se quitaron los `use function Safe\error_log;` de `Cliente`, `Cuentacorrientecli
 
 **Fase 0 cerrada el 29/11/2026 (8/8).**
 
-Últimos cambios pendientes de desplegar: **Fase 1.4 (XSS en remitos/NP/presupuestos/devoluciones/PDFs/mails)**. El fix de listados/OC y el RBAC ya están en `desarrollo` y verificados en producción.
+Últimos cambios pendientes de desplegar: **Fase 1.4 (barrido XSS completo + `js()` + guardia de escaping)**. El fix de listados/OC y el RBAC ya están en `desarrollo` y verificados en producción.
 
 1. **Backup** de la master y los tenants.
 2. **Pull + `composer install`** (en producción ya está: dompdf 3.1.6 / phpspreadsheet 5.12.0).
@@ -366,21 +368,23 @@ Si los tres casos funcionan, la baja de usuarios queda cerrada.
 - **Verificación local:** migraciones aplicadas en `app_master` + 3 tenants; roles sembrados (ADMIN/GERENTE 78/USUARIO 89/VISITOR 21 permisos); pruebas ADMIN/USUARIO/GERENTE/VISITOR y rol custom (crear presupuestos sin aprobar, remitir sin editar NP, sin usuarios/roles); menú filtrado por rol; `php -l` en **318 archivos, 0 errores**.
 - **Pendiente:** desplegar y correr las migraciones 053/007 en producción; probar con usuarios reales.
 
-### 1.4 XSS en remitos, NP, presupuestos, devoluciones, PDFs y mails — ✅ código listo (30/11/2026)
+### 1.4 XSS: barrido completo y normalización de salidas — ✅ código listo (30/11/2026)
 
-- **Salidas PHP:** se escaparon con `e()`/`htmlspecialchars()` nombres de cliente/proveedor/producto, CUIT, direcciones, emails, usuarios, observaciones, motivos, estados y números en `remitos_salida/{form,form_manual,index,show}`, `notas_pedido/{form,index,show,anular}`, `presupuestos/{form,index,show}` y `devoluciones/{form,index,show,anular}`. En la NP, las observaciones ahora usan `nl2br(e(...))`.
-- **IDs y clases:** los IDs que van a URLs/atributos se castean a `(int)` y los importes/cantidades a `(float)`; las clases CSS que dependen de estados usan mapas estáticos con fallback escapado.
-- **JavaScript:** `remitos_salida/form_manual` incorporó `escAttr()` para valores de atributos y usa `escHtml()` para contenido; `notas_pedido/form` y `presupuestos/form` escapan nombres/SKU/nomenclador antes de `innerHTML`. Los arrays que se inyectan en `<script>` (`PRODUCTOS`, `NOMENCLADORES`, `PRECIOS_LISTAS`) usan `JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT`.
-- **PDFs y mails:** se escaparon logo, empresa, cliente, remito, números y campos de devolución en `views/pdf/{remito_salida,nota_pedido,presupuesto,devolucion,sdcomp_movimiento,ctacte_deuda,ctacte_pago}` y `views/mails/{remito,devolucion,pago,ctacte_deuda,ctacte_pago}`.
-- **Verificación local:** payloads `<script>alert(1)</script><img src=x onerror=alert(2)>` renderizados en NP, presupuesto, devolución, PDFs y mails: **sin salida cruda**; 27 scripts inline pasaron `node --check`; requests completos de listados/formularios sin errores; `php -l` sin errores en los archivos tocados.
-- **Fuera del alcance de 1.4:** el scanner encontró expresiones sin escapar en ABMs de productos/materias primas, ingresos, cobros, cta cte y contabilidad. Quedan para un barrido posterior (no se tocaron en este ítem para no mezclar alcances).
+- **Salidas PHP:** todas las salidas simples de datos en HTML pasan por `e()` (o `htmlspecialchars()` en PDFs/mails), incluyendo nombres, CUIT, direcciones, emails, usuarios, observaciones, motivos, estados, códigos, fechas, IDs y números. En la NP, las observaciones usan `nl2br(e(...))`.
+- **JavaScript en atributos:** se agregó `js()` a `app/helpers/validationHelper.php` para valores JS dentro de atributos HTML (`onclick`, `onsubmit`, etc.). Devuelve JSON escapado para HTML y evita que comillas o `</script>` rompan el atributo o el string JS. Se aplicó en confirmaciones, modales de cuentas/impuestos y apertura de formularios.
+- **Bloques `<script>`:** los arrays y objetos inyectados usan `json_encode(...)` con `JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT` (`PRODUCTOS`, `NOMENCLADORES`, `PRECIOS_LISTAS`, detalle de OC, recetas, gastos, etc.). En los formularios con `innerHTML` se usan helpers `escapeHtml`/`escAttr`.
+- **Flash y PDFs/mails:** los mensajes directos de `$_SESSION` se escapan; logos, empresa, cliente, remito, números y campos de devolución se escapan en PDFs y mails.
+- **Normalización:** IDs a `(int)`, importes/cantidades a `(float)`, fechas con `date()`/`e()`, y las clases CSS se resuelven con mapas estáticos. La única variable que sigue siendo HTML intencional es `$op[4]` en `admin/backups.php` (texto estático con `<code>`).
+- **Guardia repetible:** `php app/helpers/check_escaping.php` recorre las vistas y falla si encuentra una salida simple de datos sin `e()`/`js()`/`htmlspecialchars()`. Resultado actual: **188 vistas revisadas, 0 hallazgos**.
+- **Verificación:** `php -l` en **136 archivos** sin errores; smoke test de más de 100 rutas de tenant y panel admin con **0 fatales**, **0 warnings nuevos** y **0 etiquetas HTML escapadas accidentalmente**; scripts inline validados con `node --check`; payloads `<script>…</script><img …>` sin salida cruda en NP, presupuestos, devoluciones, PDFs y mails.
+- **Pendiente:** desplegar y repetir el smoke test en producción.
 
 ### Resto de Fase 1
 
 | ID | Acción | Estado |
 |---|---|---|
 | 1.1 | RBAC dinámico: roles por tenant, permisos `modulo.accion`, menú y middleware | ✅ Implementado y verificado en producción (053/007) |
-| 1.4 | Barrido de `e()` en el resto de las vistas (remitos, NP, presupuestos, devoluciones, PDFs) | ✅ Código listo; falta desplegar y probar en producción |
+| 1.4 | Barrido de `e()`/`js()` en todas las vistas, PDFs y mails | ✅ Código listo; falta desplegar y probar en producción |
 | 1.5 | Adjuntos: MIME real siempre, `attachment` por defecto, `nosniff` | ✅ Código listo; falta desplegar y probar |
 | 1.7 | Rate limit de login + política de contraseñas + MFA para SUPERADMIN | 🟡 Rate limit (5/15 min) y PasswordPolicy 12 listos; MFA pendiente |
 | 1.8 | Timeout de sesión + invalidar al cambiar contraseña | ✅ Timeout 30 min + `session_version` (cambio de contraseña cierra sesiones viejas) |

@@ -17,7 +17,7 @@
         <tbody>
             <?php foreach ($recetas as $r): ?>
             <tr>
-                <td><?= $r['id'] ?></td>
+                <td><?= e($r['id']) ?></td>
                 <td>
                     <?= htmlspecialchars($r['producto']) ?>
                     <?php if (empty($r['producto_id'])): ?>

@@ -148,7 +148,7 @@ $tipoFiscal = ($factura['tipo_fiscal'] ?? '') !== '' ? $factura['tipo_fiscal'] .
                                 <td><?= date('d/m/Y', strtotime($op['fecha'])) ?></td>
                                 <td>$ <?= number_format((float)$op['monto'], 2, ',', '.') ?></td>
                                 <td><?= htmlspecialchars($op['medio_pago']) ?></td>
-                                <td><span class="badge <?= $badgeOp ?>"><?= htmlspecialchars(OrdenPago::ESTADOS[$op['estado']] ?? $op['estado']) ?></span></td>
+                                <td><span class="badge <?= e($badgeOp) ?>"><?= htmlspecialchars(OrdenPago::ESTADOS[$op['estado']] ?? $op['estado']) ?></span></td>
                                 <td class="text-center">
                                     <a href="<?= BASE_URL ?>/ordenespago/show/<?= (int)$op['id'] ?>" class="btn btn-sm btn-outline-primary">
                                         <i class="bi bi-eye"></i>

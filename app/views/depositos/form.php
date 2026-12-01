@@ -1,7 +1,7 @@
-<h3><?= $title ?></h3>
+<h3><?= e($title) ?></h3>
 
 <?php $action = $deposito ? BASE_URL . "/depositos/edit/{$deposito['id']}" : BASE_URL . '/depositos/create'; ?>
-<form method="POST" action="<?= $action ?>" class="card p-4 col-md-6 mx-auto">
+<form method="POST" action="<?= e($action) ?>" class="card p-4 col-md-6 mx-auto">
     <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(Csrf::generate()) ?>">
 
     <div class="mb-3">

@@ -109,7 +109,7 @@ $hoy = date('Y-m-d');
                 <select name="estado" class="form-select form-select-sm">
                     <option value="">Todos</option>
                     <?php foreach (['PENDIENTE' => 'Pendiente', 'PARCIAL' => 'Parcial', 'SALDADO' => 'Saldado'] as $val => $txt): ?>
-                    <option value="<?= $val ?>" <?= ($filtros['estado'] ?? '') === $val ? 'selected' : '' ?>><?= $txt ?></option>
+                    <option value="<?= e($val) ?>" <?= ($filtros['estado'] ?? '') === $val ? 'selected' : '' ?>><?= e($txt) ?></option>
                     <?php endforeach; ?>
                 </select>
             </div>

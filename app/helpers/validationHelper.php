@@ -20,6 +20,24 @@ function e($value): string {
     return htmlspecialchars((string)($value ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 }
 
+/**
+ * Valor seguro para un contexto JavaScript dentro de un atributo HTML
+ * (por ejemplo onclick="fn(<?= js($dato) ?>)"). Devuelve JSON escapado para
+ * HTML, de modo que las comillas no rompan el atributo ni el string JS.
+ * Para bloques <script> usar json_encode() con JSON_HEX_*.
+ */
+function js($value): string {
+    return htmlspecialchars(
+        json_encode(
+            $value,
+            JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT
+            | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE
+        ),
+        ENT_QUOTES | ENT_SUBSTITUTE,
+        'UTF-8'
+    );
+}
+
 function sanitizeInput($input): string {
     return htmlspecialchars(trim($input), ENT_QUOTES, 'UTF-8');
 }

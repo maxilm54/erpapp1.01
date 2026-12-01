@@ -54,7 +54,7 @@ $badgesTipo = [
             <div class="col-auto">
                 <button class="btn btn-primary btn-sm"><i class="bi bi-search"></i> Buscar</button>
                 <?php if ($buscar !== ''): ?>
-                    <a href="<?= BASE_URL ?>/materiasprimas<?= $urlFiltro ?>" class="btn btn-secondary btn-sm">Limpiar</a>
+                    <a href="<?= BASE_URL ?>/materiasprimas<?= e($urlFiltro) ?>" class="btn btn-secondary btn-sm">Limpiar</a>
                 <?php endif; ?>
             </div>
         </form>
@@ -92,10 +92,10 @@ $badgesTipo = [
                     <?php
                     $imgPath = $p['imagen'] ?? null;
                     $imgUrl = $imgPath
-                        ? empresaUploadUrl('materiasprimas') . '/' . htmlspecialchars($imgPath)
+                        ? empresaUploadUrl('materiasprimas') . '/' . $imgPath
                         : empresaUploadUrl('materiasprimas') . '/sin-imagen.jpg';
                     ?>
-                    <img src="<?= $imgUrl ?>" width="50" height="50" style="object-fit: cover;" alt="img">
+                    <img src="<?= e($imgUrl) ?>" width="50" height="50" style="object-fit: cover;" alt="img">
                 </td>
                 <td><?= htmlspecialchars($p['nombre']) ?></td>
                 <td><?= htmlspecialchars($p['sku']) ?></td>
@@ -104,7 +104,7 @@ $badgesTipo = [
                     $tipo = $p['tipo_gestion'] ?? 'UNIDAD';
                     $clase = $badgesTipo[$tipo] ?? 'bg-secondary';
                     ?>
-                    <span class="badge <?= $clase ?>"><?= htmlspecialchars($tiposGestion[$tipo] ?? $tipo) ?></span>
+                    <span class="badge <?= e($clase) ?>"><?= htmlspecialchars($tiposGestion[$tipo] ?? $tipo) ?></span>
                 </td>
                 <td><?= htmlspecialchars($p['categoria_nombre'] ?? '—') ?></td>
                 <td>
@@ -129,7 +129,7 @@ $badgesTipo = [
                         <form method="post" action="<?= BASE_URL ?>/materiasprimas/reactivar/<?= (int)$p['id'] ?>"
                               class="d-inline js-form-reactivar"
                               data-nombre="<?= htmlspecialchars($p['nombre']) ?>">
-                            <input type="hidden" name="csrf_token" value="<?= $csrf ?>">
+                            <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf) ?>">
                             <button type="submit" class="btn btn-sm btn-success" title="Reactivar">
                                 <i class="bi bi-arrow-repeat"></i> Reactivar
                             </button>

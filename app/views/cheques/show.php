@@ -41,7 +41,7 @@ $badgeEstado = [
 <h3>
     <i class="bi bi-wallet2"></i>
     Cheque <?= htmlspecialchars($cheque['banco'] ?? '') ?> Nº <?= htmlspecialchars($cheque['numero'] ?? '') ?>
-    <span class="badge <?= $badgeEstado ?> fs-6 align-middle"><?= htmlspecialchars($estados[$estadoActual] ?? $estadoActual) ?></span>
+    <span class="badge <?= e($badgeEstado) ?> fs-6 align-middle"><?= htmlspecialchars($estados[$estadoActual] ?? $estadoActual) ?></span>
 </h3>
 
 <?php if ($pendienteAcreditar && $dias < 0): ?>
@@ -165,7 +165,7 @@ $badgeEstado = [
                             <?php elseif ($dias === 0): ?>
                                 <span class="badge bg-danger ms-1">Vence hoy</span>
                             <?php else: ?>
-                                <span class="badge bg-light text-dark border ms-1">En <?= $dias ?> días</span>
+                                <span class="badge bg-light text-dark border ms-1">En <?= e($dias) ?> días</span>
                             <?php endif; ?>
                         <?php endif; ?>
                     </div>

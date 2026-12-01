@@ -317,7 +317,7 @@
                                                                value="<?= htmlspecialchars($cpCampo['nombre']) ?>" maxlength="150" required>
                                                         <select name="cp_tipo" class="form-select form-select-sm mb-1">
                                                             <?php foreach (Campopersonalizado::TIPOS as $cpTipoOpt): ?>
-                                                                <option value="<?= $cpTipoOpt ?>" <?= $cpCampo['tipo'] === $cpTipoOpt ? 'selected' : '' ?>><?= ucfirst($cpTipoOpt) ?></option>
+                                                                <option value="<?= e($cpTipoOpt) ?>" <?= $cpCampo['tipo'] === $cpTipoOpt ? 'selected' : '' ?>><?= ucfirst($cpTipoOpt) ?></option>
                                                             <?php endforeach; ?>
                                                         </select>
                                                         <button class="btn btn-sm btn-primary"><i class="bi bi-save"></i> Guardar</button>
@@ -325,7 +325,7 @@
                                                 </details>
                                                 <form method="POST" action="<?= BASE_URL ?>/configuraciones/campo-eliminar/<?= (int)$cpCampo['id'] ?>"
                                                       style="display:inline"
-                                                      onsubmit="return confirm('¿Eliminar el campo \'<?= htmlspecialchars($cpCampo['nombre']) ?>\' de los formularios? Los valores ya guardados siguen visibles en los documentos.')">
+                                                      onsubmit="return confirm(<?= js("¿Eliminar el campo '" . $cpCampo['nombre'] . "' de los formularios? Los valores ya guardados siguen visibles en los documentos.") ?>)">
                                                     <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(Csrf::generate()) ?>">
                                                     <button class="btn btn-sm btn-outline-danger py-0 px-1" title="Eliminar"><i class="bi bi-trash"></i></button>
                                                 </form>
@@ -342,7 +342,7 @@
                                 <input type="text" name="cp_nombre" class="form-control form-control-sm" placeholder="Nombre del campo (ej: Número de compra)" maxlength="150" required>
                                 <select name="cp_tipo" class="form-select form-select-sm" style="width:110px">
                                     <?php foreach (Campopersonalizado::TIPOS as $cpTipoOpt): ?>
-                                        <option value="<?= $cpTipoOpt ?>"><?= ucfirst($cpTipoOpt) ?></option>
+                                        <option value="<?= e($cpTipoOpt) ?>"><?= ucfirst($cpTipoOpt) ?></option>
                                     <?php endforeach; ?>
                                 </select>
                                 <button class="btn btn-sm btn-success text-nowrap"><i class="bi bi-plus-lg"></i> Agregar</button>
