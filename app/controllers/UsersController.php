@@ -4,6 +4,7 @@ require_once BASE_PATH.'/app/models/User.php';
 require_once BASE_PATH.'/app/models/Tenant.php';
 require_once BASE_PATH.'/app/core/Csrf.php';
 require_once BASE_PATH.'/app/core/Role.php';
+require_once BASE_PATH.'/app/models/AuditLog.php';
 require_once BASE_PATH.'/app/helpers/PasswordPolicy.php';
 
 class UsersController extends Controller{
@@ -102,6 +103,13 @@ class UsersController extends Controller{
                 $userModel->assignTenant($userId, (int)$tenantId, $rol);
             }
 
+            AuditLog::registrar(
+                'USUARIO_CREADO',
+                ['email' => $email, 'rol' => $rol, 'usuario_id' => $userId],
+                $rol === 'SUPERADMIN' ? 'critical' : 'info',
+                null,
+                (int)$_SESSION['user_id']
+            );
             $_SESSION['success'] = "Usuario '{$nombre}' creado exitosamente.";
             header('Location: ' . BASE_URL . '/users');
             exit;
@@ -193,6 +201,14 @@ class UsersController extends Controller{
                 $userModel->assignTenant($id, (int)$tenantId, $rol);
             }
 
+            $rolAnterior = strtoupper((string)($user['rol'] ?? ''));
+            AuditLog::registrar(
+                'USUARIO_ACTUALIZADO',
+                ['email' => $email, 'rol_anterior' => $rolAnterior, 'rol_nuevo' => $rol, 'usuario_id' => $id],
+                ($rol === 'SUPERADMIN' || $rolAnterior === 'SUPERADMIN') ? 'critical' : 'info',
+                null,
+                (int)$_SESSION['user_id']
+            );
             $_SESSION['success'] = 'Usuario actualizado.';
             header('Location: ' . BASE_URL . '/users');
             exit;
@@ -233,6 +249,7 @@ class UsersController extends Controller{
             $userModel->syncToTenant($id, $t['dbname'], $t['host'] ?? 'localhost');
         }
 
+        AuditLog::registrar('USUARIO_DESACTIVADO', ['usuario_id' => $id], 'warning', null, (int)$_SESSION['user_id']);
         $_SESSION['success'] = 'Usuario desactivado.';
         header('Location: ' . BASE_URL . '/users');
         exit;
@@ -257,6 +274,7 @@ class UsersController extends Controller{
             $userModel->syncToTenant($id, $t['dbname'], $t['host'] ?? 'localhost');
         }
 
+        AuditLog::registrar('USUARIO_ACTIVADO', ['usuario_id' => $id], 'info', null, (int)$_SESSION['user_id']);
         $_SESSION['success'] = 'Usuario activado.';
         header('Location: ' . BASE_URL . '/users');
         exit;

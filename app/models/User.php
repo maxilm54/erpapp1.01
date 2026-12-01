@@ -245,6 +245,150 @@ class User extends Model{
     }
 
     /**
+     * La migracion master 010 agrega las columnas de MFA. Antes de aplicarla,
+     * el SUPERADMIN debe poder entrar para correrla desde el panel.
+     */
+    public function mfaSchemaDisponible(): bool
+    {
+        try {
+            $col = $this->db->query(
+                "SELECT mfa_enabled, mfa_secret, mfa_last_used_step, mfa_enrolled_at FROM users LIMIT 1"
+            );
+            $tabla = $this->db->query("SELECT 1 FROM mfa_recovery_codes LIMIT 1");
+            if ($col !== false) {
+                $col->closeCursor();
+            }
+            if ($tabla !== false) {
+                $tabla->closeCursor();
+            }
+            return $col !== false && $tabla !== false;
+        } catch (Throwable $e) {
+            return false;
+        }
+    }
+
+    /**
+     * Activa MFA para un usuario y reemplaza sus codigos de recuperacion.
+     * Todo en una transaccion: no puede quedar MFA activo sin codigos.
+     */
+    public function activarMfa(int $id, string $secret, int $step, array $codigos): bool
+    {
+        try {
+            $this->db->beginTransaction();
+
+            $stmt = $this->db->prepare(
+                "UPDATE users
+                 SET mfa_enabled = 1,
+                     mfa_secret = :secret,
+                     mfa_last_used_step = :step,
+                     mfa_enrolled_at = NOW(),
+                     session_version = session_version + 1
+                 WHERE id = :id"
+            );
+            $stmt->execute([':secret' => $secret, ':step' => $step, ':id' => $id]);
+            if ($stmt->rowCount() !== 1) {
+                throw new RuntimeException('No se actualizó el usuario al activar MFA.');
+            }
+
+            $this->db->prepare("DELETE FROM mfa_recovery_codes WHERE user_id = :id")
+                ->execute([':id' => $id]);
+
+            $ins = $this->db->prepare(
+                "INSERT INTO mfa_recovery_codes (user_id, code_hash) VALUES (:id, :hash)"
+            );
+            foreach ($codigos as $codigo) {
+                $ins->execute([
+                    ':id' => $id,
+                    ':hash' => password_hash(strtoupper((string)$codigo), PASSWORD_DEFAULT),
+                ]);
+            }
+
+            $this->db->commit();
+            return true;
+        } catch (Throwable $e) {
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            error_log('[MFA] Error activando MFA: ' . $e->getMessage());
+            return false;
+        }
+    }
+
+    public function actualizarMfaStep(int $id, int $step): bool
+    {
+        $stmt = $this->db->prepare(
+            "UPDATE users SET mfa_last_used_step = :step WHERE id = :id"
+        );
+        $stmt->execute([':step' => $step, ':id' => $id]);
+        return $stmt->rowCount() === 1;
+    }
+
+    /**
+     * Desactiva MFA y borra los codigos de recuperacion. Invalida sesiones.
+     */
+    public function desactivarMfa(int $id): bool
+    {
+        try {
+            $this->db->beginTransaction();
+            $this->db->prepare(
+                "UPDATE users
+                 SET mfa_enabled = 0, mfa_secret = NULL, mfa_last_used_step = NULL,
+                     mfa_enrolled_at = NULL, session_version = session_version + 1
+                 WHERE id = :id"
+            )->execute([':id' => $id]);
+            $this->db->prepare("DELETE FROM mfa_recovery_codes WHERE user_id = :id")
+                ->execute([':id' => $id]);
+            $this->db->commit();
+            return true;
+        } catch (Throwable $e) {
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            error_log('[MFA] Error desactivando MFA: ' . $e->getMessage());
+            return false;
+        }
+    }
+
+    /**
+     * Consume un codigo de recuperacion de un solo uso.
+     */
+    public function verificarRecoveryCode(int $id, string $codigo): bool
+    {
+        $codigo = preg_replace('/[^A-Z0-9]/', '', strtoupper(trim($codigo)));
+        if ($codigo === '') {
+            return false;
+        }
+
+        $stmt = $this->db->prepare(
+            "SELECT id, code_hash FROM mfa_recovery_codes
+             WHERE user_id = :id AND used_at IS NULL"
+        );
+        $stmt->execute([':id' => $id]);
+
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            if (password_verify($codigo, $row['code_hash'])) {
+                $up = $this->db->prepare(
+                    "UPDATE mfa_recovery_codes SET used_at = NOW()
+                     WHERE id = :id AND used_at IS NULL"
+                );
+                $up->execute([':id' => $row['id']]);
+                return $up->rowCount() === 1;
+            }
+        }
+
+        return false;
+    }
+
+    public function contarRecoveryCodes(int $id): int
+    {
+        $stmt = $this->db->prepare(
+            "SELECT COUNT(*) FROM mfa_recovery_codes WHERE user_id = :id AND used_at IS NULL"
+        );
+        $stmt->execute([':id' => $id]);
+        return (int)$stmt->fetchColumn();
+    }
+
+    /**
      * Sincroniza el usuario desde master DB a la tabla users del tenant.
      * Usado para que las foreign keys en tablas del tenant (productos, etc.) funcionen.
      */

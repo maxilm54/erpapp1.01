@@ -129,6 +129,12 @@ class Router
 
         if (!$isAuthRoute && class_exists('Access')
             && !Access::permitidoParaRuta($controllerName, $method)) {
+            require_once BASE_PATH . '/app/models/AuditLog.php';
+            AuditLog::registrar(
+                'PERMISO_DENEGADO',
+                ['ruta' => $url, 'controlador' => $controllerName, 'metodo' => $method],
+                'warning'
+            );
             $_SESSION['error'] = 'No tenés permiso para esta sección.';
             header('Location: ' . BASE_URL . '/home');
             exit;

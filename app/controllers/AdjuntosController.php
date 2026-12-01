@@ -100,10 +100,14 @@ class AdjuntosController extends Controller
         }
 
         $ext = strtolower(pathinfo($adj['nombre_original'], PATHINFO_EXTENSION));
-        $mime = $adj['mime'] ?: 'application/octet-stream';
+        $mimeReal = Adjunto::mimeReal($ruta);
+        $mime = $mimeReal ?: 'application/octet-stream';
         $mimesInline = ['application/pdf', 'image/jpeg', 'image/png', 'image/gif', 'image/webp'];
-        $inline = in_array($ext, ['pdf', 'jpg', 'jpeg', 'png', 'gif', 'webp'], true)
-            && in_array($mime, $mimesInline, true);
+        $inline = $mimeReal !== null
+            && !Adjunto::mimePeligroso($mimeReal)
+            && in_array($ext, ['pdf', 'jpg', 'jpeg', 'png', 'gif', 'webp'], true)
+            && in_array($mimeReal, $mimesInline, true)
+            && in_array($mimeReal, Adjunto::mimesEsperados($ext), true);
 
         header('X-Content-Type-Options: nosniff');
         header('Content-Type: ' . ($inline ? $mime : 'application/octet-stream'));

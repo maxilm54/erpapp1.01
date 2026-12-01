@@ -4,6 +4,7 @@ require_once BASE_PATH.'/app/models/Tenant.php';
 require_once BASE_PATH.'/app/models/User.php';
 require_once BASE_PATH.'/app/core/Csrf.php';
 require_once BASE_PATH.'/app/helpers/PasswordPolicy.php';
+require_once BASE_PATH.'/app/models/AuditLog.php';
 
 /**
  * Controller para gestion de empresa por parte del tenant admin/usuario.
@@ -166,15 +167,25 @@ class EmpresaController extends Controller{
                 exit;
             }
 
-            if (function_exists('finfo_open')) {
+            $mime = '';
+            if (class_exists('finfo')) {
                 $finfo = new finfo(FILEINFO_MIME_TYPE);
-                $mime = (string)$finfo->file($_FILES['logo']['tmp_name']);
-                $mimes = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
-                if (!in_array($mime, $mimes, true)) {
-                    $_SESSION['error'] = 'El contenido del logo no es una imagen válida.';
-                    header('Location: ' . BASE_URL . '/empresa/edit');
-                    exit;
-                }
+                $mime = strtolower((string)$finfo->file($_FILES['logo']['tmp_name']));
+            } elseif (function_exists('mime_content_type')) {
+                $mime = strtolower((string)@mime_content_type($_FILES['logo']['tmp_name']));
+            }
+
+            $mimesPorExt = [
+                'jpg'  => 'image/jpeg',
+                'jpeg' => 'image/jpeg',
+                'png'  => 'image/png',
+                'gif'  => 'image/gif',
+                'webp' => 'image/webp',
+            ];
+            if ($mime === '' || ($mimesPorExt[$ext] ?? '') !== $mime) {
+                $_SESSION['error'] = 'El contenido del logo no es una imagen válida.';
+                header('Location: ' . BASE_URL . '/empresa/edit');
+                exit;
             }
 
             if (@getimagesize($_FILES['logo']['tmp_name']) === false) {
@@ -200,6 +211,7 @@ class EmpresaController extends Controller{
         // Crear directorios si no existen
         $tenantModel->crearDirectorios($tenantId);
 
+        AuditLog::registrar('EMPRESA_ACTUALIZADA', ['tenant_id' => (int)$tenantId], 'warning', (int)$tenantId, (int)$_SESSION['user_id']);
         $_SESSION['success'] = 'Empresa actualizada correctamente.';
         header('Location: ' . BASE_URL . '/empresa');
         exit;
@@ -312,6 +324,7 @@ class EmpresaController extends Controller{
             $tenantHost = $tenant['host'] ?? 'localhost';
             $userModel->syncToTenant($userId, $tenant['dbname'], $tenantHost);
 
+            AuditLog::registrar('USUARIO_EMPRESA_CREADO', ['usuario_id' => $userId, 'email' => $email, 'tenant_id' => (int)$tenantId], 'warning', (int)$tenantId, (int)$_SESSION['user_id']);
             $_SESSION['success'] = "Usuario '{$nombre}' creado y asignado a {$tenant['nombre']}.";
             header('Location: ' . BASE_URL . '/empresa/users');
             exit;
@@ -385,6 +398,7 @@ class EmpresaController extends Controller{
             $userModel->syncToTenant($userId, $t['dbname'], $t['host'] ?? 'localhost');
         }
 
+        AuditLog::registrar('USUARIO_EMPRESA_ESTADO', ['usuario_id' => $userId, 'activo' => $nuevoEstado], 'warning', (int)$tenantId, (int)$_SESSION['user_id']);
         $_SESSION['success'] = $nuevoEstado === 1 ? 'Usuario activado.' : 'Usuario inactivado.';
         header('Location: ' . BASE_URL . '/empresa/users');
         exit;
@@ -425,6 +439,7 @@ class EmpresaController extends Controller{
 
         $userModel->removeTenant($userId, (int)$tenantId);
 
+        AuditLog::registrar('USUARIO_EMPRESA_REMOVIDO', ['usuario_id' => $userId, 'tenant_id' => (int)$tenantId], 'warning', (int)$tenantId, (int)$_SESSION['user_id']);
         $_SESSION['success'] = 'Usuario removido de la empresa.';
         header('Location: ' . BASE_URL . '/empresa/users');
         exit;
@@ -530,6 +545,7 @@ class EmpresaController extends Controller{
 
             $userModel->assignTenant($userId, (int)$tenantId, $rolClave);
 
+            AuditLog::registrar('USUARIO_EMPRESA_ACTUALIZADO', ['usuario_id' => $userId, 'tenant_id' => (int)$tenantId, 'rol' => $rolClave], 'warning', (int)$tenantId, (int)$_SESSION['user_id']);
             $_SESSION['success'] = 'Usuario actualizado.';
             header('Location: ' . BASE_URL . '/empresa/users');
             exit;

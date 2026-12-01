@@ -1,6 +1,7 @@
 <?php
 require_once BASE_PATH . '/app/core/Controller.php';
 require_once BASE_PATH . '/app/models/Rol.php';
+require_once BASE_PATH . '/app/models/AuditLog.php';
 
 /**
  * Administracion de roles y permisos del tenant.
@@ -105,6 +106,7 @@ class RolesController extends Controller
 
         $this->roles->guardarPermisos($rolId, $this->permisosDesdePost($clave));
 
+        AuditLog::registrar('ROL_CREADO', ['rol_id' => $rolId, 'clave' => $clave], 'critical', null, (int)$_SESSION['user_id']);
         $_SESSION['success'] = 'Rol creado correctamente.';
         header('Location: ' . BASE_URL . '/roles');
         exit;
@@ -163,6 +165,7 @@ class RolesController extends Controller
         $this->roles->actualizar($id, ['nombre' => $nombre]);
         $this->roles->guardarPermisos($id, $this->permisosDesdePost($clave));
 
+        AuditLog::registrar('ROL_ACTUALIZADO', ['rol_id' => (int)$id, 'clave' => $clave], 'critical', null, (int)$_SESSION['user_id']);
         $_SESSION['success'] = 'Rol actualizado correctamente.';
         header('Location: ' . BASE_URL . '/roles');
         exit;
@@ -193,6 +196,7 @@ class RolesController extends Controller
         }
 
         $this->roles->eliminar($id);
+        AuditLog::registrar('ROL_ELIMINADO', ['rol_id' => (int)$id], 'critical', null, (int)$_SESSION['user_id']);
         $_SESSION['success'] = 'Rol eliminado.';
         header('Location: ' . BASE_URL . '/roles');
         exit;

@@ -251,6 +251,25 @@ class Auth{
             exit;
         }
 
+        // SUPERADMIN con MFA activo: la sesion solo vale si completo el segundo factor.
+        if (strtoupper((string)$user['rol']) === 'SUPERADMIN'
+            && (int)($user['mfa_enabled'] ?? 0) === 1
+            && empty($_SESSION['mfa_verified'])) {
+            self::clearTenant();
+            unset($_SESSION['user_id'], $_SESSION['user_nombre'], $_SESSION['user_rol'], $_SESSION['tenant_rol'], $_SESSION['last_activity']);
+            $_SESSION['error'] = 'Volvé a iniciar sesión y completá la verificación en dos pasos.';
+
+            if (self::esAjax()) {
+                http_response_code(401);
+                header('Content-Type: application/json');
+                echo json_encode(['ok' => false, 'error' => 'MFA requerido']);
+                exit;
+            }
+
+            header('Location: ' . BASE_URL . '/auth/login');
+            exit;
+        }
+
         // Si cambio la contraseña, la version de sesion se incrementa y las
         // sesiones viejas (otros navegadores) quedan invalidadas.
         $sessionVersion = (int)($user['session_version'] ?? 1);

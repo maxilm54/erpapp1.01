@@ -39,6 +39,81 @@ class Adjunto extends Model
         return in_array(strtoupper($modulo), self::MODULOS, true);
     }
 
+    /**
+     * MIME real del archivo (nunca el declarado por el navegador).
+     * Devuelve null si no se puede verificar.
+     */
+    public static function mimeReal(string $path): ?string
+    {
+        if (!is_file($path)) {
+            return null;
+        }
+
+        if (class_exists('finfo')) {
+            $finfo = new finfo(FILEINFO_MIME_TYPE);
+            $mime = $finfo->file($path);
+            if (is_string($mime) && $mime !== '') {
+                return strtolower($mime);
+            }
+        }
+
+        if (function_exists('mime_content_type')) {
+            $mime = @mime_content_type($path);
+            if (is_string($mime) && $mime !== '') {
+                return strtolower($mime);
+            }
+        }
+
+        return null;
+    }
+
+    /** MIME que nunca debe aceptarse como adjunto. */
+    public static function mimePeligroso(string $mime): bool
+    {
+        $mime = strtolower($mime);
+        return in_array($mime, [
+            'text/html',
+            'application/xhtml+xml',
+            'image/svg+xml',
+            'application/javascript',
+            'text/javascript',
+            'application/ecmascript',
+            'text/ecmascript',
+            'application/x-php',
+            'text/x-php',
+            'application/x-httpd-php',
+            'text/x-httpd-php',
+        ], true);
+    }
+
+    /** MIME que corresponde a una extension permitida. */
+    public static function mimesEsperados(string $ext): array
+    {
+        return [
+            'pdf'  => ['application/pdf'],
+            'jpg'  => ['image/jpeg'],
+            'jpeg' => ['image/jpeg'],
+            'png'  => ['image/png'],
+            'gif'  => ['image/gif'],
+            'webp' => ['image/webp'],
+            'heic' => ['image/heic', 'image/heif'],
+            'doc'  => ['application/msword'],
+            'docx' => ['application/vnd.openxmlformats-officedocument.wordprocessingml.document'],
+            'xls'  => ['application/vnd.ms-excel'],
+            'xlsx' => ['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],
+            'ppt'  => ['application/vnd.ms-powerpoint'],
+            'pptx' => ['application/vnd.openxmlformats-officedocument.presentationml.presentation'],
+            'odt'  => ['application/vnd.oasis.opendocument.text'],
+            'ods'  => ['application/vnd.oasis.opendocument.spreadsheet'],
+            'csv'  => ['text/csv', 'text/plain', 'application/csv'],
+            'txt'  => ['text/plain'],
+            'zip'  => ['application/zip', 'application/x-zip-compressed'],
+            'rar'  => ['application/vnd.rar', 'application/x-rar-compressed'],
+            'msg'  => ['application/vnd.ms-outlook', 'application/octet-stream'],
+            'eml'  => ['message/rfc822'],
+        ][strtolower($ext)] ?? [];
+    }
+
     public static function esModuloAbm(string $modulo): bool
     {
         return in_array(strtoupper($modulo), self::MODULOS_ABM, true);
@@ -106,39 +181,23 @@ class Adjunto extends Model
                 . implode(', ', $permitidas));
         }
 
-        $mimeCliente = mb_substr((string)($file['type'] ?? ''), 0, 100);
-        $mimeReal = '';
-
-        if (function_exists('finfo_open')) {
-            $finfo = new finfo(FILEINFO_MIME_TYPE);
-            $mimeReal = (string)$finfo->file((string)$file['tmp_name']);
+        $mimeReal = self::mimeReal((string)$file['tmp_name']);
+        if ($mimeReal === null) {
+            throw new Exception('No se pudo verificar el tipo real del archivo.');
         }
-
-        if ($mimeReal !== '') {
-            $peligrosos = [
-                'text/html', 'application/xhtml+xml', 'image/svg+xml',
-                'application/javascript', 'text/javascript',
-                'application/x-php', 'text/x-php',
-            ];
-            if (in_array($mimeReal, $peligrosos, true)) {
-                throw new Exception('El contenido del archivo no es válido como adjunto.');
-            }
+        if (self::mimePeligroso($mimeReal)) {
+            throw new Exception('El contenido del archivo no es válido como adjunto.');
         }
 
         if (self::esModuloAbm($modulo)) {
-            $mimesOk = [
-                'pdf'  => ['application/pdf'],
-                'jpg'  => ['image/jpeg'],
-                'jpeg' => ['image/jpeg'],
-                'png'  => ['image/png'],
-            ][$ext] ?? [];
-            if ($mimesOk && $mimeReal !== '' && !in_array($mimeReal, $mimesOk, true)) {
+            $mimesOk = self::mimesEsperados($ext);
+            if ($mimesOk === [] || !in_array($mimeReal, $mimesOk, true)) {
                 throw new Exception('El contenido del archivo no coincide con su extension (.'
                     . $ext . ').');
             }
         }
 
-        $mime = $mimeReal !== '' ? $mimeReal : $mimeCliente;
+        $mime = $mimeReal;
 
         $dir = empresaStoragePath('adjuntos/' . strtoupper($modulo) . '/' . $documentoId);
         if (!is_dir($dir)) {

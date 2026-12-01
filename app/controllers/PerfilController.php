@@ -3,6 +3,7 @@ require_once BASE_PATH . '/app/core/Controller.php';
 require_once BASE_PATH . '/app/core/Role.php';
 require_once BASE_PATH . '/app/models/User.php';
 require_once BASE_PATH . '/app/models/Notificacion.php';
+require_once BASE_PATH . '/app/models/AuditLog.php';
 require_once BASE_PATH . '/app/helpers/PasswordPolicy.php';
 
 /**
@@ -95,6 +96,14 @@ class PerfilController extends Controller
             if ($fresh) {
                 $_SESSION['session_version'] = (int)($fresh['session_version'] ?? 1);
             }
+
+            AuditLog::registrar(
+                $password !== '' ? 'PASSWORD_CAMBIADO' : 'PERFIL_ACTUALIZADO',
+                ['email' => $email],
+                $password !== '' ? 'warning' : 'info',
+                null,
+                (int)$userId
+            );
 
             $_SESSION['success'] = 'Perfil actualizado correctamente.';
             header('Location: ' . BASE_URL . '/perfil');

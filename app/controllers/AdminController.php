@@ -7,6 +7,7 @@ require_once BASE_PATH.'/app/models/Ctactetenant.php';
 require_once BASE_PATH.'/app/core/Csrf.php';
 require_once BASE_PATH.'/app/core/Role.php';
 require_once BASE_PATH.'/app/helpers/MigrationManager.php';
+require_once BASE_PATH.'/app/models/AuditLog.php';
 
 /**
  * Panel de Administracion - Solo SuperAdmin.
@@ -133,6 +134,7 @@ class AdminController extends Controller{
                 error_log('[Admin] No se pudo crear el registro de CtaCte del tenant ' . $tenantId . ': ' . $e->getMessage());
             }
 
+            AuditLog::registrar('TENANT_CREADO', ['tenant_id' => $tenantId, 'nombre' => $nombre, 'dbname' => $dbname], 'warning', $tenantId, (int)$_SESSION['user_id']);
             $_SESSION['success'] = "Tenant '{$nombre}' creado exitosamente.";
             header('Location: ' . BASE_URL . '/admin/tenants');
             exit;
@@ -182,6 +184,7 @@ class AdminController extends Controller{
                 'activo'  => (int)($_POST['activo'] ?? 1)
             ]);
 
+            AuditLog::registrar('TENANT_ACTUALIZADO', ['tenant_id' => (int)$id], 'info', (int)$id, (int)$_SESSION['user_id']);
             $_SESSION['success'] = 'Tenant actualizado.';
             header('Location: ' . BASE_URL . '/admin/tenants');
             exit;
@@ -228,6 +231,7 @@ class AdminController extends Controller{
         $tenantModel = new Tenant();
         $tenantModel->delete($id);
 
+        AuditLog::registrar('TENANT_ELIMINADO', ['tenant_id' => (int)$id], 'critical', (int)$id, (int)$_SESSION['user_id']);
         $_SESSION['success'] = 'Tenant eliminado.';
         header('Location: ' . BASE_URL . '/admin/tenants');
         exit;
@@ -265,9 +269,11 @@ class AdminController extends Controller{
             if ($action === 'assign' && $userId > 0) {
                 $tenantModel->assignUser($tenantId, $userId);
                 $userModel->syncToTenant($userId, $tenant['dbname'], $tenant['host'] ?? 'localhost');
+                AuditLog::registrar('USUARIO_ASIGNADO_TENANT', ['usuario_id' => $userId, 'tenant_id' => (int)$tenantId], 'warning', (int)$tenantId, (int)$_SESSION['user_id']);
                 $_SESSION['success'] = 'Usuario asignado.';
             } elseif ($action === 'remove' && $userId > 0) {
                 $tenantModel->removeUser($tenantId, $userId);
+                AuditLog::registrar('USUARIO_REMOVIDO_TENANT', ['usuario_id' => $userId, 'tenant_id' => (int)$tenantId], 'warning', (int)$tenantId, (int)$_SESSION['user_id']);
                 $_SESSION['success'] = 'Usuario removido.';
             }
 
@@ -369,6 +375,13 @@ class AdminController extends Controller{
                 }
             }
 
+            AuditLog::registrar(
+                'USUARIO_CREADO',
+                ['usuario_id' => $userId, 'email' => $email, 'rol' => $rol, 'tenant_id' => $tenantId ?: null],
+                $rol === 'SUPERADMIN' ? 'critical' : 'info',
+                $tenantId ?: null,
+                (int)$_SESSION['user_id']
+            );
             $_SESSION['success'] = "Usuario '{$nombre}' creado exitosamente.";
             header('Location: ' . BASE_URL . '/admin/all-users');
             exit;
@@ -456,6 +469,14 @@ class AdminController extends Controller{
                 }
             }
 
+            $rolAnterior = strtoupper((string)($user['rol'] ?? ''));
+            AuditLog::registrar(
+                'USUARIO_ACTUALIZADO',
+                ['usuario_id' => $userId, 'email' => $email, 'rol_anterior' => $rolAnterior, 'rol_nuevo' => $rol],
+                ($rol === 'SUPERADMIN' || $rolAnterior === 'SUPERADMIN') ? 'critical' : 'info',
+                null,
+                (int)$_SESSION['user_id']
+            );
             $_SESSION['success'] = 'Usuario actualizado.';
             header('Location: ' . BASE_URL . '/admin/all-users');
             exit;
@@ -478,8 +499,16 @@ class AdminController extends Controller{
         $this->requirePostCsrf(BASE_URL . '/admin/all-users');
 
         $userModel = new User();
+        $target = $userModel->findById($userId);
         $userModel->deleteUser($userId);
 
+        AuditLog::registrar(
+            'USUARIO_ELIMINADO',
+            ['usuario_id' => $userId, 'email' => $target['email'] ?? null, 'rol' => $target['rol'] ?? null],
+            (strtoupper((string)($target['rol'] ?? '')) === 'SUPERADMIN') ? 'critical' : 'warning',
+            null,
+            (int)$_SESSION['user_id']
+        );
         $_SESSION['success'] = 'Usuario eliminado.';
         header('Location: ' . BASE_URL . '/admin/all-users');
         exit;
@@ -488,6 +517,48 @@ class AdminController extends Controller{
     // =====================================================
     // MIGRACIONES
     // =====================================================
+
+    /**
+     * Auditoría de seguridad (eventos de login, MFA, roles, usuarios, etc.).
+     */
+    public function audit(): void
+    {
+        $this->requireAdmin();
+
+        require_once BASE_PATH . '/app/helpers/MasterMigrationManager.php';
+        require_once BASE_PATH . '/app/models/AuditLog.php';
+        try {
+            (new MasterMigrationManager())->ensureSchema();
+        } catch (Throwable $e) {
+            error_log('[Audit] No se pudo asegurar el schema master: ' . $e->getMessage());
+        }
+
+        $filtros = [
+            'severidad' => strtolower(trim($_GET['severidad'] ?? '')),
+            'evento'    => trim($_GET['evento'] ?? ''),
+            'tenant_id' => (int)($_GET['tenant_id'] ?? 0),
+            'desde'     => trim($_GET['desde'] ?? ''),
+            'hasta'     => trim($_GET['hasta'] ?? ''),
+        ];
+
+        $eventos = [];
+        $resumen = ['info' => 0, 'warning' => 0, 'critical' => 0];
+        try {
+            $model = new AuditLog();
+            $eventos = $model->recientes($filtros, 300);
+            $resumen = $model->contarPorSeveridad();
+        } catch (Throwable $e) {
+            error_log('[Audit] No se pudieron leer los eventos: ' . $e->getMessage());
+            $_SESSION['error'] = 'No se pudo leer la auditoría. Verificá que la migración master 011 esté aplicada.';
+        }
+
+        $this->adminView('admin/audit', [
+            'title' => 'Auditoría de seguridad',
+            'eventos' => $eventos,
+            'filtros' => $filtros,
+            'resumen' => $resumen,
+        ]);
+    }
 
     /**
      * Panel de migraciones: estado de todos los tenants.
@@ -540,6 +611,7 @@ class AdminController extends Controller{
         $applied = (new MasterMigrationManager())->runAll();
 
         if (!empty($applied)) {
+            AuditLog::registrar('MIGRACIONES_MASTER', ['aplicadas' => $applied], 'warning', null, (int)$_SESSION['user_id']);
             $_SESSION['success'] = 'Migraciones master aplicadas: ' . implode(', ', $applied);
         } else {
             $_SESSION['info'] = 'No hay migraciones master pendientes.';
@@ -559,6 +631,7 @@ class AdminController extends Controller{
         $applied = $mm->runForTenant($tenantId);
 
         if (!empty($applied)) {
+            AuditLog::registrar('MIGRACIONES_TENANT', ['tenant_id' => (int)$tenantId, 'aplicadas' => $applied], 'warning', (int)$tenantId, (int)$_SESSION['user_id']);
             $_SESSION['success'] = 'Migraciones aplicadas: ' . implode(', ', $applied);
         } else {
             $_SESSION['info'] = 'No hay migraciones pendientes para este tenant.';
@@ -583,6 +656,7 @@ class AdminController extends Controller{
         }
 
         if ($totalApplied > 0) {
+            AuditLog::registrar('MIGRACIONES_TODOS', ['total' => $totalApplied], 'warning', null, (int)$_SESSION['user_id']);
             $_SESSION['success'] = "Migraciones completadas. Total aplicadas: {$totalApplied}";
         } else {
             $_SESSION['info'] = 'Todos los tenants estan actualizados.';
@@ -1060,6 +1134,13 @@ class AdminController extends Controller{
             // Respaldo manual: sin rotacion, cada generacion crea su carpeta.
             $res = $this->backupService()->respaldar($modo);
 
+            AuditLog::registrar(
+                'BACKUP_GENERADO',
+                ['modo' => $modo, 'bases' => $res['bases'], 'nombre' => $res['nombre']],
+                'info',
+                null,
+                (int)$_SESSION['user_id']
+            );
             $_SESSION['success'] = sprintf(
                 'Backup %s generado: %d base(s), %s MB en %s.',
                 $modos[$modo],
@@ -1069,6 +1150,7 @@ class AdminController extends Controller{
             );
         } catch (Throwable $e) {
             error_log('[Admin] Fallo el respaldo: ' . $e->getMessage());
+            AuditLog::registrar('BACKUP_FALLIDO', ['modo' => $modo, 'error' => $e->getMessage()], 'critical', null, (int)$_SESSION['user_id']);
             $_SESSION['error'] = 'El respaldo fallo: ' . $e->getMessage();
         }
 
@@ -1126,6 +1208,7 @@ class AdminController extends Controller{
         }
 
         if($this->backupService()->borrarRespaldo($dir)){
+            AuditLog::registrar('BACKUP_ELIMINADO', ['directorio' => $dir], 'warning', null, (int)$_SESSION['user_id']);
             $_SESSION['success'] = 'Respaldo eliminado.';
         } else {
             $_SESSION['error'] = 'No se pudo eliminar el respaldo (nombre invalido o inexistente).';

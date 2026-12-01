@@ -122,6 +122,9 @@
             <a href="<?= BASE_URL ?>/admin/backups" class="nav-link <?= str_starts_with($_GET['url'] ?? '', 'admin/backups') ? 'active' : '' ?>">
                 <i class="bi bi-save2"></i> Backups
             </a>
+            <a href="<?= BASE_URL ?>/admin/audit" class="nav-link <?= str_starts_with($_GET['url'] ?? '', 'admin/audit') ? 'active' : '' ?>">
+                <i class="bi bi-shield-check"></i> Auditoría
+            </a>
         </div>
 
         <div class="mt-auto p-3" style="position: absolute; bottom: 0; width: 100%; border-top: 1px solid rgba(255,255,255,0.1);">

@@ -1,6 +1,6 @@
 # Registro de acciones de seguridad
 
-**Última actualización:** 29/11/2026
+**Última actualización:** 30/11/2026
 **Documento base:** [`docs/auditoria-seguridad-iso27034-5055.md`](auditoria-seguridad-iso27034-5055.md)
 **Objetivo:** dejar trazabilidad de qué se corrigió, con qué evidencia y qué queda pendiente. Este archivo se actualiza al cerrar cada ítem del plan.
 
@@ -262,30 +262,41 @@ Se quitaron los `use function Safe\error_log;` de `Cliente`, `Cuentacorrientecli
 - Evidencia: payloads `<script>…</script><img …>` sin salida cruda en NP/presupuesto/devolución/PDFs/mails; `php -l` en 136 archivos sin errores; smoke test de más de 100 rutas tenant/admin con 0 fatales, 0 warnings nuevos y 0 etiquetas HTML escapadas; scripts inline con `node --check`.
 - Archivos principales: `app/helpers/validationHelper.php`, `app/helpers/check_escaping.php`, `views/*` y `docs/registro-acciones-seguridad.md`.
 
+### 30/11/2026 — 1.5 Adjuntos, 1.7 MFA y 2.3 Auditoría
+
+- **1.5:** MIME real obligatorio (`finfo`/`mime_content_type`), bloqueo de HTML/SVG/JS/PHP, revalidación al descargar, inline solo para PDF/imágenes verificadas, logo con MIME + `getimagesize`. Prueba con PDF/PNG/JPEG válidos y archivos peligrosos disfrazados.
+- **1.7:** migración master **010**, `Totp` RFC 6238, alta obligatoria de MFA para SUPERADMIN, recuperación de un solo uso, bloqueo de replay, rate limit de MFA, invalidación de sesiones y CLI `mfa_reset.php`. Probado login pendiente → setup → verify → recovery → disable con usuarios temporales.
+- **2.3:** migración master **011**, `AuditLog`, eventos de autenticación/MFA/roles/usuarios/tenants/migraciones/backups/permisos, alertas críticas por email y panel `/admin/audit`. Prueba de inserción/consulta y render del panel.
+- `php -l` sin errores; `check_escaping` 192 vistas/0 hallazgos; smoke de rutas nuevas (`/admin/audit`, vistas MFA) sin fatales ni warnings nuevos.
+
 ---
 
 ## Estado de despliegue
 
 **Fase 0 cerrada el 29/11/2026 (8/8).**
 
-Últimos cambios pendientes de desplegar: **Fase 1.4 (barrido XSS completo + `js()` + guardia de escaping)**. El fix de listados/OC y el RBAC ya están en `desarrollo` y verificados en producción.
+Últimos cambios pendientes de desplegar: **1.4 (barrido XSS + `js()` + guardia)**, **1.5 (MIME de adjuntos)**, **1.7 (MFA SUPERADMIN)** y **2.3 (auditoría)**. El fix de listados/OC y el RBAC ya están en `desarrollo` y verificados en producción.
 
 1. **Backup** de la master y los tenants.
 2. **Pull + `composer install`** (en producción ya está: dompdf 3.1.6 / phpspreadsheet 5.12.0).
 3. **Admin → Migraciones:** aplicar **053** a todos los tenants.
-4. **Admin → Migraciones → Master:** aplicar **007** (`user_tenant.rol_clave` + backfill), **008** (`login_attempts`) y **009** (`users.session_version`).
+4. **Admin → Migraciones → Master:** aplicar **007** (`user_tenant.rol_clave` + backfill), **008** (`login_attempts`), **009** (`users.session_version`), **010** (MFA SUPERADMIN) y **011** (`audit_log`).
 5. **Primer request de cada tenant:** `Rol::asegurarSistema()` crea ADMIN/USUARIO/GERENTE_FINANCIERO/VISITOR y sus permisos por defecto.
 6. **Verificar:**
    - `SELECT id, dbname, schema_version FROM app_master.tenants;` → 53.
    - `SELECT user_id, tenant_id, rol_clave FROM app_master.user_tenant;` → backfill completo.
-   - `SELECT version, filename FROM app_master.master_migrations ORDER BY version;` → incluye 7, 8 y 9.
-   - `SHOW COLUMNS FROM app_master.users LIKE 'session_version';` y `SHOW TABLES FROM app_master LIKE 'login_attempts';`.
+   - `SELECT version, filename FROM app_master.master_migrations ORDER BY version;` → incluye 7, 8, 9, 10 y 11.
+   - `SHOW COLUMNS FROM app_master.users LIKE 'session_version';`, `SHOW COLUMNS FROM app_master.users LIKE 'mfa_enabled';`, `SHOW TABLES FROM app_master LIKE 'login_attempts';`, `SHOW TABLES FROM app_master LIKE 'mfa_recovery_codes';` y `SHOW TABLES FROM app_master LIKE 'audit_log';`.
+   - **MFA:** el próximo login del SUPERADMIN va a pedir configurar TOTP. Tener a mano Google Authenticator/Authy; guardar los 8 códigos de recuperación. Si se pierde el dispositivo: `php app/helpers/mfa_reset.php --email=... --yes`. Si la 010/011 todavía no está aplicada, el login deja entrar con un aviso para poder correr las migraciones; después vuelve a exigir MFA.
    - En cada tenant: `SELECT clave, nombre FROM roles;` → 4 roles de sistema.
    - Login ADMIN → menú completo; USUARIO → operaciones, sin finanzas/admin; GERENTE → finanzas + operación R; VISITOR → operación R, sin finanzas.
    - Empresa → Roles: crear un rol custom, asignarlo en Empresa → Usuarios y probar que no puede aprobar/editar según lo configurado.
    - El selector de Usuarios **no** debe mostrar ADMIN; el backend lo rechaza. Solo el superadmin desde `/users` puede asignarlo.
 7. **Logs:** crear `storage/logs`, apuntar `.user.ini`/MultiPHP a `storage/logs/php_error.log`, borrar `public/error_log` y el de la raíz. Verificar que un request con tenant escriba en `storage/empresa_{id}/logs/php-YYYY-MM-DD.log`.
 8. **`class_exists('Auth')`:** el fix hace que `config('empresa')` y `empresaLog()` usen el tenant; verificar logo/nombre de empresa y logs de aplicación.
+9. **Adjuntos:** subir un PDF/JPG válido y un HTML/JPG o SVG/JPG disfrazado; el segundo debe rechazarse y el primero descargarse con `nosniff`/attachment correcto.
+10. **Auditoría:** abrir `/admin/audit`, verificar eventos de login, MFA, roles y backups. Configurar `ALERT_EMAIL` y `AUDIT_ALERTS` en `.env` para las alertas críticas.
+11. **Guardia XSS:** `php app/helpers/check_escaping.php` debe devolver “0 hallazgos”.
 
 ---
 
@@ -375,9 +386,35 @@ Si los tres casos funcionan, la baja de usuarios queda cerrada.
 - **Bloques `<script>`:** los arrays y objetos inyectados usan `json_encode(...)` con `JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT` (`PRODUCTOS`, `NOMENCLADORES`, `PRECIOS_LISTAS`, detalle de OC, recetas, gastos, etc.). En los formularios con `innerHTML` se usan helpers `escapeHtml`/`escAttr`.
 - **Flash y PDFs/mails:** los mensajes directos de `$_SESSION` se escapan; logos, empresa, cliente, remito, números y campos de devolución se escapan en PDFs y mails.
 - **Normalización:** IDs a `(int)`, importes/cantidades a `(float)`, fechas con `date()`/`e()`, y las clases CSS se resuelven con mapas estáticos. La única variable que sigue siendo HTML intencional es `$op[4]` en `admin/backups.php` (texto estático con `<code>`).
-- **Guardia repetible:** `php app/helpers/check_escaping.php` recorre las vistas y falla si encuentra una salida simple de datos sin `e()`/`js()`/`htmlspecialchars()`. Resultado actual: **188 vistas revisadas, 0 hallazgos**.
-- **Verificación:** `php -l` en **136 archivos** sin errores; smoke test de más de 100 rutas de tenant y panel admin con **0 fatales**, **0 warnings nuevos** y **0 etiquetas HTML escapadas accidentalmente**; scripts inline validados con `node --check`; payloads `<script>…</script><img …>` sin salida cruda en NP, presupuestos, devoluciones, PDFs y mails.
+- **Guardia repetible:** `php app/helpers/check_escaping.php` recorre las vistas y falla si encuentra una salida simple de datos sin `e()`/`js()`/`htmlspecialchars()`. Resultado actual: **192 vistas revisadas, 0 hallazgos**.
+- **Verificación:** `php -l` en **140+ archivos** sin errores; smoke test de más de 100 rutas de tenant y panel admin con **0 fatales**, **0 warnings nuevos** y **0 etiquetas HTML escapadas accidentalmente**; scripts inline validados con `node --check`; payloads `<script>…</script><img …>` sin salida cruda en NP, presupuestos, devoluciones, PDFs y mails.
 - **Pendiente:** desplegar y repetir el smoke test en producción.
+
+### 1.5 Adjuntos: MIME real y descarga segura — ✅ código listo (30/11/2026)
+
+- `Adjunto::mimeReal()` detecta el MIME real con `finfo` (fallback `mime_content_type`). Si no se puede verificar, **no se guarda** el archivo.
+- Se bloquean HTML, XHTML, SVG, JavaScript, PHP y variantes `x-httpd-php`. En los ABM de producto/materia prima/receta el MIME debe coincidir exactamente con la extensión.
+- La descarga vuelve a verificar el MIME del archivo en disco antes de decidir `inline`: solo PDF/imágenes verificadas se sirven inline; el resto va como `attachment` + `application/octet-stream` + `nosniff`.
+- Logo de empresa: MIME real + `getimagesize`, y el MIME debe coincidir con la extensión.
+- Prueba local con archivos reales: PDF/PNG/JPEG válidos detectados; HTML disfrazado de PDF, SVG disfrazado de JPG y PHP disfrazado de JPG rechazados como peligrosos.
+
+### 1.7 MFA (TOTP) para SUPERADMIN — ✅ código listo (30/11/2026)
+
+- Migración master **010**: `users.mfa_*` + tabla `mfa_recovery_codes`; secreto Base32 de 160 bits, códigos de 6 dígitos y ventana ±30s (`app/helpers/Totp.php`, RFC 6238 probado con vectores oficiales).
+- El SUPERADMIN queda en estado pendiente después del password y **debe** verificar TOTP o un código de recuperación. Si todavía no configuró MFA, se le exige el alta antes de entrar.
+- Alta: clave manual y URI `otpauth://` (sin QR externo), confirmación con código, 8 códigos de recuperación de un solo uso (hash en BD) que se muestran una única vez.
+- Replay protegido con `mfa_last_used_step`; fallos de MFA cuentan para el rate limit; sesiones previas se invalidan con `session_version`; `Auth::requireLogin()` exige `mfa_verified` para SUPERADMIN con MFA.
+- Reset de emergencia por consola: `php app/helpers/mfa_reset.php --email=... --yes` (desactiva MFA, borra códigos y cierra sesiones; queda auditado como crítico).
+- Probado local: login queda pendiente sin `user_id`; alta activa MFA y genera 8 códigos; verificación TOTP completa la sesión; código de recuperación funciona una sola vez; desactivación limpia todo.
+
+### 2.3 Auditoría de seguridad — ✅ código listo (30/11/2026)
+
+- Migración master **011**: tabla `audit_log` (tenant, usuario, evento, severidad, IP, user-agent, detalle JSON, fecha) con índices por fecha/evento/usuario/tenant.
+- Modelo `AuditLog` + helper `AuditLog::registrar()`; nunca guarda passwords, tokens, códigos MFA ni secretos.
+- Eventos registrados: login OK/fallido/bloqueado, logout, MFA activado/fallido/OK/recuperación/bloqueo/reset, cambios de contraseña/perfil, usuarios y roles, asignaciones/remociones de tenants, migraciones, backups y permisos denegados.
+- Alertas: los eventos `critical` se envían por email a `ALERT_EMAIL` (fallback `SMTP_FROM`) si `AUDIT_ALERTS` no está en `false`.
+- Panel: `/admin/audit` con filtros por severidad, evento, empresa y fechas, y resumen info/warning/critical.
+- Probado local: migración aplicada; inserción/consulta de eventos; vista admin renderiza; `check_escaping` sin hallazgos.
 
 ### Resto de Fase 1
 
@@ -385,12 +422,12 @@ Si los tres casos funcionan, la baja de usuarios queda cerrada.
 |---|---|---|
 | 1.1 | RBAC dinámico: roles por tenant, permisos `modulo.accion`, menú y middleware | ✅ Implementado y verificado en producción (053/007) |
 | 1.4 | Barrido de `e()`/`js()` en todas las vistas, PDFs y mails | ✅ Código listo; falta desplegar y probar en producción |
-| 1.5 | Adjuntos: MIME real siempre, `attachment` por defecto, `nosniff` | ✅ Código listo; falta desplegar y probar |
-| 1.7 | Rate limit de login + política de contraseñas + MFA para SUPERADMIN | 🟡 Rate limit (5/15 min) y PasswordPolicy 12 listos; MFA pendiente |
+| 1.5 | Adjuntos: MIME real siempre, `attachment` por defecto, `nosniff` | ✅ Código listo y probado local; falta desplegar |
+| 1.7 | Rate limit de login + política de contraseñas + MFA para SUPERADMIN | ✅ Rate limit + PasswordPolicy + TOTP/recovery listos; falta desplegar |
 | 1.8 | Timeout de sesión + invalidar al cambiar contraseña | ✅ Timeout 30 min + `session_version` (cambio de contraseña cierra sesiones viejas) |
 | 1.9 | Logs fuera del webroot + manejador global de errores | ✅ Logs por tenant + manejador de excepciones/fatales con página 500 |
 | 1.10 | Warnings/deprecated | ✅ `$alertasStock` y `stock_actual` corregidos |
-| 2.3 | Tabla `audit_log` + alertas de eventos de seguridad | ⬜ |
+| 2.3 | Tabla `audit_log` + alertas de eventos de seguridad | ✅ Código listo y probado local; falta desplegar |
 
 ---
 

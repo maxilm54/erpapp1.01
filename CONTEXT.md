@@ -20,7 +20,7 @@ ERP multi-tenant en PHP 8+ (Custom MVC, sin frameworks). Gestión integral para 
 | Frontend | Bootstrap 5.3 (CDN), SweetAlert2, Chart.js |
 | PDF | Dompdf 3.1 |
 | Email | PHPMailer 7.0 (SMTP) |
-| Seguridad | CSRF tokens, thecodingmachine/safe |
+| Seguridad | CSRF, `e()`/`js()`, rate limit, PasswordPolicy, MFA (TOTP) y auditoría |
 | Servidor | Apache (XAMPP desarrollo) |
 | Timezone | America/Argentina/Buenos_Aires |
 
@@ -107,7 +107,7 @@ class ModeloX extends Model {
 }
 ```
 
-Excepción: `User` y `Tenant` usan `Database::getMaster()` en su constructor.
+Excepción: los modelos del panel/master (`User`, `Tenant`, `AuditLog`, `LoginAttempt`, `Tarea`, `Ctactetenant`, `Notificacion`) usan `Database::getMaster()` en su constructor.
 
 ### Métodos comunes de modelo
 
@@ -221,6 +221,7 @@ public function delete(int $id): bool {
 |--------|-------|----------|
 | User | users | Master DB |
 | Tenant | tenants | Master DB |
+| AuditLog | audit_log | Master DB |
 | Cliente | clientes | Tenant |
 | Proveedor | proveedores | Tenant |
 | Producto | productos | Tenant |
@@ -363,6 +364,12 @@ La anulación revierte según el estado: si está en tránsito devuelve al orige
 - Anulación por baja lógica (`activo = 0`).
 - Ruta: `/cuentacorrienteempresa` + `/create`, `/edit/{id}`, `/delete/{id}`.
 
+## Seguridad de acceso y auditoría
+
+- **MFA del SUPERADMIN:** obligatorio después del password con TOTP (`app/helpers/Totp.php`, migrations master 010). El login queda pendiente hasta verificar un código de 6 dígitos o uno de los 8 códigos de recuperación de un solo uso. Si falta la migración, el login permite entrar con aviso para poder aplicarla.
+- **Reset de MFA:** `php app/helpers/mfa_reset.php --email=... --yes` (solo consola). Desactiva MFA, borra códigos e invalida sesiones.
+- **Auditoría:** `app/models/AuditLog.php` escribe en `audit_log` (master 011) los eventos de login/MFA/roles/usuarios/tenants/migraciones/backups/permisos. Los `critical` se alertan por email a `ALERT_EMAIL`/`SMTP_FROM` (se desactiva con `AUDIT_ALERTS=false`). Panel: `/admin/audit`.
+
 ## Puntos Críticos
 
 1. **Cliente ocasional (id=9999)**: Permite ventas sin cliente registrado en ABM. Verificar este ID en lógica de ventas.
@@ -373,7 +380,7 @@ La anulación revierte según el estado: si está en tránsito devuelve al orige
 
 4. **SDCOMP**: Módulo de comprobantes internos con nomenclatura genérica. Solo accesible por ADMIN y GERENTE_FINANCIERO.
 
-5. **Multi-tenant**: Conexión DB se establece en Router antes de instanciar controlador. Los modelos usan `Database::getInstance()` (tenant). Solo `User` y `Tenant` usan `Database::getMaster()`.
+5. **Multi-tenant**: Conexión DB se establece en Router antes de instanciar controlador. Los modelos de negocio usan `Database::getInstance()` (tenant); los del panel/master (`User`, `Tenant`, `AuditLog`, `LoginAttempt`, `Tarea`, `Ctactetenant`, `Notificacion`) usan `Database::getMaster()`.
 
 6. **Sin autoloader manual**: Todos los archivos se cargan con `require_once`. No hay PSR-4.
 
@@ -620,6 +627,9 @@ Crear archivo SQL en `app/helpers/migrations/` con el nombre `NNN_descripcion.sq
 | `app/helpers/AsientoAutomatico.php` | Asientos contables automáticos |
 | `app/helpers/StockHelper.php` | Estados de stock |
 | `app/helpers/MailHelper.php` | Wrapper PHPMailer |
+| `app/helpers/Totp.php` | TOTP RFC 6238 para MFA del SUPERADMIN |
+| `app/helpers/mfa_reset.php` | Reset de emergencia de MFA por consola |
+| `app/models/AuditLog.php` | Auditoría de seguridad en la BD master |
 | `app/helpers/MigrationManager.php` | Gestor de migraciones SQL |
 | `app/services/StockService.php` | Servicio de stock |
 | `app/services/MailService.php` | Servicio de emails |
