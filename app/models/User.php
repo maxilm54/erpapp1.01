@@ -254,7 +254,9 @@ class User extends Model{
             $col = $this->db->query(
                 "SELECT mfa_enabled, mfa_secret, mfa_last_used_step, mfa_enrolled_at FROM users LIMIT 1"
             );
-            $tabla = $this->db->query("SELECT 1 FROM mfa_recovery_codes LIMIT 1");
+            $tabla = $this->db->query(
+                "SELECT user_id, code_hash, used_at FROM mfa_recovery_codes LIMIT 1"
+            );
             if ($col !== false) {
                 $col->closeCursor();
             }
