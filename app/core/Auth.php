@@ -251,9 +251,8 @@ class Auth{
             exit;
         }
 
-        // SUPERADMIN con MFA activo: la sesion solo vale si completo el segundo factor.
-        if (strtoupper((string)$user['rol']) === 'SUPERADMIN'
-            && (int)($user['mfa_enabled'] ?? 0) === 1
+        // Todo usuario con MFA activo debe haber completado el segundo factor.
+        if ((int)($user['mfa_enabled'] ?? 0) === 1
             && empty($_SESSION['mfa_verified'])) {
             self::clearTenant();
             unset($_SESSION['user_id'], $_SESSION['user_nombre'], $_SESSION['user_rol'], $_SESSION['tenant_rol'], $_SESSION['last_activity']);

@@ -2,7 +2,7 @@
   <form method="POST" class="card-body">
     <h3>Configurar verificación en dos pasos</h3>
     <p style="font-size:13px;color:#cbd5e1;line-height:1.5;">
-      Es obligatoria para el SUPERADMIN. Abrí Google Authenticator, Authy o una app TOTP compatible
+      Es obligatoria para todos los usuarios. Abrí Google Authenticator, Authy o una app TOTP compatible
       y agregá esta clave manualmente:
     </p>
     <div style="background:rgba(15,23,42,.8);border:1px solid rgba(148,163,184,.3);border-radius:10px;padding:14px;text-align:center;">

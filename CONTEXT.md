@@ -366,7 +366,7 @@ La anulación revierte según el estado: si está en tránsito devuelve al orige
 
 ## Seguridad de acceso y auditoría
 
-- **MFA del SUPERADMIN:** obligatorio después del password con TOTP (`app/helpers/Totp.php`, migrations master 010). El login queda pendiente hasta verificar un código de 6 dígitos o uno de los 8 códigos de recuperación de un solo uso. Si falta la migración, el login permite entrar con aviso para poder aplicarla.
+- **MFA para todos los usuarios:** obligatorio después del password con TOTP (`app/helpers/Totp.php`, migrations master 010 y 012). El login queda pendiente hasta verificar un código de 6 dígitos o uno de los 8 códigos de recuperación de un solo uso. Aplica a SUPERADMIN, ADMIN, USUARIO, GERENTE_FINANCIERO, VISITOR y roles custom. La 012 invalida las sesiones existentes. Si falta la migración 010, solo el SUPERADMIN puede entrar con aviso para aplicarla; los usuarios comunes quedan bloqueados hasta que el schema esté disponible.
 - **Reset de MFA:** `php app/helpers/mfa_reset.php --email=... --yes` (solo consola). Desactiva MFA, borra códigos e invalida sesiones.
 - **Auditoría:** `app/models/AuditLog.php` escribe en `audit_log` (master 011) los eventos de login/MFA/roles/usuarios/tenants/migraciones/backups/permisos. Los `critical` se alertan por email a `ALERT_EMAIL`/`SMTP_FROM` (se desactiva con `AUDIT_ALERTS=false`). Panel: `/admin/audit`.
 
@@ -627,7 +627,7 @@ Crear archivo SQL en `app/helpers/migrations/` con el nombre `NNN_descripcion.sq
 | `app/helpers/AsientoAutomatico.php` | Asientos contables automáticos |
 | `app/helpers/StockHelper.php` | Estados de stock |
 | `app/helpers/MailHelper.php` | Wrapper PHPMailer |
-| `app/helpers/Totp.php` | TOTP RFC 6238 para MFA del SUPERADMIN |
+| `app/helpers/Totp.php` | TOTP RFC 6238 para MFA de todos los usuarios |
 | `app/helpers/mfa_reset.php` | Reset de emergencia de MFA por consola |
 | `app/models/AuditLog.php` | Auditoría de seguridad en la BD master |
 | `app/helpers/MigrationManager.php` | Gestor de migraciones SQL |

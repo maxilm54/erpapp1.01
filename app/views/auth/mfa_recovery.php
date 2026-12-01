@@ -12,8 +12,8 @@
         </code>
       <?php endforeach; ?>
     </div>
-    <a href="<?= BASE_URL ?>/admin" class="btn btn-primary w-100" style="text-decoration:none;">
-      Continuar al panel
+    <a href="<?= BASE_URL ?>/auth/continuar" class="btn btn-primary w-100" style="text-decoration:none;">
+      Continuar
     </a>
   </div>
 </div>

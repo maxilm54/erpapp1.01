@@ -107,32 +107,44 @@ class AuthController extends Controller{
             } catch (Throwable $e) {
             }
 
-            // Login valido. El SUPERADMIN no queda autenticado hasta completar MFA.
-            if (strtoupper((string)$user['rol']) === 'SUPERADMIN') {
-                // Bootstrap: si falta la migracion master 010, dejar entrar para
-                // poder aplicarla. En el siguiente login ya se exige MFA.
-                if (!$userModel->mfaSchemaDisponible()) {
+            // Login valido. Ningun usuario queda autenticado hasta completar MFA.
+            // El SUPERADMIN puede entrar sin MFA solo para aplicar la migracion
+            // master si el schema todavia no la tiene (bootstrap).
+            if (!$userModel->mfaSchemaDisponible()) {
+                if (strtoupper((string)$user['rol']) === 'SUPERADMIN') {
                     AuditLog::registrar('MFA_SCHEMA_FALTANTE', [], 'critical', null, (int)$user['id']);
                     $_SESSION['warning'] = 'MFA no está configurado en la base: falta la migración master 010. Aplicala desde Admin → Migraciones.';
                     $this->completarLogin($user);
                 }
 
-                session_regenerate_id(true);
-                $_SESSION['mfa_pending_user_id'] = (int)$user['id'];
-                $_SESSION['mfa_pending_email'] = (string)$user['email'];
-                $_SESSION['mfa_pending_started'] = time();
-                $_SESSION['last_activity'] = time();
-                unset($_SESSION['user_id'], $_SESSION['user_nombre'], $_SESSION['user_rol']);
-
-                if ((int)($user['mfa_enabled'] ?? 0) === 1 && !empty($user['mfa_secret'])) {
-                    header('Location: ' . BASE_URL . '/auth/mfa');
-                } else {
-                    header('Location: ' . BASE_URL . '/auth/mfa-setup');
-                }
+                AuditLog::registrar(
+                    'LOGIN_MFA_NO_DISPONIBLE',
+                    ['email' => $email],
+                    'warning',
+                    null,
+                    (int)$user['id']
+                );
+                $_SESSION['error'] = 'No se puede iniciar sesión: la verificación en dos pasos no está disponible. Contactá al administrador.';
+                header('Location: ' . BASE_URL . '/auth/login');
                 exit;
             }
 
-            $this->completarLogin($user);
+            session_regenerate_id(true);
+            Auth::clearTenant();
+            $this->limpiarMfaPendiente();
+            unset($_SESSION['mfa_recovery_codes_mostrar'], $_SESSION['mfa_verified']);
+            $_SESSION['mfa_pending_user_id'] = (int)$user['id'];
+            $_SESSION['mfa_pending_email'] = (string)$user['email'];
+            $_SESSION['mfa_pending_started'] = time();
+            $_SESSION['last_activity'] = time();
+            unset($_SESSION['user_id'], $_SESSION['user_nombre'], $_SESSION['user_rol']);
+
+            if ((int)($user['mfa_enabled'] ?? 0) === 1 && !empty($user['mfa_secret'])) {
+                header('Location: ' . BASE_URL . '/auth/mfa');
+            } else {
+                header('Location: ' . BASE_URL . '/auth/mfa-setup');
+            }
+            exit;
         }
 
         $this->login2('auth/login', [
@@ -242,9 +254,7 @@ class AuthController extends Controller{
         }
 
         $user = (new User())->findById($id);
-        if (!$user
-            || (int)($user['activo'] ?? 0) !== 1
-            || strtoupper((string)$user['rol']) !== 'SUPERADMIN') {
+        if (!$user || (int)($user['activo'] ?? 0) !== 1) {
             $this->limpiarMfaPendiente();
             return null;
         }
@@ -281,6 +291,14 @@ class AuthController extends Controller{
             exit;
         }
 
+        $this->redirigirInicio($user);
+    }
+
+    /**
+     * Destino natural despues de autenticar y completar MFA.
+     */
+    private function redirigirInicio(array $user): void
+    {
         if (strtoupper((string)$user['rol']) === 'SUPERADMIN') {
             header('Location: ' . BASE_URL . '/admin');
             exit;
@@ -302,6 +320,21 @@ class AuthController extends Controller{
         exit;
     }
 
+    /**
+     * Continuar al destino natural despues de mostrar los codigos de recuperacion.
+     */
+    public function continuar(): void
+    {
+        Auth::requireLogin();
+        $user = Auth::getCurrentUser();
+        if (!$user) {
+            $_SESSION['error'] = 'Tu sesión expiró. Volvé a iniciar sesión.';
+            header('Location: ' . BASE_URL . '/auth/login');
+            exit;
+        }
+        $this->redirigirInicio($user);
+    }
+
     private function falloMfa(string $mensaje, string $volver): void
     {
         $intentos = (int)($_SESSION['mfa_fail_count'] ?? 0) + 1;
@@ -321,7 +354,7 @@ class AuthController extends Controller{
     }
 
     /**
-     * Segundo factor TOTP para SUPERADMIN.
+     * Segundo factor TOTP para cualquier usuario.
      */
     public function mfa(): void
     {
@@ -387,9 +420,7 @@ class AuthController extends Controller{
             );
             $_SESSION['mfa_fail_count'] = 0;
             $fresh = $userModel->findById($id);
-            if (!$fresh
-                || (int)($fresh['activo'] ?? 0) !== 1
-                || strtoupper((string)$fresh['rol']) !== 'SUPERADMIN') {
+            if (!$fresh || (int)($fresh['activo'] ?? 0) !== 1) {
                 $this->limpiarMfaPendiente();
                 $_SESSION['error'] = 'La cuenta cambió durante la verificación. Volvé a iniciar sesión.';
                 header('Location: ' . BASE_URL . '/auth/login');
@@ -406,7 +437,7 @@ class AuthController extends Controller{
     }
 
     /**
-     * Alta obligatoria de MFA para un SUPERADMIN que todavía no la configuró.
+     * Alta obligatoria de MFA para un usuario que todavía no la configuró.
      */
     public function mfaSetup(): void
     {
@@ -458,9 +489,7 @@ class AuthController extends Controller{
             );
             $_SESSION['mfa_recovery_codes_mostrar'] = $codes;
             $fresh = $userModel->findById((int)$user['id']);
-            if (!$fresh
-                || (int)($fresh['activo'] ?? 0) !== 1
-                || strtoupper((string)$fresh['rol']) !== 'SUPERADMIN') {
+            if (!$fresh || (int)($fresh['activo'] ?? 0) !== 1) {
                 $this->limpiarMfaPendiente();
                 $_SESSION['error'] = 'La cuenta cambió durante la configuración. Volvé a iniciar sesión.';
                 header('Location: ' . BASE_URL . '/auth/login');
@@ -485,16 +514,12 @@ class AuthController extends Controller{
     public function mfaRecovery(): void
     {
         Auth::requireLogin();
-        if (!Auth::isSuperAdmin()) {
-            header('Location: ' . BASE_URL . '/home');
-            exit;
-        }
 
         $codes = $_SESSION['mfa_recovery_codes_mostrar'] ?? [];
         unset($_SESSION['mfa_recovery_codes_mostrar']);
 
         if (empty($codes) || !is_array($codes)) {
-            header('Location: ' . BASE_URL . '/admin');
+            header('Location: ' . BASE_URL . '/auth/continuar');
             exit;
         }
 

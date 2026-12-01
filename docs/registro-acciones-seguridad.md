@@ -1,6 +1,6 @@
 # Registro de acciones de seguridad
 
-**Última actualización:** 30/11/2026
+**Última actualización:** 01/12/2026
 **Documento base:** [`docs/auditoria-seguridad-iso27034-5055.md`](auditoria-seguridad-iso27034-5055.md)
 **Objetivo:** dejar trazabilidad de qué se corrigió, con qué evidencia y qué queda pendiente. Este archivo se actualiza al cerrar cada ítem del plan.
 
@@ -265,9 +265,19 @@ Se quitaron los `use function Safe\error_log;` de `Cliente`, `Cuentacorrientecli
 ### 30/11/2026 — 1.5 Adjuntos, 1.7 MFA y 2.3 Auditoría
 
 - **1.5:** MIME real obligatorio (`finfo`/`mime_content_type`), bloqueo de HTML/SVG/JS/PHP, revalidación al descargar, inline solo para PDF/imágenes verificadas, logo con MIME + `getimagesize`. Prueba con PDF/PNG/JPEG válidos y archivos peligrosos disfrazados.
-- **1.7:** migración master **010**, `Totp` RFC 6238, alta obligatoria de MFA para SUPERADMIN, recuperación de un solo uso, bloqueo de replay, rate limit de MFA, invalidación de sesiones y CLI `mfa_reset.php`. Probado login pendiente → setup → verify → recovery → disable con usuarios temporales.
+- **1.7:** migración master **010**, `Totp` RFC 6238, alta obligatoria de MFA para **todos los usuarios**, recuperación de un solo uso, bloqueo de replay, rate limit de MFA, invalidación de sesiones (master **012**) y CLI `mfa_reset.php`. Probado login pendiente → setup → verify → recovery → disable con usuarios temporales (SUPERADMIN y USUARIO).
 - **2.3:** migración master **011**, `AuditLog`, eventos de autenticación/MFA/roles/usuarios/tenants/migraciones/backups/permisos, alertas críticas por email y panel `/admin/audit`. Prueba de inserción/consulta y render del panel.
 - `php -l` sin errores; `check_escaping` 192 vistas/0 hallazgos; smoke de rutas nuevas (`/admin/audit`, vistas MFA) sin fatales ni warnings nuevos.
+
+### 01/12/2026 — MFA obligatorio para todos los usuarios
+
+- Se generalizó el flujo MFA: después del password, **cualquier usuario** (SUPERADMIN, ADMIN, USUARIO, GERENTE_FINANCIERO, VISITOR y roles custom) queda pendiente hasta verificar TOTP o un código de recuperación.
+- Los usuarios sin MFA configurada son enviados a `/auth/mfa-setup` antes de entrar. Todos los usuarios existentes deberán configurarla en su próximo login.
+- `Auth::requireLogin()` ahora exige `mfa_verified` para cualquier usuario con `mfa_enabled = 1`, no solo SUPERADMIN.
+- Se agregó `/auth/continuar`: después de mostrar los códigos de recuperación, lleva al panel admin o al selector/empresa del usuario normal (antes el link era fijo a `/admin`).
+- Migración master **012**: incrementa `session_version` de todos los usuarios para invalidar sesiones abiertas al momento del despliegue.
+- Bootstrap seguro: si falta la migración 010, solo el SUPERADMIN puede entrar con aviso para aplicarla; los usuarios comunes quedan bloqueados hasta que el schema de MFA esté disponible.
+- Probado local: login de USUARIO queda pendiente; alta MFA; verificación; `/auth/continuar` asigna el tenant 2 y redirige; recuperación de un solo uso; el flujo de SUPERADMIN sigue funcionando.
 
 ---
 
@@ -275,19 +285,19 @@ Se quitaron los `use function Safe\error_log;` de `Cliente`, `Cuentacorrientecli
 
 **Fase 0 cerrada el 29/11/2026 (8/8).**
 
-Últimos cambios pendientes de desplegar: **1.4 (barrido XSS + `js()` + guardia)**, **1.5 (MIME de adjuntos)**, **1.7 (MFA SUPERADMIN)** y **2.3 (auditoría)**. El fix de listados/OC y el RBAC ya están en `desarrollo` y verificados en producción.
+Últimos cambios pendientes de desplegar: **1.4 (barrido XSS + `js()` + guardia)**, **1.5 (MIME de adjuntos)**, **1.7 (MFA para todos los usuarios)** y **2.3 (auditoría)**. El fix de listados/OC y el RBAC ya están en `desarrollo` y verificados en producción.
 
 1. **Backup** de la master y los tenants.
 2. **Pull + `composer install`** (en producción ya está: dompdf 3.1.6 / phpspreadsheet 5.12.0).
 3. **Admin → Migraciones:** aplicar **053** a todos los tenants.
-4. **Admin → Migraciones → Master:** aplicar **007** (`user_tenant.rol_clave` + backfill), **008** (`login_attempts`), **009** (`users.session_version`), **010** (MFA SUPERADMIN) y **011** (`audit_log`).
+4. **Admin → Migraciones → Master:** aplicar **007** (`user_tenant.rol_clave` + backfill), **008** (`login_attempts`), **009** (`users.session_version`), **010** (MFA para todos), **011** (`audit_log`) y **012** (invalidar sesiones).
 5. **Primer request de cada tenant:** `Rol::asegurarSistema()` crea ADMIN/USUARIO/GERENTE_FINANCIERO/VISITOR y sus permisos por defecto.
 6. **Verificar:**
    - `SELECT id, dbname, schema_version FROM app_master.tenants;` → 53.
    - `SELECT user_id, tenant_id, rol_clave FROM app_master.user_tenant;` → backfill completo.
-   - `SELECT version, filename FROM app_master.master_migrations ORDER BY version;` → incluye 7, 8, 9, 10 y 11.
+   - `SELECT version, filename FROM app_master.master_migrations ORDER BY version;` → incluye 7, 8, 9, 10, 11 y 12.
    - `SHOW COLUMNS FROM app_master.users LIKE 'session_version';`, `SHOW COLUMNS FROM app_master.users LIKE 'mfa_enabled';`, `SHOW TABLES FROM app_master LIKE 'login_attempts';`, `SHOW TABLES FROM app_master LIKE 'mfa_recovery_codes';` y `SHOW TABLES FROM app_master LIKE 'audit_log';`.
-   - **MFA:** el próximo login del SUPERADMIN va a pedir configurar TOTP. Tener a mano Google Authenticator/Authy; guardar los 8 códigos de recuperación. Si se pierde el dispositivo: `php app/helpers/mfa_reset.php --email=... --yes`. Si la 010/011 todavía no está aplicada, el login deja entrar con un aviso para poder correr las migraciones; después vuelve a exigir MFA.
+   - **MFA:** el próximo login de **cualquier usuario** va a pedir configurar TOTP. Tener a mano Google Authenticator/Authy; guardar los 8 códigos de recuperación. Si se pierde el dispositivo: `php app/helpers/mfa_reset.php --email=... --yes`. La 012 invalida las sesiones existentes: todos vuelven a entrar y configuran MFA. Si 010/011 ya estaban aplicadas por la prueba anterior, alcanza con aplicar **012**. Si falta la 010, solo el SUPERADMIN puede entrar con un aviso para correr las migraciones; los demás quedan bloqueados hasta aplicarla.
    - En cada tenant: `SELECT clave, nombre FROM roles;` → 4 roles de sistema.
    - Login ADMIN → menú completo; USUARIO → operaciones, sin finanzas/admin; GERENTE → finanzas + operación R; VISITOR → operación R, sin finanzas.
    - Empresa → Roles: crear un rol custom, asignarlo en Empresa → Usuarios y probar que no puede aprobar/editar según lo configurado.
@@ -398,14 +408,15 @@ Si los tres casos funcionan, la baja de usuarios queda cerrada.
 - Logo de empresa: MIME real + `getimagesize`, y el MIME debe coincidir con la extensión.
 - Prueba local con archivos reales: PDF/PNG/JPEG válidos detectados; HTML disfrazado de PDF, SVG disfrazado de JPG y PHP disfrazado de JPG rechazados como peligrosos.
 
-### 1.7 MFA (TOTP) para SUPERADMIN — ✅ código listo (30/11/2026)
+### 1.7 MFA (TOTP) para todos los usuarios — ✅ código listo (01/12/2026)
 
 - Migración master **010**: `users.mfa_*` + tabla `mfa_recovery_codes`; secreto Base32 de 160 bits, códigos de 6 dígitos y ventana ±30s (`app/helpers/Totp.php`, RFC 6238 probado con vectores oficiales).
-- El SUPERADMIN queda en estado pendiente después del password y **debe** verificar TOTP o un código de recuperación. Si todavía no configuró MFA, se le exige el alta antes de entrar.
-- Alta: clave manual y URI `otpauth://` (sin QR externo), confirmación con código, 8 códigos de recuperación de un solo uso (hash en BD) que se muestran una única vez.
-- Replay protegido con `mfa_last_used_step`; fallos de MFA cuentan para el rate limit; sesiones previas se invalidan con `session_version`; `Auth::requireLogin()` exige `mfa_verified` para SUPERADMIN con MFA.
+- **Todos los usuarios** quedan pendientes después del password y **deben** verificar TOTP o un código de recuperación. Si todavía no configuró MFA, se le exige el alta antes de entrar. Aplica a SUPERADMIN, ADMIN, USUARIO, GERENTE_FINANCIERO, VISITOR y roles custom.
+- Alta: clave manual y URI `otpauth://` (sin QR externo), confirmación con código, 8 códigos de recuperación de un solo uso (hash en BD) que se muestran una única vez. Después de guardarlos, “Continuar” lleva al panel o al selector de empresa.
+- Replay protegido con `mfa_last_used_step`; fallos de MFA cuentan para el rate limit; activar/desactivar MFA incrementa `session_version`; `Auth::requireLogin()` exige `mfa_verified` para cualquier usuario con MFA. La master **012** invalida las sesiones existentes al desplegar MFA para todos.
+- Bootstrap: si falta la 010, el SUPERADMIN puede entrar con aviso para aplicarla; los usuarios comunes quedan bloqueados hasta que el schema esté listo.
 - Reset de emergencia por consola: `php app/helpers/mfa_reset.php --email=... --yes` (desactiva MFA, borra códigos y cierra sesiones; queda auditado como crítico).
-- Probado local: login queda pendiente sin `user_id`; alta activa MFA y genera 8 códigos; verificación TOTP completa la sesión; código de recuperación funciona una sola vez; desactivación limpia todo.
+- Probado local: login de SUPERADMIN y USUARIO queda pendiente sin `user_id`; alta activa MFA y genera 8 códigos; verificación TOTP completa la sesión; código de recuperación funciona una sola vez; `/auth/continuar` selecciona la empresa del usuario normal; desactivación limpia todo.
 
 ### 2.3 Auditoría de seguridad — ✅ código listo (30/11/2026)
 
@@ -423,7 +434,7 @@ Si los tres casos funcionan, la baja de usuarios queda cerrada.
 | 1.1 | RBAC dinámico: roles por tenant, permisos `modulo.accion`, menú y middleware | ✅ Implementado y verificado en producción (053/007) |
 | 1.4 | Barrido de `e()`/`js()` en todas las vistas, PDFs y mails | ✅ Código listo; falta desplegar y probar en producción |
 | 1.5 | Adjuntos: MIME real siempre, `attachment` por defecto, `nosniff` | ✅ Código listo y probado local; falta desplegar |
-| 1.7 | Rate limit de login + política de contraseñas + MFA para SUPERADMIN | ✅ Rate limit + PasswordPolicy + TOTP/recovery listos; falta desplegar |
+| 1.7 | Rate limit de login + política de contraseñas + MFA para **todos los usuarios** | ✅ Rate limit + PasswordPolicy + TOTP/recovery; falta desplegar |
 | 1.8 | Timeout de sesión + invalidar al cambiar contraseña | ✅ Timeout 30 min + `session_version` (cambio de contraseña cierra sesiones viejas) |
 | 1.9 | Logs fuera del webroot + manejador global de errores | ✅ Logs por tenant + manejador de excepciones/fatales con página 500 |
 | 1.10 | Warnings/deprecated | ✅ `$alertasStock` y `stock_actual` corregidos |

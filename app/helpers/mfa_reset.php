@@ -6,8 +6,9 @@
  *   php app/helpers/mfa_reset.php --email=usuario@dominio.com --yes
  *
  * Desactiva MFA, borra los codigos de recuperacion e invalida las sesiones
- * existentes. Pensado para el SUPERADMIN si pierde el dispositivo y no tiene
- * codigos de recuperacion.
+ * existentes. Se usa cuando un usuario pierde el dispositivo y no tiene
+ * codigos de recuperacion. En el siguiente login se le exige configurar MFA
+ * de nuevo.
  */
 if (!defined('BASE_PATH')) {
     define('BASE_PATH', dirname(__DIR__, 2));
