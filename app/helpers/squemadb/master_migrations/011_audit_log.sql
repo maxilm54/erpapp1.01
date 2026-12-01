@@ -10,7 +10,7 @@ CREATE TABLE IF NOT EXISTS `audit_log` (
   `severidad` enum('info','warning','critical') NOT NULL DEFAULT 'info',
   `ip` varchar(45) DEFAULT NULL,
   `user_agent` varchar(255) DEFAULT NULL,
-  `detalle` text DEFAULT NULL,
+  `detalle` text NULL,
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
   PRIMARY KEY (`id`),
   KEY `idx_audit_fecha` (`created_at`),
