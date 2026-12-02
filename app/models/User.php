@@ -3,6 +3,9 @@ require_once BASE_PATH . '/app/core/Model.php';
 
 class User extends Model{
 
+    /** @var array<string,bool> Cache de si la copia del tenant aun tiene password_hash. */
+    private static array $tenantPasswordHashCache = [];
+
     public function __construct(){
         $this->db = Database::getMaster();
     }
@@ -391,8 +394,29 @@ class User extends Model{
     }
 
     /**
+     * Indica si la copia de users del tenant todavia tiene password_hash.
+     * La 054 lo elimina; se cachea por base para no consultar en cada sync.
+     */
+    private function tenantTienePasswordHash(PDO $tenantDb, string $cacheKey): bool
+    {
+        if (array_key_exists($cacheKey, self::$tenantPasswordHashCache)) {
+            return self::$tenantPasswordHashCache[$cacheKey];
+        }
+
+        try {
+            $stmt = $tenantDb->query("SHOW COLUMNS FROM users LIKE 'password_hash'");
+            $tiene = $stmt !== false && $stmt->fetch(PDO::FETCH_ASSOC) !== false;
+        } catch (Throwable $e) {
+            $tiene = false;
+        }
+
+        return self::$tenantPasswordHashCache[$cacheKey] = $tiene;
+    }
+
+    /**
      * Sincroniza el usuario desde master DB a la tabla users del tenant.
      * Usado para que las foreign keys en tablas del tenant (productos, etc.) funcionen.
+     * No copia password_hash: la autenticacion vive solo en la BD master.
      */
     public function syncToTenant(int $userId, string $tenantDbname, string $host = 'localhost'): bool{
         $user = $this->findById($userId);
@@ -405,28 +429,40 @@ class User extends Model{
             PDO::MYSQL_ATTR_INIT_COMMAND => "SET time_zone = '-03:00'", // hora argentina fija
         ]);
 
-        $sql = "INSERT INTO users (id, nombre, email, password_hash, email_verificado, rol, activo, created_at, updated_at)
-                VALUES (:id, :nombre, :email, :password_hash, :email_verificado, :rol, :activo, :created_at, :updated_at)
-                ON DUPLICATE KEY UPDATE
-                    nombre = VALUES(nombre),
-                    email = VALUES(email),
-                    password_hash = VALUES(password_hash),
-                    email_verificado = VALUES(email_verificado),
-                    rol = VALUES(rol),
-                    activo = VALUES(activo),
-                    updated_at = VALUES(updated_at)";
+        $columnas = 'id, nombre, email, email_verificado, rol, activo, created_at, updated_at';
+        $valores  = ':id, :nombre, :email, :email_verificado, :rol, :activo, :created_at, :updated_at';
+        $update   = 'nombre = VALUES(nombre),
+                     email = VALUES(email),
+                     email_verificado = VALUES(email_verificado),
+                     rol = VALUES(rol),
+                     activo = VALUES(activo),
+                     updated_at = VALUES(updated_at)';
+        $params = [
+            ':id'               => $user['id'],
+            ':nombre'           => $user['nombre'],
+            ':email'            => $user['email'],
+            ':email_verificado' => $user['email_verificado'],
+            ':rol'              => $user['rol'],
+            ':activo'           => $user['activo'],
+            ':created_at'       => $user['created_at'],
+            ':updated_at'       => $user['updated_at'] ?? null,
+        ];
+
+        // Compatibilidad durante el despliegue: antes de la 054 la columna
+        // sigue existiendo y es NOT NULL. Despues de la 054 no se envia nada.
+        $cacheKey = $tenantDbname . '@' . $host;
+        if ($this->tenantTienePasswordHash($tenantDb, $cacheKey)) {
+            $columnas .= ', password_hash';
+            $valores  .= ', :password_hash';
+            $update   .= ', password_hash = VALUES(password_hash)';
+            $params[':password_hash'] = $user['password_hash'];
+        }
+
+        $sql = "INSERT INTO users ({$columnas})
+                VALUES ({$valores})
+                ON DUPLICATE KEY UPDATE {$update}";
 
         $stmt = $tenantDb->prepare($sql);
-        return $stmt->execute([
-            ':id'              => $user['id'],
-            ':nombre'          => $user['nombre'],
-            ':email'           => $user['email'],
-            ':password_hash'   => $user['password_hash'],
-            ':email_verificado'=> $user['email_verificado'],
-            ':rol'             => $user['rol'],
-            ':activo'          => $user['activo'],
-            ':created_at'      => $user['created_at'],
-            ':updated_at'      => $user['updated_at'] ?? null,
-        ]);
+        return $stmt->execute($params);
     }
 }

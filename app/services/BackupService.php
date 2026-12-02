@@ -33,6 +33,12 @@ class BackupService
     private string $masterPass;
     /** @var string nombre de la BD master (p. ej. app_master en XAMPP, dmtechsy_app_master en cPanel). */
     private string $masterName;
+    /** @var string passphrase de cifrado; vacia = respaldos sin cifrar. */
+    private string $backupPassphrase;
+    /** @var string binario openssl a ejecutar. */
+    private string $openssl;
+    /** @var string valor configurado en OPENSSL_PATH ('' si no hay). */
+    private string $opensslConfigurado;
 
     public function __construct()
     {
@@ -57,6 +63,40 @@ class BackupService
 
         $this->mysqldumpConfigurado = $configurado;
         $this->mysqldump            = $this->resolverMysqldump($configurado);
+
+        // Cifrado opcional pero recomendado: si BACKUP_PASSPHRASE esta
+        // definida, cada .sql se cifra con AES-256-CBC (OpenSSL) y se borra
+        // el texto plano. Sin passphrase se mantiene el comportamiento viejo.
+        $this->backupPassphrase = (string)(getenv('BACKUP_PASSPHRASE') ?: ($env['BACKUP_PASSPHRASE'] ?? ''));
+        $opensslConfigurado = (string)(getenv('OPENSSL_PATH') ?: ($env['OPENSSL_PATH'] ?? ''));
+        $this->opensslConfigurado = $opensslConfigurado;
+        $this->openssl = $this->resolverOpenssl($opensslConfigurado);
+    }
+
+    /**
+     * Busca openssl: OPENSSL_PATH, las rutas tipicas de XAMPP y el PATH.
+     */
+    private function resolverOpenssl(string $configurado): string
+    {
+        if ($configurado !== '' && file_exists($configurado)) {
+            return $configurado;
+        }
+
+        foreach ([
+            'C:/xampp/apache/bin/openssl.exe',
+            'C:/xampp/php/extras/openssl/openssl.exe',
+        ] as $candidato) {
+            if (file_exists($candidato)) {
+                return $candidato;
+            }
+        }
+
+        return 'openssl';
+    }
+
+    public function cifradoConfigurado(): bool
+    {
+        return $this->backupPassphrase !== '';
     }
 
     /**
@@ -330,7 +370,19 @@ class BackupService
                          . 'Defini MYSQLDUMP_PATH en el .env con la ruta absoluta del binario.';
         }
 
-        // 3) directorio de destino escribible.
+        // 3) openssl para respaldos cifrados.
+        if ($this->backupPassphrase !== '') {
+            if ($this->opensslConfigurado !== '' && !file_exists($this->opensslConfigurado)) {
+                $problemas[] = "OPENSSL_PATH apunta a '{$this->opensslConfigurado}' y ese archivo no existe. "
+                             . 'Corregi la clave en el .env o borrala para buscar openssl en el PATH.';
+            }
+            if (!file_exists($this->openssl) && !$this->estaEnPath($this->openssl)) {
+                $problemas[] = "No se encontro openssl (se probo '{$this->openssl}' y el PATH). "
+                             . 'Defini OPENSSL_PATH o desactiva BACKUP_PASSPHRASE.';
+            }
+        }
+
+        // 4) directorio de destino escribible.
         try {
             $destino = $this->destinoBase();
             $prueba  = $destino . DIRECTORY_SEPARATOR . '.escritura_' . getmypid();
@@ -479,15 +531,32 @@ class BackupService
 
             $bytes = file_exists($archivo) ? (int) filesize($archivo) : 0;
             $ok    = ($rc === 0 && $bytes > 0);
+            $error = $ok
+                ? null
+                : ($salida !== '' ? $salida : "mysqldump devolvio el codigo {$rc}");
+
+            // Si hay passphrase, el texto plano no debe quedar en disco.
+            if ($ok && $this->backupPassphrase !== '') {
+                $cifrado = $archivo . '.enc';
+                try {
+                    $this->encriptar($archivo, $cifrado);
+                    if (!@unlink($archivo)) {
+                        throw new RuntimeException('No se pudo borrar el .sql sin cifrar.');
+                    }
+                    $archivo = $cifrado;
+                    $bytes = (int) filesize($cifrado);
+                } catch (Throwable $e) {
+                    $ok = false;
+                    $error = 'No se pudo cifrar el respaldo: ' . $e->getMessage();
+                }
+            }
 
             $archivos[] = [
                 'base'  => $nombre,
                 'tipo'  => $meta['tipo'],
                 'bytes' => $bytes,
                 'ok'    => $ok,
-                'error' => $ok
-                    ? null
-                    : ($salida !== '' ? $salida : "mysqldump devolvio el codigo {$rc}"),
+                'error' => $error,
             ];
 
             if (!$ok) {
@@ -555,6 +624,36 @@ class BackupService
         putenv($anterior === false ? 'MYSQL_PWD' : 'MYSQL_PWD=' . $anterior);
 
         return [$rc, implode(' | ', array_slice($salida, 0, 2))];
+    }
+
+    /**
+     * Cifra un .sql con AES-256-CBC + PBKDF2 usando openssl.
+     * La passphrase va por variable de entorno, nunca por la linea de comandos.
+     */
+    private function encriptar(string $plano, string $cifrado): void
+    {
+        $anterior = getenv('BACKUP_PASSPHRASE');
+        putenv('BACKUP_PASSPHRASE=' . $this->backupPassphrase);
+
+        $cmd = sprintf(
+            '"%s" enc -aes-256-cbc -salt -pbkdf2 -in %s -out %s -pass env:BACKUP_PASSPHRASE 2>&1',
+            $this->openssl,
+            escapeshellarg($plano),
+            escapeshellarg($cifrado)
+        );
+
+        $salida = [];
+        $rc = 0;
+        exec($cmd, $salida, $rc);
+
+        putenv($anterior === false ? 'BACKUP_PASSPHRASE' : 'BACKUP_PASSPHRASE=' . $anterior);
+
+        if ($rc !== 0 || !is_file($cifrado) || (int) filesize($cifrado) === 0) {
+            $detalle = implode(' | ', array_slice($salida, 0, 3));
+            throw new RuntimeException(
+                "openssl fallo (codigo {$rc})" . ($detalle !== '' ? ': ' . $detalle : '')
+            );
+        }
     }
 
     /**
@@ -631,7 +730,10 @@ class BackupService
                 continue;
             }
 
-            $sqls   = glob($dir . DIRECTORY_SEPARATOR . '*.sql') ?: [];
+            $sqls   = array_merge(
+                glob($dir . DIRECTORY_SEPARATOR . '*.sql') ?: [],
+                glob($dir . DIRECTORY_SEPARATOR . '*.sql.enc') ?: []
+            );
             $bytes  = 0;
             $ultimo = 0;
             $nombres = [];
@@ -712,7 +814,8 @@ class BackupService
         }
 
         // Solo letras, numeros, guion bajo y punto: nada de / ni ../
-        if (!preg_match('/^[A-Za-z0-9_][A-Za-z0-9_\-\.]*\.sql$/', $archivo)) {
+        // Acepta .sql y .sql.enc (respaldos cifrados).
+        if (!preg_match('/^[A-Za-z0-9_][A-Za-z0-9_\-\.]*\.sql(?:\.enc)?$/', $archivo)) {
             return null;
         }
 

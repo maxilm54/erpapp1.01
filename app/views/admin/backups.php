@@ -23,6 +23,10 @@ $formatearFecha = function (int $ts): string {
         <i class="bi bi-folder2-open"></i> <?= htmlspecialchars($destino) ?>
     </span>
     <?php endif; ?>
+    <span class="badge <?= !empty($cifrado) ? 'bg-success' : 'bg-warning text-dark' ?>">
+        <i class="bi <?= !empty($cifrado) ? 'bi-lock-fill' : 'bi-unlock' ?>"></i>
+        <?= !empty($cifrado) ? 'Respaldos cifrados (AES-256)' : 'Respaldos sin cifrar' ?>
+    </span>
 </div>
 
 <?php if (!empty($problemas)): ?>
@@ -114,7 +118,7 @@ $formatearFecha = function (int $ts): string {
                                href="<?= BASE_URL ?>/admin/backups-download/<?= urlencode($r['nombre']) ?>/<?= urlencode($sql) ?>"
                                title="Descargar <?= htmlspecialchars($sql) ?>">
                                 <i class="bi bi-file-earmark-arrow-down"></i>
-                                <?= htmlspecialchars(str_replace('.sql', '', $sql)) ?>
+                                <?= htmlspecialchars(str_replace(['.sql.enc', '.sql'], '', $sql)) ?>
                             </a>
                             <?php endforeach; ?>
                         </td>

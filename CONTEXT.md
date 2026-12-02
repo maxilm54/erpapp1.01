@@ -370,6 +370,7 @@ La anulación revierte según el estado: si está en tránsito devuelve al orige
 - **Reset de MFA:** `php app/helpers/mfa_reset.php --email=... --yes` (solo consola). Desactiva MFA, borra códigos e invalida sesiones.
 - **Auditoría:** `app/models/AuditLog.php` escribe en `audit_log` (master 011) los eventos de login/MFA/roles/usuarios/tenants/migraciones/backups/permisos. Los `critical` se alertan por email a `ALERT_EMAIL`/`SMTP_FROM` (se desactiva con `AUDIT_ALERTS=false`). Panel: `/admin/audit`.
 - **Gates:** `php app/helpers/check_escaping.php`, `php app/helpers/test_rbac.php` y `php app/helpers/check_seguridad.php`; CI en `.github/workflows/seguridad.yml` con `composer audit`, `php -l`, XSS, RBAC y configuración de deploy. Sin BD; no reemplazan la prueba manual con roles reales.
+- **Backups:** se cifran con `BACKUP_PASSPHRASE` (OpenSSL AES-256-CBC/PBKDF2) y quedan como `.sql.enc`; el `.sql` plano se borra. La password del tenant ya no guarda hashes (migración 054) y la passphrase del backup debe quedar fuera del servidor. Procedimiento: `docs/backups-restauracion.md`.
 
 ## Puntos Críticos
 
@@ -633,6 +634,8 @@ Crear archivo SQL en `app/helpers/migrations/` con el nombre `NNN_descripcion.sq
 | `app/helpers/test_rbac.php` | Gate de cobertura RBAC sin BD |
 | `app/helpers/check_seguridad.php` | Gate de headers, storage y archivos sensibles |
 | `.github/workflows/seguridad.yml` | CI de gates de seguridad |
+| `docs/ci-seguridad.md` | Guía de CI y límites |
+| `docs/backups-restauracion.md` | Procedimiento de descifrado y prueba de restauración |
 | `app/models/AuditLog.php` | Auditoría de seguridad en la BD master |
 | `app/helpers/MigrationManager.php` | Gestor de migraciones SQL |
 | `app/services/StockService.php` | Servicio de stock |

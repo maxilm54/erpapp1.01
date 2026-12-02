@@ -287,21 +287,29 @@ Se quitaron los `use function Safe\error_log;` de `Cliente`, `Cuentacorrientecli
 - **2.1 CI base:** `.github/workflows/seguridad.yml` con `composer audit`, `php -l` de `app/`+`public/`, `check_escaping`, `test_rbac` y `check_seguridad`. Local: **332 archivos PHP sin errores**, `composer audit` sin avisos y los tres gates en verde.
 - **Pendiente de 2.1:** PHPStan/PHPCS/Semgrep/gitleaks y tests de integración con BD efímera (2.2). El gate actual no reemplaza una prueba HTTP con cada rol real.
 
+### 02/12/2026 — 2.7 Hashes fuera de tenants y 2.8 Backups cifrados
+
+- **2.7:** migración tenant **054** que elimina `password_hash` de la tabla `users` de cada tenant. `Tenant::syncToTenant` ya no copia el hash; durante el despliegue detecta si la columna todavía existe para no romper tenants sin migrar, pero una vez aplicada la 054 no se guarda ningún hash. `tenant_schema.sql` para tenants nuevos ya no incluye la columna. Probado: sync de usuario temporal crea la fila del tenant sin `password_hash`; los 3 tenants locales quedaron en `schema_version = 54`.
+- **2.8:** `BackupService` cifra cada `.sql` con **AES-256-CBC + PBKDF2** usando `BACKUP_PASSPHRASE` y `openssl`; borra el texto plano y deja `.sql.enc`. `OPENSSL_PATH` permite fijar el binario; `comprobarEntorno()` bloquea si la clave está configurada y openssl no existe. El panel muestra si el cifrado está activo y descarga los `.enc` como binario. Sin passphrase el respaldo sigue funcionando sin cifrar, con advertencia.
+- **Prueba de cifrado:** archivo SQL temporal → cifrado → descifrado con openssl → SHA-256 idéntico. Además, un respaldo **master real** en `BACKUP_PATH` temporal con `BACKUP_PASSPHRASE` generó solo `app_master.sql.enc` (sin `.sql` plano). **Prueba de restauración trimestral:** procedimiento y checklist en [`docs/backups-restauracion.md`](backups-restauracion.md).
+- **Pendiente:** configurar `BACKUP_PASSPHRASE` y ejecutar una restauración real en una BD de prueba aislada antes de considerarlo cerrado en producción.
+
 ---
 
 ## Estado de despliegue
 
 **Fase 0 cerrada el 29/11/2026 (8/8).**
 
-Últimos cambios pendientes de desplegar: **1.4 (barrido XSS + `js()` + guardia)**, **1.5 (MIME de adjuntos)**, **1.7 (MFA para todos los usuarios)** y **2.3 (auditoría)**. El fix de listados/OC y el RBAC ya están en `desarrollo` y verificados en producción.
+Últimos cambios pendientes de desplegar: **1.4 (barrido XSS + `js()` + guardia)**, **1.5 (MIME de adjuntos)**, **1.7 (MFA para todos los usuarios)**, **2.3 (auditoría)**, **2.7 (hashes fuera de tenants)** y **2.8 (backups cifrados)**. El fix de listados/OC y el RBAC ya están en `desarrollo` y verificados en producción.
 
 1. **Backup** de la master y los tenants.
 2. **Pull + `composer install`** (en producción ya está: dompdf 3.1.6 / phpspreadsheet 5.12.0).
-3. **Admin → Migraciones:** aplicar **053** a todos los tenants.
+3. **Admin → Migraciones:** aplicar **054** a todos los tenants (quita `password_hash` de la copia local de `users`; la autenticación sigue solo en master). Aplicarla **después** de desplegar el código nuevo: `syncToTenant` detecta la columna y funciona antes/después, pero el código viejo no.
 4. **Admin → Migraciones → Master:** aplicar **007** (`user_tenant.rol_clave` + backfill), **008** (`login_attempts`), **009** (`users.session_version`), **010** (MFA para todos), **011** (`audit_log`) y **012** (invalidar sesiones).
 5. **Primer request de cada tenant:** `Rol::asegurarSistema()` crea ADMIN/USUARIO/GERENTE_FINANCIERO/VISITOR y sus permisos por defecto.
 6. **Verificar:**
-   - `SELECT id, dbname, schema_version FROM app_master.tenants;` → 53.
+   - `SELECT id, dbname, schema_version FROM app_master.tenants;` → 54.
+   - En cada tenant: `SHOW COLUMNS FROM users LIKE 'password_hash';` → sin filas (la 054 lo eliminó).
    - `SELECT user_id, tenant_id, rol_clave FROM app_master.user_tenant;` → backfill completo.
    - `SELECT version, filename FROM app_master.master_migrations ORDER BY version;` → incluye 7, 8, 9, 10, 11 y 12.
    - `SHOW COLUMNS FROM app_master.users LIKE 'session_version';`, `SHOW COLUMNS FROM app_master.users LIKE 'mfa_enabled';`, `SHOW TABLES FROM app_master LIKE 'login_attempts';`, `SHOW TABLES FROM app_master LIKE 'mfa_recovery_codes';` y `SHOW TABLES FROM app_master LIKE 'audit_log';`.
@@ -316,6 +324,7 @@ Se quitaron los `use function Safe\error_log;` de `Cliente`, `Cuentacorrientecli
 10. **Auditoría:** abrir `/admin/audit`, verificar eventos de login, MFA, roles y backups. Configurar `ALERT_EMAIL` y `AUDIT_ALERTS` en `.env` para las alertas críticas.
 11. **Guardia XSS:** `php app/helpers/check_escaping.php` debe devolver “0 hallazgos”.
 12. **Gates:** correr `php app/helpers/test_rbac.php`, `php app/helpers/check_seguridad.php`, `composer audit --no-dev` y el workflow `.github/workflows/seguridad.yml`.
+13. **Backups cifrados:** definir `BACKUP_PASSPHRASE` y `OPENSSL_PATH` (si hace falta), generar un respaldo de prueba, verificar que quede `.sql.enc` sin `.sql` y seguir [`docs/backups-restauracion.md`](backups-restauracion.md) para restaurarlo en una BD aislada.
 
 ---
 
@@ -451,6 +460,8 @@ Si los tres casos funcionan, la baja de usuarios queda cerrada.
 | 1.10 | Warnings/deprecated | ✅ `$alertasStock` y `stock_actual` corregidos |
 | 2.1 | CI + análisis estático | 🟡 GitHub Action base (audit, lint, XSS, RBAC, deploy); faltan PHPStan/PHPCS/Semgrep/gitleaks |
 | 2.3 | Tabla `audit_log` + alertas de eventos de seguridad | ✅ Código listo y probado local; falta desplegar |
+| 2.7 | Quitar `password_hash` de las BD de tenant | ✅ Migración 054 + `syncToTenant` sin hash; probado local |
+| 2.8 | Backups cifrados + prueba de restauración | 🟡 Cifrado AES-256 y backup master real probados; falta restaurar en BD aislada |
 
 ---
 

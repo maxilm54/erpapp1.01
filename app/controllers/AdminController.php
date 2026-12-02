@@ -1097,6 +1097,7 @@ class AdminController extends Controller{
             'bases'     => $bases,
             'destino'   => $destino,
             'problemas' => $problemas,
+            'cifrado'   => $servicio->cifradoConfigurado(),
             'error'     => null,
         ]);
     }
@@ -1173,7 +1174,8 @@ class AdminController extends Controller{
             exit;
         }
 
-        header('Content-Type: application/sql');
+        $esCifrado = str_ends_with(strtolower($ruta), '.enc');
+        header('Content-Type: ' . ($esCifrado ? 'application/octet-stream' : 'application/sql'));
         header('Content-Disposition: attachment; filename="' . basename($ruta) . '"');
         header('Content-Length: ' . filesize($ruta));
         header('Cache-Control: no-store, no-cache, must-revalidate');
