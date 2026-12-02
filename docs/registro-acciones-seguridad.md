@@ -1,6 +1,6 @@
 # Registro de acciones de seguridad
 
-**Última actualización:** 01/12/2026
+**Última actualización:** 02/12/2026
 **Documento base:** [`docs/auditoria-seguridad-iso27034-5055.md`](auditoria-seguridad-iso27034-5055.md)
 **Objetivo:** dejar trazabilidad de qué se corrigió, con qué evidencia y qué queda pendiente. Este archivo se actualiza al cerrar cada ítem del plan.
 
@@ -279,6 +279,14 @@ Se quitaron los `use function Safe\error_log;` de `Cliente`, `Cuentacorrientecli
 - Bootstrap seguro: si falta la migración 010, solo el SUPERADMIN puede entrar con aviso para aplicarla; los usuarios comunes quedan bloqueados hasta que el schema de MFA esté disponible.
 - Probado local: login de USUARIO queda pendiente; alta MFA; verificación; `/auth/continuar` asigna el tenant 2 y redirige; recuperación de un solo uso; el flujo de SUPERADMIN sigue funcionando.
 
+### 02/12/2026 — 1.2 Autorización, 1.6 Headers y 2.1 CI
+
+- **1.2 cobertura RBAC:** nuevo `app/helpers/test_rbac.php` (sin BD) que recorre **42 controladores y 281 métodos públicos** y valida que cada ruta tenga módulo/acción existente, que menú/defaults no referencien permisos inexistentes y que `VISITOR`/`USUARIO`/`GERENTE` no reciban acciones indebidas.
+- **Bugs reales encontrados y corregidos:** `AdjuntosController::descargar` y `subir` caían en `adjuntos.editar` (inexistente); `ContabilidadController::asientoAnular` caía en `editar`; `TransferenciasController::recibir` apuntaba a `confirmar`; los AJAX `buscarRemito`, `itemsRemito` y `deudasCliente` de Devoluciones caían en `editar`. Ahora descarga/subida de adjuntos y consultas AJAX son `ver`, anulación de asiento es `anular` y recepción de transferencia es `recibir`.
+- **1.6 headers:** `public/.htaccess` ya tiene CSP, HSTS condicionado a HTTPS, `nosniff`, `X-Frame-Options`, `Referrer-Policy` y `Permissions-Policy`; se agregó `check_seguridad.php` para que no se pierdan en un deploy.
+- **2.1 CI base:** `.github/workflows/seguridad.yml` con `composer audit`, `php -l` de `app/`+`public/`, `check_escaping`, `test_rbac` y `check_seguridad`. Local: **332 archivos PHP sin errores**, `composer audit` sin avisos y los tres gates en verde.
+- **Pendiente de 2.1:** PHPStan/PHPCS/Semgrep/gitleaks y tests de integración con BD efímera (2.2). El gate actual no reemplaza una prueba HTTP con cada rol real.
+
 ---
 
 ## Estado de despliegue
@@ -307,6 +315,7 @@ Se quitaron los `use function Safe\error_log;` de `Cliente`, `Cuentacorrientecli
 9. **Adjuntos:** subir un PDF/JPG válido y un HTML/JPG o SVG/JPG disfrazado; el segundo debe rechazarse y el primero descargarse con `nosniff`/attachment correcto.
 10. **Auditoría:** abrir `/admin/audit`, verificar eventos de login, MFA, roles y backups. Configurar `ALERT_EMAIL` y `AUDIT_ALERTS` en `.env` para las alertas críticas.
 11. **Guardia XSS:** `php app/helpers/check_escaping.php` debe devolver “0 hallazgos”.
+12. **Gates:** correr `php app/helpers/test_rbac.php`, `php app/helpers/check_seguridad.php`, `composer audit --no-dev` y el workflow `.github/workflows/seguridad.yml`.
 
 ---
 
@@ -432,12 +441,15 @@ Si los tres casos funcionan, la baja de usuarios queda cerrada.
 | ID | Acción | Estado |
 |---|---|---|
 | 1.1 | RBAC dinámico: roles por tenant, permisos `modulo.accion`, menú y middleware | ✅ Implementado y verificado en producción (053/007) |
+| 1.2 | Cobertura de autorización/RBAC | 🟡 `test_rbac.php` estático en verde; faltan pruebas HTTP con cada rol real |
 | 1.4 | Barrido de `e()`/`js()` en todas las vistas, PDFs y mails | ✅ Código listo; falta desplegar y probar en producción |
 | 1.5 | Adjuntos: MIME real siempre, `attachment` por defecto, `nosniff` | ✅ Código listo y probado local; falta desplegar |
+| 1.6 | Cabeceras de seguridad + CSP | ✅ `public/.htaccess` + `check_seguridad.php`; verificado local |
 | 1.7 | Rate limit de login + política de contraseñas + MFA para **todos los usuarios** | ✅ Rate limit + PasswordPolicy + TOTP/recovery; falta desplegar |
 | 1.8 | Timeout de sesión + invalidar al cambiar contraseña | ✅ Timeout 30 min + `session_version` (cambio de contraseña cierra sesiones viejas) |
 | 1.9 | Logs fuera del webroot + manejador global de errores | ✅ Logs por tenant + manejador de excepciones/fatales con página 500 |
 | 1.10 | Warnings/deprecated | ✅ `$alertasStock` y `stock_actual` corregidos |
+| 2.1 | CI + análisis estático | 🟡 GitHub Action base (audit, lint, XSS, RBAC, deploy); faltan PHPStan/PHPCS/Semgrep/gitleaks |
 | 2.3 | Tabla `audit_log` + alertas de eventos de seguridad | ✅ Código listo y probado local; falta desplegar |
 
 ---

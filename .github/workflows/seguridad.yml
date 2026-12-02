@@ -1,0 +1,41 @@
+name: Seguridad
+
+on:
+  push:
+    branches: [desarrollo, main]
+  pull_request:
+
+jobs:
+  gates:
+    name: Gates de seguridad
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: PHP 8.2
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: mbstring, fileinfo, zip, gd, dom, xml, pdo_mysql
+          coverage: none
+
+      - name: Dependencias
+        run: composer install --no-dev --no-interaction --prefer-dist --no-progress
+
+      - name: Vulnerabilidades de dependencias
+        run: composer audit --no-dev
+
+      - name: Sintaxis PHP
+        run: |
+          find app public -name '*.php' -print0 | xargs -0 -n1 php -l
+
+      - name: Escape de salidas (XSS)
+        run: php app/helpers/check_escaping.php
+
+      - name: Cobertura RBAC
+        run: php app/helpers/test_rbac.php
+
+      - name: Configuracion de despliegue
+        run: php app/helpers/check_seguridad.php

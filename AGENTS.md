@@ -17,16 +17,24 @@
 - El CLI **debe** `require_once app/config/config.php`: ahí está el `date_default_timezone_set`. Sin eso el `php.ini` manda (p. ej. `Europe/Berlin`) y los respaldos del cron se nombrarían con hora distinta a los del panel.
 - Bases: `app/helpers/squemadb/create_master.sql` (master `app_master`) y `app/helpers/squemadb/tenant_schema.sql` (BD de cada tenant).
 
-## Verificación (no hay tests)
+## Verificación (sin suite PHPUnit)
 
-- **No existe suite de tests, PHPUnit, linter, formatter ni CI.** Lo único verificable en CLI es la sintaxis:
+- **No hay PHPUnit ni formatter, pero ya hay gates estáticos y CI.** Antes de commitear:
   ```bash
   php -l app/controllers/FooController.php
   php -l app/models/Foo.php
+  php app/helpers/check_escaping.php
+  php app/helpers/test_rbac.php
+  php app/helpers/check_seguridad.php
+  composer audit --no-dev
   ```
-  La verificación real es manual en el navegador contra el tenant.
+  La verificación funcional sigue siendo manual en el navegador contra el tenant.
+- **CI:** `.github/workflows/seguridad.yml` corre en GitHub Actions (PHP 8.2): `composer audit`, `php -l` de todo `app/` y `public/`, `check_escaping`, `test_rbac` y `check_seguridad`. Si alguno falla, el push queda marcado en rojo. Faltan todavía PHPStan/PHPCS/Semgrep/gitleaks y tests de integración con BD efímera (Fase 2.1/2.2).
+- **`test_rbac.php`** no necesita BD: valida que todos los controladores y métodos públicos tengan módulo/acción en `app/config/permisos.php`, que menú/defaults referencien permisos existentes y que `VISITOR`/`USUARIO`/`GERENTE` no reciban acciones que no corresponden. Si agregás un método, correlo y actualizá el catálogo.
+- **`check_seguridad.php`** verifica headers de `public/.htaccess`, deny de `storage/`, `.gitignore` y que no haya `.env`, `error_log`, uploads o backups trackeados en git.
+- **`check_escaping.php`** es la guardia heurística de XSS; revisa las salidas simples de vistas. Expresiones complejas y bloques JS se revisan a mano.
 - `APP_DEBUG` **nunca se define** → `display_errors` está siempre off. `configurarLogPhp()` (`app/config/config.php`) redirige el `error_log` de PHP: antes de conectar el tenant a `storage/logs/php-YYYY-MM-DD.log`, y después a `storage/empresa_{tenantId}/logs/php-YYYY-MM-DD.log` (se llama en `bootstrap.php`, `Auth::setTenant/clearTenant` y `Router`). Log de aplicación por tenant: `storage/empresa_{tenantId}/logs/YYYY-MM-DD.log` vía `empresaLog($msg, $nivel)`. `storage/.htaccess` bloquea el acceso HTTP. Para errores **antes** de `bootstrap.php` (parse/fatal), el `error_log` tiene que apuntar fuera de `public/` por `.user.ini` o MultiPHP INI Editor.
-- **Para validar SQL contra la BD real sin tocar datos**: abrir un PDO con `PDO::ATTR_EMULATE_PREPARES => false` y llamar `$pdo->prepare($sql)` **sin ejecutar**. El server parsea la sentencia (COM_STMT_PREPARE) y devuelve error si la tabla o columna no existe, sin modificar nada. Es la única forma de chequear referencias a columnas en este repo (no hay tests). Ojo: el SQL armado por interpolación (`$placeholders`, `{$depositoFilter}`, `" . $var`) no se puede validar así.
+- **Para validar SQL contra la BD real sin tocar datos**: abrir un PDO con `PDO::ATTR_EMULATE_PREPARES => false` y llamar `$pdo->prepare($sql)` **sin ejecutar**. El server parsea la sentencia (COM_STMT_PREPARE) y devuelve error si la tabla o columna no existe, sin modificar nada. Es la única forma de chequear referencias a columnas en este repo (no hay suite funcional con BD). Ojo: el SQL armado por interpolación (`$placeholders`, `{$depositoFilter}`, `" . $var`) no se puede validar así.
 - La BD de desarrollo está viva: master `app_master` + tenants `tenant_pistachos` (#2), `tenant_dmtech` (#8) y `gefamec` (#14, BD `tenant_gerfamec`), todos en `schema_version = 53`.
 
 ## Arquitectura: lo no obvio
@@ -63,7 +71,7 @@
    - `acciones_metodo` o `controladores_metodos`: métodos que no siguen la convención (`index => ver`, `store => crear`, `aprobar => aprobar`, etc.).
    - `defaults` si debe venir habilitado para USUARIO/GERENTE/VISITOR (ADMIN lo tiene implícito).
 3. Asignar el permiso en **Empresa → Roles** a los roles que corresponda.
-4. Probar con un rol **con** y **sin** permiso: el menú debe ocultarlo y el Router debe denegar la URL directa. Si falta el catálogo, el Router usa el módulo del controlador y `editar` por defecto (y lo loguea).
+4. Probar con un rol **con** y **sin** permiso: el menú debe ocultarlo y el Router debe denegar la URL directa. Si falta el catálogo, el Router usa el módulo del controlador y `editar` por defecto (y lo loguea). Correr `php app/helpers/test_rbac.php` antes de commitear.
 
 ## Seguridad de login y sesión
 
@@ -201,4 +209,4 @@
   modified:   app/controllers/FooController.php
   new file:   app/views/foo/index.php
   ```
-- No hay CI ni flujo de PR documentado: se sube directo a `desarrollo`.
+- CI de seguridad en **GitHub Actions** (`.github/workflows/seguridad.yml`): `composer audit`, sintaxis PHP, escaping, RBAC y configuración de despliegue. Igual se sube directo a `desarrollo`; el workflow es el gate automático.
