@@ -6,7 +6,7 @@ $producidoLibre = (float)($producidoLibre ?? 0);
 $producidoTotalNp = (float)($producidoTotalNp ?? 0);
 $tieneLineaLibre = false;
 foreach (($np['detalle'] ?? []) as $lineaNpForm) {
-    if (empty($lineaNpForm['producto_id'])) {
+    if (empty($lineaNpForm['producto_id']) && empty($lineaNpForm['materia_prima_id'])) {
         $tieneLineaLibre = true;
         break;
     }
@@ -57,7 +57,7 @@ foreach (($np['detalle'] ?? []) as $lineaNpForm) {
         <tbody>
             <?php $indice=0; foreach ($np['detalle'] as $item): ?>
                 <?php if ($item['pendiente'] <= 0) continue; ?>
-                <?php if (empty($item['producto_id'])): ?>
+                <?php if (empty($item['producto_id']) && empty($item['materia_prima_id'])): ?>
                     <!-- Línea libre: no tiene producto ni descuenta stock -->
                     <?php
                     $producidoLinea = $produccionNp ? min((float)$item['pendiente'], $producidoLibre) : (float)$item['pendiente'];
@@ -100,13 +100,21 @@ foreach (($np['detalle'] ?? []) as $lineaNpForm) {
                     $esUnidadEntera = in_array($u, ['U','UN','UNIDAD','UNIDADES']);
                     $step = $esUnidadEntera ? '1' : '0.01';
                     $esSerie = !empty($item['usa_serie']);
-                    $reservadoNp = (float)($reservasNp[$item['producto_id']]['disponible'] ?? 0);
+                    $esLote = !empty($item['usa_lote']);
+                    $esMp = !empty($item['materia_prima_id']);
+                    $itemId = $esMp ? (int)$item['materia_prima_id'] : (int)$item['producto_id'];
+                    $prefijoItem = $esMp ? 'items_mp' : 'items';
+                    $reservadoNp = $esMp ? 0.0 : (float)($reservasNp[$item['producto_id']]['disponible'] ?? 0);
                 ?>
-                <tr data-producto="<?= (int)$item['producto_id'] ?>" data-serie="<?= $esSerie ? '1' : '0' ?>"
+                <tr data-producto="<?= (int)$itemId ?>" data-mp="<?= e($esMp ? '1' : '0') ?>"
+                    data-serie="<?= e($esSerie ? '1' : '0') ?>"
+                    data-lote="<?= e($esLote ? '1' : '0') ?>"
                     data-reservado="<?= e($reservadoNp) ?>" data-pendiente="<?= (float)$item['pendiente'] ?>">
                     <td>
                         <?= htmlspecialchars($item['nombre']) ?> <small class="text-muted">(<?= e($u) ?>)</small>
+                        <?php if ($esMp): ?><span class="badge bg-info text-dark">Materia prima</span><?php endif; ?>
                         <?php if ($esSerie): ?><span class="badge bg-danger">SERIE</span><?php endif; ?>
+                        <?php if ($esLote): ?><span class="badge bg-info text-dark">LOTE</span><?php endif; ?>
                         <?php if ($reservadoNp > 0): ?>
                             <span class="badge bg-warning text-dark">Reservado NP: <?= number_format($reservadoNp, 3, ',', '.') ?></span>
                             <?php if ($esSerie): ?>
@@ -124,22 +132,37 @@ foreach (($np['detalle'] ?? []) as $lineaNpForm) {
                     <td>
                         <?php if ($esSerie): ?>
                         <!-- Producto con serie: selector múltiple de series disponibles -->
-                        <select name="items[<?= (int)$item['producto_id'] ?>][series][]"
+                        <select name="<?= e($prefijoItem) ?>[<?= (int)$itemId ?>][series][]"
                                 class="form-select form-select-sm series-select"
                                 multiple size="3"
-                                data-producto="<?= (int)$item['producto_id'] ?>"
+                                data-producto="<?= (int)$itemId ?>" data-mp="<?= e($esMp ? '1' : '0') ?>"
                                 data-pendiente="<?= (int)$item['pendiente'] ?>"></select>
                         <small class="text-muted series-info">Seleccione el depósito para cargar series</small>
-                        <input type="hidden" name="items[<?= (int)$item['producto_id'] ?>][cantidad]" value="0" class="qty-serie-hidden">
+                        <input type="hidden" name="<?= e($prefijoItem) ?>[<?= (int)$itemId ?>][cantidad]" value="0" class="qty-serie-hidden">
+                        <?php elseif ($esLote): ?>
+                        <select name="<?= e($prefijoItem) ?>[<?= (int)$itemId ?>][lote_id]"
+                                class="form-select form-select-sm lote-select"
+                                data-producto="<?= (int)$itemId ?>" data-mp="<?= e($esMp ? '1' : '0') ?>">
+                            <option value="">Seleccione lote</option>
+                        </select>
+                        <input type="number"
+                            step="<?= e($step) ?>"
+                            min="0"
+                            max="<?= (float)$item['pendiente'] ?>"
+                            name="<?= e($prefijoItem) ?>[<?= (int)$itemId ?>][cantidad]"
+                            class="form-control qty-input mt-1" required>
+                        <small class="text-muted lote-info">Seleccione el depósito para cargar lotes</small>
                         <?php else: ?>
                         <input type="number"
                             step="<?= e($step) ?>"
                             min="0"
                             max="<?= (float)$item['pendiente'] ?>"
-                            name="items[<?= (int)$item['producto_id'] ?>][cantidad]"
+                            name="<?= e($prefijoItem) ?>[<?= (int)$itemId ?>][cantidad]"
                             class="form-control qty-input" required>
                         <?php endif; ?>
-                        <input type="hidden" name="items[<?= (int)$item['producto_id'] ?>][deposito_id]" value="" class="deposito-item">
+                        <input type="hidden" name="<?= e($prefijoItem) ?>[<?= (int)$itemId ?>][<?= $esMp ? 'materia_prima_id' : 'producto_id' ?>]" value="<?= (int)$itemId ?>">
+                        <input type="hidden" name="<?= e($prefijoItem) ?>[<?= (int)$itemId ?>][precio]" value="<?= (float)$item['precio'] ?>">
+                        <input type="hidden" name="<?= e($prefijoItem) ?>[<?= (int)$itemId ?>][deposito_id]" value="" class="deposito-item">
                     </td>
                 </tr>
             <?php $indice++; endforeach; ?>
@@ -182,14 +205,16 @@ document.addEventListener('DOMContentLoaded', function() {
         depSelect.required = false;
     }
 
-    function obtenerStockDeposito(productoId, depositoId) {
-        return fetch('<?= BASE_URL ?>/remitossalida/stock-deposito?producto_id=' + productoId + '&deposito_id=' + (depositoId || 0))
+    function obtenerStockDeposito(itemId, depositoId, esMp) {
+        const param = esMp ? 'materia_prima_id=' : 'producto_id=';
+        return fetch('<?= BASE_URL ?>/remitossalida/stock-deposito?' + param + itemId + '&deposito_id=' + (depositoId || 0))
             .then(r => r.json())
             .catch(() => ({ stock: 0 }));
     }
 
     function cargarSeries(row, depositoId) {
-        const productoId = row.dataset.producto;
+        const itemId = row.dataset.producto;
+        const esMp = row.dataset.mp === '1';
         const select = row.querySelector('.series-select');
         const info = row.querySelector('.series-info');
         if (!select) return;
@@ -198,7 +223,8 @@ document.addEventListener('DOMContentLoaded', function() {
             info.textContent = 'Seleccione el depósito para cargar series';
             return;
         }
-        fetch('<?= BASE_URL ?>/remitossalida/seriesDisponibles?producto_id=' + productoId + '&deposito_id=' + depositoId)
+        const param = esMp ? 'materia_prima_id=' : 'producto_id=';
+        fetch('<?= BASE_URL ?>/remitossalida/seriesDisponibles?' + param + itemId + '&deposito_id=' + depositoId)
             .then(r => r.json())
             .then(series => {
                 if (!series.length) {
@@ -214,6 +240,40 @@ document.addEventListener('DOMContentLoaded', function() {
                 });
             })
             .catch(() => { info.textContent = 'Error cargando series'; });
+    }
+
+    function cargarLotes(row, depositoId) {
+        const itemId = row.dataset.producto;
+        const esMp = row.dataset.mp === '1';
+        const select = row.querySelector('.lote-select');
+        const info = row.querySelector('.lote-info');
+        if (!select) return;
+
+        select.innerHTML = '<option value="">Seleccione lote</option>';
+        if (!depositoId) {
+            if (info) info.textContent = 'Seleccione el depósito para cargar lotes';
+            return;
+        }
+
+        const param = esMp ? 'materia_prima_id=' : 'producto_id=';
+        fetch('<?= BASE_URL ?>/remitossalida/lotesDisponibles?' + param + itemId + '&deposito_id=' + depositoId)
+            .then(r => r.json())
+            .then(lotes => {
+                if (!lotes.length) {
+                    if (info) info.textContent = 'No hay lotes con stock en este depósito';
+                    return;
+                }
+                if (info) info.textContent = lotes.length + ' lote(s) con stock disponible';
+                lotes.forEach(l => {
+                    const opt = document.createElement('option');
+                    opt.value = l.id;
+                    opt.textContent = l.codigo_lote
+                        + (l.fecha_vencimiento ? ' - Venc. ' + l.fecha_vencimiento : '')
+                        + ' (Stock: ' + l.stock_actual + ')';
+                    select.appendChild(opt);
+                });
+            })
+            .catch(() => { if (info) info.textContent = 'Error cargando lotes'; });
     }
 
     // Actualizar cantidad hidden según series seleccionadas
@@ -233,6 +293,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
         for (const row of rows) {
             const productoId = row.dataset.producto;
+            const esMp = row.dataset.mp === '1';
             const esSerie = row.dataset.serie === '1';
             const reservado = parseFloat(row.dataset.reservado || 0);
             const stockDepCell = row.querySelector('.stock-deposito');
@@ -242,6 +303,10 @@ document.addEventListener('DOMContentLoaded', function() {
                 cargarSeries(row, depositoId);
                 stockDepCell.textContent = depositoId ? '—' : '—';
                 continue;
+            }
+
+            if (row.dataset.lote === '1') {
+                cargarLotes(row, depositoId);
             }
 
             const qtyInput = row.querySelector('.qty-input');
@@ -254,7 +319,7 @@ document.addEventListener('DOMContentLoaded', function() {
             }
 
             const data = depositoId
-                ? await obtenerStockDeposito(productoId, depositoId)
+                ? await obtenerStockDeposito(productoId, depositoId, esMp)
                 : { stock: 0 };
             const stockEnDeposito = data.stock;
             const disponible = stockEnDeposito + reservado;
@@ -307,25 +372,7 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     };
 
-    // Validar antes de enviar: productos con serie deben tener al menos una serie seleccionada
-    document.querySelector('form').addEventListener('submit', function(e) {
-        let faltantes = 0;
-        document.querySelectorAll('.series-select').forEach(sel => {
-            if (sel.selectedOptions.length === 0) {
-                faltantes++;
-                sel.classList.add('is-invalid');
-            } else {
-                sel.classList.remove('is-invalid');
-            }
-        });
-        if (faltantes > 0) {
-            e.preventDefault();
-            Swal.fire({
-                icon: 'error',
-                title: 'Series requeridas',
-                text: 'Debe seleccionar al menos una serie disponible para cada producto con control de serie.'
-            });
-        }
-    });
+    // Las series se validan en el servidor: si una fila no tiene series
+    // seleccionadas, simplemente no se remite en este remito.
 });
 </script>

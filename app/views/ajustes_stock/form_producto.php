@@ -1,6 +1,7 @@
 <h1>Ajuste de Stock – Producto</h1>
 
 <form method="post" id="form-ajuste-producto">
+    <input type="hidden" name="csrf_token" value="<?= e(Csrf::generate()) ?>">
     <div class="row">
         <div class="col-6">
             <label>Producto</label>
@@ -37,6 +38,7 @@
         <div class="col-4">
             <label class="mt-3">Lote</label>
             <input type="text" name="codigo_lote" class="form-control" placeholder="N° de lote">
+            <div class="form-text">Obligatorio para artículos que controlan lote. Los artículos con N° de serie se ajustan desde recepción, remito o producción.</div>
         </div>
     </div>
     <div class="row">
@@ -86,7 +88,9 @@ function initBuscador(inputId, resultadosId, endpoint) {
                     const btn = document.createElement('button');
                     btn.type = 'button';
                     btn.className = 'list-group-item list-group-item-action';
-                    btn.textContent = `${item.sku} - ${item.nombre}`;
+                    btn.textContent = `${item.sku} - ${item.nombre}`
+                            + (item.usa_serie ? ' [SERIE]' : '')
+                            + (item.usa_lote ? ' [LOTE]' : '');
 
                     btn.onclick = () => {
                         seleccionado = item;

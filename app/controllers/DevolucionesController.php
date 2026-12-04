@@ -116,6 +116,10 @@ class DevolucionesController extends Controller
                     'condicion'         => $condicion,
                     'precio_unitario'   => $precioUnitario,
                     'observaciones'     => $obsItem,
+                    'lote_id'           => !empty($itemData['lote_id']) ? (int)$itemData['lote_id'] : null,
+                    'series'            => !empty($itemData['series']) && is_array($itemData['series'])
+                        ? array_values(array_unique(array_map('intval', $itemData['series'])))
+                        : [],
                 ];
             }
 

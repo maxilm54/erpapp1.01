@@ -175,7 +175,18 @@ $sinStockProductos = !empty($faltantesProd) && $topeCarga <= 0.0005;
                 <td>
                     <?php
                         if($r['confirma_produccion']==null){?>
-                            <a href="<?= BASE_URL ?>/ordenproduccion/addavance/<?= (int)$r['id_tbl_ordendetalle']?>" class="btn btn-sm btn-primary"><i class="bi bi-plus-lg"></i></a>
+                            <form method="POST" action="<?= BASE_URL ?>/ordenproduccion/addavance/<?= (int)$r['id_tbl_ordendetalle']?>" class="d-flex flex-column gap-1">
+                                <input type="hidden" name="csrf_token" value="<?= e(Csrf::generate()) ?>">
+                                <?php if (!empty($orden['usa_lote'])): ?>
+                                    <input type="text" name="codigo_lote" class="form-control form-control-sm"
+                                           placeholder="Lote terminado" required>
+                                <?php endif; ?>
+                                <?php if (!empty($orden['usa_serie'])): ?>
+                                    <textarea name="numeros_serie" rows="2" class="form-control form-control-sm"
+                                              placeholder="N° de serie (<?= (int)round($r['cantidad_producida']) ?>, uno por línea)" required></textarea>
+                                <?php endif; ?>
+                                <button class="btn btn-sm btn-primary"><i class="bi bi-check-lg"></i> Confirmar</button>
+                            </form>
                     <?php
                         }elseif($r['confirma_produccion']!=null){
                             echo '<span class="badge btn-sm bg-success text-light"><i class="bi bi-check-lg"></i></span>';

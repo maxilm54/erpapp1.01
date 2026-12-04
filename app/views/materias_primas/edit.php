@@ -47,6 +47,14 @@
         </label>
     </div>
 
+    <div class="form-check mb-3">
+        <input class="form-check-input" type="checkbox" name="usa_lote" value="1" id="usaLoteMP"
+               <?= !empty($item['usa_lote']) ? 'checked' : '' ?>>
+        <label class="form-check-label" for="usaLoteMP">
+            <strong>Controla Lote</strong> — el stock se maneja por lote y se solicita el lote en compras, producción, ajustes y remitos.
+        </label>
+    </div>
+
     <label class="form-label">Imagen:</label>
     <div class="row align-items-center mb-3">
         <div class="col-md-3 text-center">

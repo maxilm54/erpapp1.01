@@ -20,6 +20,10 @@ require_once BASE_PATH . '/app/core/Model.php';
  *     queda atada a la linea y se usa como cotizador y para producir el item.
  *   - usar_listas_precios: '1' | '0' — habilita elegir una lista de precios
  *     al crear un presupuesto. Apagada, cada linea usa productos.precio_venta.
+ *   - usar_venta_mp: '1' | '0' — habilita presupuestar, armar notas de pedido
+ *     y remitar materias primas ademas de productos. Apagada por defecto.
+ *   - venta_mp_ganancia_pct: porcentaje de ganancia que se aplica sobre el
+ *     ultimo precio de compra de la MP para sugerir su precio de venta.
  */
 class Configuracion extends Model
 {

@@ -5,7 +5,13 @@ require_once BASE_PATH . '/app/models/Materiaprimaespecificacion.php';
 require_once BASE_PATH . '/app/models/Lote.php';
 require_once BASE_PATH . '/app/models/Adjunto.php';
 
+use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
+use PhpOffice\PhpSpreadsheet\Cell\DataType;
 use PhpOffice\PhpSpreadsheet\IOFactory;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Style\Fill;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
+
 class MateriasprimasController extends Controller
 {
     private MateriaPrima $mp;
@@ -192,7 +198,16 @@ class MateriasprimasController extends Controller
                 }
 
                 $result = $this->mp->createBulk(array_values($valid));
-                $msg = "Se importaron {$result['imported']} materias primas.";
+                $partes = [];
+                if (!empty($result['imported'])) {
+                    $partes[] = "se importaron {$result['imported']} materias primas";
+                }
+                if (!empty($result['updated'])) {
+                    $partes[] = "se actualizaron {$result['updated']}";
+                }
+                $msg = !empty($partes)
+                    ? ucfirst(implode(' y ', $partes)) . '.'
+                    : 'No se realizaron cambios.';
                 if (!empty($result['errors'])) {
                     $msg .= " " . count($result['errors']) . " fallaron.";
                 }
@@ -223,7 +238,9 @@ class MateriasprimasController extends Controller
 
             try {
                 $spreadsheet = IOFactory::load($_FILES['archivo']['tmp_name']);
-                $sheet = $spreadsheet->getActiveSheet();
+                // El export genera la hoja de datos con este nombre; si el archivo
+                // viene de otra plantilla, se usa la hoja activa.
+                $sheet = $spreadsheet->getSheetByName('Materias Primas') ?? $spreadsheet->getActiveSheet();
                 $rows = $sheet->toArray();
 
                 if (count($rows) < 2) {
@@ -232,78 +249,282 @@ class MateriasprimasController extends Controller
                     exit;
                 }
 
-                $header = array_map(fn($h) => mb_strtolower(trim($h)), $rows[0]);
+                // Encabezados: acepta el nombre tecnico (unidad_compra) y las
+                // etiquetas del formulario (Unidad de compra, N° de Serie, etc.).
+                $normalizarHeader = static function ($h): string {
+                    $h = preg_replace('/^\xEF\xBB\xBF/', '', (string)$h);
+                    $h = mb_strtolower(trim($h));
+                    $h = strtr($h, ['á' => 'a', 'é' => 'e', 'í' => 'i', 'ó' => 'o', 'ú' => 'u', 'ü' => 'u', 'ñ' => 'n']);
+                    return preg_replace('/\s+/', ' ', $h);
+                };
+                $aliasHeader = [
+                    'id_materia_prima' => 'id',
+                    'id materia prima' => 'id',
+                    'materia_prima_id' => 'id',
+                    'id mp' => 'id',
+                    'id_mp' => 'id',
+                    'unidad de medida' => 'unidad_medida',
+                    'unidad de compra' => 'unidad_compra',
+                    'tipo de gestion' => 'tipo_gestion',
+                    'codigo de barras' => 'barcode',
+                    'tipo de codigo' => 'barcode_tipo',
+                    'tipo codigo' => 'barcode_tipo',
+                    'factor de conversion' => 'factor_conversion',
+                    'parametro texto 1' => 'parametro_texto_1',
+                    'parametro numerico 1' => 'parametro_numerico_1',
+                    'parametro numerico 2' => 'parametro_numerico_2',
+                    'observaciones' => 'obs',
+                    'n de serie' => 'usa_serie',
+                    'n° de serie' => 'usa_serie',
+                    'nº de serie' => 'usa_serie',
+                    'numero de serie' => 'usa_serie',
+                    'nro de serie' => 'usa_serie',
+                    'nro. de serie' => 'usa_serie',
+                    'controla n de serie' => 'usa_serie',
+                    'controla n° de serie' => 'usa_serie',
+                    'controla nº de serie' => 'usa_serie',
+                    'usa lote' => 'usa_lote',
+                    'controla lote' => 'usa_lote',
+                    'lote' => 'usa_lote',
+                ];
+                $header = array_map(static function ($h) use ($normalizarHeader, $aliasHeader): string {
+                    $h = $normalizarHeader($h);
+                    return $aliasHeader[$h] ?? $h;
+                }, $rows[0]);
+
                 $map = [];
-                $expected = ['nombre', 'sku', 'unidad_medida', 'categoria', 'barcode', 'tipo_gestion'];
-                foreach ($expected as $col) {
-                    $idx = array_search($col, $header);
+                $requeridas = ['nombre', 'sku', 'unidad_medida', 'unidad_compra', 'tipo_gestion'];
+                $opcionales = [
+                    'id', 'categoria', 'barcode', 'barcode_tipo', 'factor_conversion',
+                    'parametro_texto_1', 'parametro_numerico_1', 'parametro_numerico_2',
+                    'presentacion', 'obs', 'usa_serie', 'usa_lote',
+                ];
+                foreach (array_merge($requeridas, $opcionales) as $col) {
+                    $idx = array_search($col, $header, true);
                     if ($idx !== false) $map[$col] = $idx;
                 }
 
-                if (!isset($map['nombre']) || !isset($map['sku'])) {
-                    $_SESSION['error'] = 'El archivo debe tener las columnas: nombre, sku';
+                $faltantes = array_values(array_diff($requeridas, array_keys($map)));
+                if (!empty($faltantes)) {
+                    $_SESSION['error'] = 'El archivo debe tener las columnas obligatorias: ' . implode(', ', $requeridas) . '.';
                     header('Location: ' . BASE_URL . '/materiasprimas/import');
                     exit;
                 }
 
+                $camposFicha = ['parametro_texto_1', 'parametro_numerico_1', 'parametro_numerico_2', 'presentacion', 'obs'];
+                $fichaPresente = count(array_intersect($camposFicha, array_keys($map))) > 0;
+
                 $umedidaList = $this->mp->umedidaMP();
                 $umedidaMap = [];
                 foreach ($umedidaList as $um) {
-                    $umedidaMap[strtolower($um['nombre'])] = $um['id_medida'];
+                    $umedidaMap[strtolower(trim((string)$um['nombre']))] = (int)$um['id_medida'];
                 }
 
                 $categoriasList = $this->mp->categoriasMP();
                 $categoriasMap = [];
                 foreach ($categoriasList as $cat) {
-                    $categoriasMap[strtolower($cat['categoria_nombre'])] = $cat['id_categoria'];
+                    $categoriasMap[strtolower(trim((string)$cat['categoria_nombre']))] = (int)$cat['id_categoria'];
                 }
 
                 $seenSkus = [];
+                $seenIds = [];
+                $seenBarcodes = [];
                 $items = [];
+
+                $valor = static function (array $fila, array $mapa, string $col): string {
+                    if (!isset($mapa[$col])) {
+                        return '';
+                    }
+                    return trim((string)($fila[$mapa[$col]] ?? ''));
+                };
 
                 for ($i = 1; $i < count($rows); $i++) {
                     $row = $rows[$i];
                     $r = $i + 1;
-                    $nombre = trim($row[$map['nombre']] ?? '');
-                    $sku = trim($row[$map['sku']] ?? '');
-                    $umedidaText = isset($map['unidad_medida']) ? trim($row[$map['unidad_medida']] ?? '') : '';
-                    $categoriaText = isset($map['categoria']) ? trim($row[$map['categoria']] ?? '') : '';
-                    $barcode = isset($map['barcode']) ? trim($row[$map['barcode']] ?? '') : '';
-                    $tipoGestionText = isset($map['tipo_gestion']) ? trim($row[$map['tipo_gestion']] ?? '') : '';
+
+                    $idText = $valor($row, $map, 'id');
+                    $nombre = $valor($row, $map, 'nombre');
+                    $sku = $valor($row, $map, 'sku');
+                    $umedidaText = $valor($row, $map, 'unidad_medida');
+                    $unidadCompraText = $valor($row, $map, 'unidad_compra');
+                    $categoriaText = $valor($row, $map, 'categoria');
+                    $barcode = $valor($row, $map, 'barcode');
+                    $barcodeTipoText = $valor($row, $map, 'barcode_tipo');
+                    $tipoGestionText = $valor($row, $map, 'tipo_gestion');
+                    $factorText = $valor($row, $map, 'factor_conversion');
+                    $usaSerieText = $valor($row, $map, 'usa_serie');
+                    $usaLoteText = $valor($row, $map, 'usa_lote');
 
                     $item = [
                         '_row' => $r,
+                        'id_materia' => 0,
+                        'id_text' => $idText,
                         'nombre' => $nombre,
                         'sku' => $sku,
                         'unidad_medida_text' => $umedidaText,
+                        'unidad_compra_text' => $unidadCompraText,
                         'categoria_text' => $categoriaText,
                         'barcode' => $barcode,
-                        'tipo_gestion' => Materiaprimaespecificacion::normalizarTipoGestion($tipoGestionText),
-                        'tipo_gestion_text' => $tipoGestionText !== '' ? $tipoGestionText : 'UNIDAD',
+                        'barcode_tipo' => $barcodeTipoText !== '' ? strtoupper($barcodeTipoText) : 'INTERNO',
+                        'barcode_tipo_text' => $barcodeTipoText,
+                        'tipo_gestion' => '',
+                        'tipo_gestion_text' => $tipoGestionText,
+                        'factor_text' => $factorText,
+                        'factor_conversion' => 1.0,
+                        'id_unidadmedida' => null,
+                        'id_unidadcompra' => null,
+                        'usa_serie' => self::boolDesdeImport($usaSerieText),
+                        'usa_serie_text' => $usaSerieText,
+                        'usa_lote' => self::boolDesdeImport($usaLoteText),
+                        'usa_lote_text' => $usaLoteText,
+                        'parametro_texto_1' => $valor($row, $map, 'parametro_texto_1'),
+                        'parametro_numerico_1' => $valor($row, $map, 'parametro_numerico_1'),
+                        'parametro_numerico_2' => $valor($row, $map, 'parametro_numerico_2'),
+                        'presentacion' => $valor($row, $map, 'presentacion'),
+                        'obs' => $valor($row, $map, 'obs'),
+                        '_ficha_presente' => $fichaPresente,
+                        '_existente' => false,
+                        '_accion' => '',
                         '_error' => '',
                         '_error_type' => '',
                     ];
 
-                    if ($nombre === '' || $sku === '') {
-                        $item['_error'] = 'Faltan campos obligatorios (nombre, sku)';
+                    $filaErrores = [];
+
+                    if ($nombre === '') {
+                        $filaErrores[] = 'El nombre es obligatorio.';
+                    }
+                    if ($sku === '') {
+                        $filaErrores[] = 'El SKU es obligatorio.';
+                    } elseif (isset($seenSkus[$sku])) {
+                        $filaErrores[] = "SKU duplicado en el archivo (fila {$seenSkus[$sku]}).";
+                    } else {
+                        $seenSkus[$sku] = $r;
+                    }
+
+                    // ID opcional: si existe en la base se actualiza; si no, se crea.
+                    if ($idText !== '') {
+                        if (!ctype_digit($idText)) {
+                            $filaErrores[] = 'El id debe ser un número entero.';
+                        } else {
+                            $idMateria = (int)$idText;
+                            if ($idMateria > 0) {
+                                $item['id_materia'] = $idMateria;
+                                if (isset($seenIds[$idMateria])) {
+                                    $filaErrores[] = "ID de materia prima duplicado en el archivo (fila {$seenIds[$idMateria]}).";
+                                } else {
+                                    $seenIds[$idMateria] = $r;
+                                }
+                            }
+                        }
+                    }
+
+                    $tiposBarcode = ['EAN', 'CODE39', 'CODE128', 'UPC', 'INTERNO'];
+                    if ($barcodeTipoText !== '' && !in_array($item['barcode_tipo'], $tiposBarcode, true)) {
+                        $filaErrores[] = 'Tipo de código de barras inválido: "' . $barcodeTipoText . '".';
+                    }
+
+                    if ($barcode !== '') {
+                        if (isset($seenBarcodes[$barcode])) {
+                            $filaErrores[] = "Código de barras duplicado en el archivo (fila {$seenBarcodes[$barcode]}).";
+                        } else {
+                            $seenBarcodes[$barcode] = $r;
+                        }
+                    }
+
+                    $tipoGestion = Materiaprimaespecificacion::normalizarTipoGestion($tipoGestionText, '');
+                    $item['tipo_gestion'] = $tipoGestion;
+                    if ($tipoGestionText === '') {
+                        $filaErrores[] = 'El tipo de gestión es obligatorio (UNIDAD, LINEAL, SUPERFICIE o GRANEL).';
+                    } elseif (!in_array($tipoGestion, Materiaprimaespecificacion::TIPOS_GESTION, true)) {
+                        $filaErrores[] = "Tipo de gestión inválido: \"{$tipoGestionText}\".";
+                    }
+
+                    $umId = null;
+                    if ($umedidaText === '') {
+                        $filaErrores[] = 'La unidad de medida es obligatoria.';
+                    } else {
+                        $umId = $umedidaMap[strtolower($umedidaText)] ?? null;
+                        if ($umId === null) {
+                            $filaErrores[] = "Unidad de medida no encontrada: \"{$umedidaText}\".";
+                        }
+                    }
+                    $item['id_unidadmedida'] = $umId;
+
+                    $ucId = null;
+                    if ($unidadCompraText === '') {
+                        $filaErrores[] = 'La unidad de compra es obligatoria.';
+                    } else {
+                        $ucId = $umedidaMap[strtolower($unidadCompraText)] ?? null;
+                        if ($ucId === null) {
+                            $filaErrores[] = "Unidad de compra no encontrada: \"{$unidadCompraText}\".";
+                        }
+                    }
+
+                    if ($umId !== null && $ucId !== null) {
+                        if ($umId === $ucId) {
+                            // Misma unidad: se guarda como "sin conversion" (igual que el formulario).
+                            $item['id_unidadcompra'] = null;
+                            $item['factor_conversion'] = 1.0;
+                            $item['factor_text'] = '1';
+                        } else {
+                            $item['id_unidadcompra'] = $ucId;
+                            if ($factorText === '') {
+                                $filaErrores[] = 'Falta factor_conversion: indicá cuántas unidades de medida entran en 1 unidad de compra.';
+                            } else {
+                                $factor = MateriaPrima::normalizarFactor($factorText);
+                                if ($factor === null) {
+                                    $filaErrores[] = 'El factor_conversion debe ser un número mayor a cero.';
+                                } else {
+                                    $item['factor_conversion'] = $factor;
+                                }
+                            }
+                        }
+                    }
+
+                    if (!empty($item['usa_serie']) && $umId !== null && $ucId !== null && $umId !== $ucId) {
+                        $filaErrores[] = 'Una materia prima con control de N° de Serie no puede tener una unidad de compra distinta a la unidad de medida.';
+                    }
+
+                    // Ficha tecnica: todos los campos son opcionales. Si no hay datos,
+                    // no se crea la fila en materias_primas_especificaciones.
+                    $numericosFicha = [
+                        'parametro_numerico_1' => ['Parámetro numérico 1', 4],
+                        'parametro_numerico_2' => ['Parámetro numérico 2', 4],
+                        'presentacion'         => ['Presentación', 2],
+                    ];
+                    foreach ($numericosFicha as $campo => [$etiqueta, $decimales]) {
+                        $raw = trim((string)$item[$campo]);
+                        if ($raw === '') {
+                            $item[$campo] = null;
+                            continue;
+                        }
+                        $num = Materiaprimaespecificacion::normalizarNumero($raw, $decimales);
+                        if ($num === null || $num < 0) {
+                            $filaErrores[] = $etiqueta . ' debe ser un número mayor o igual a cero.';
+                        } else {
+                            $item[$campo] = $num;
+                        }
+                    }
+
+                    $textoFicha = trim((string)$item['parametro_texto_1']);
+                    $item['parametro_texto_1'] = $textoFicha !== '' ? $textoFicha : null;
+                    if (mb_strlen($textoFicha) > 50) {
+                        $filaErrores[] = 'El parámetro de texto no puede superar los 50 caracteres.';
+                    }
+
+                    $obsFicha = trim((string)$item['obs']);
+                    $item['obs'] = $obsFicha !== '' ? $obsFicha : null;
+                    if (mb_strlen($obsFicha) > 255) {
+                        $filaErrores[] = 'Las observaciones no pueden superar los 255 caracteres.';
+                    }
+
+                    if (!empty($filaErrores)) {
+                        $item['_error'] = implode(' ', $filaErrores);
                         $item['_error_type'] = 'validation';
                         $items[] = $item;
                         continue;
                     }
-
-                    if (isset($seenSkus[$sku])) {
-                        $item['_error'] = "SKU duplicado en el archivo (fila {$seenSkus[$sku]})";
-                        $item['_error_type'] = 'duplicate_file';
-                        $items[] = $item;
-                        continue;
-                    }
-                    $seenSkus[$sku] = $r;
-
-                    $umId = 1;
-                    if ($umedidaText !== '') {
-                        $umId = $umedidaMap[strtolower($umedidaText)] ?? 1;
-                    }
-                    $item['id_unidadmedida'] = $umId;
 
                     $catId = null;
                     if ($categoriaText !== '') {
@@ -311,18 +532,48 @@ class MateriasprimasController extends Controller
                     }
                     $item['categoria'] = $catId;
 
-                    $item['barcode_tipo'] = 'INTERNO';
                     $items[] = $item;
                 }
 
-                $allSkus = array_column(array_filter($items, fn($p) => empty($p['_error'])), 'sku');
-                $existingSkus = $this->mp->findSkus($allSkus);
+                $itemsValidos = array_filter($items, fn($p) => empty($p['_error']));
+                $allIds = array_values(array_unique(array_filter(
+                    array_column($itemsValidos, 'id_materia'),
+                    fn($id) => (int)$id > 0
+                )));
+                $allSkus = array_column($itemsValidos, 'sku');
+                $allBarcodes = array_values(array_filter(array_column($itemsValidos, 'barcode'), fn($c) => $c !== ''));
+
+                $existentesPorId = $this->mp->mapIdASku($allIds);
+                $skuAId = $this->mp->mapSkuAId($allSkus);
+                $barcodeAId = $this->mp->mapBarcodeAMateriaPrima($allBarcodes);
 
                 foreach ($items as &$p) {
-                    if (empty($p['_error']) && in_array($p['sku'], $existingSkus)) {
-                        $p['_error'] = 'SKU ya existe en base de datos';
-                        $p['_error_type'] = 'duplicate_db';
+                    if (!empty($p['_error'])) {
+                        continue;
                     }
+
+                    $idMateria = (int)($p['id_materia'] ?? 0);
+                    $p['_existente'] = $idMateria > 0 && isset($existentesPorId[$idMateria]);
+
+                    if (isset($skuAId[$p['sku']])) {
+                        $duenio = (int)$skuAId[$p['sku']];
+                        if (!$p['_existente'] || $duenio !== $idMateria) {
+                            $p['_error'] = 'El SKU ya existe en la base de datos (ID ' . $duenio . ').';
+                            $p['_error_type'] = 'duplicate_db';
+                            continue;
+                        }
+                    }
+
+                    if (!empty($p['barcode']) && isset($barcodeAId[$p['barcode']])) {
+                        $duenio = (int)$barcodeAId[$p['barcode']];
+                        if (!$p['_existente'] || $duenio !== $idMateria) {
+                            $p['_error'] = 'El código de barras "' . $p['barcode'] . '" ya está asignado a otra materia prima (ID ' . $duenio . ').';
+                            $p['_error_type'] = 'duplicate_db';
+                            continue;
+                        }
+                    }
+
+                    $p['_accion'] = $p['_existente'] ? 'actualizar' : 'crear';
                 }
                 unset($p);
 
@@ -349,6 +600,259 @@ class MateriasprimasController extends Controller
             'preview' => null,
             'csrf' => Csrf::generate(),
         ]);
+    }
+
+    /**
+     * Exporta el ABM a XLSX para edicion masiva.
+     * La hoja "Materias Primas" trae los datos actuales (con id) y las hojas
+     * "Instrucciones" y "Listas" sirven de ayuda para completar el archivo.
+     */
+    public function exportar(): void
+    {
+        $inactivos = (($_GET['estado'] ?? '') === 'inactivos');
+        $filas = $this->mp->datosParaExportar($inactivos);
+        $unidades = $this->mp->umedidaMP();
+        $categorias = $this->mp->categoriasMP();
+
+        $columnas = [
+            'id', 'nombre', 'sku', 'unidad_medida', 'unidad_compra', 'factor_conversion',
+            'tipo_gestion', 'categoria', 'barcode', 'barcode_tipo',
+            'parametro_texto_1', 'parametro_numerico_1', 'parametro_numerico_2',
+            'presentacion', 'obs', 'usa_serie', 'usa_lote',
+        ];
+        $columnasTexto = [
+            'id', 'nombre', 'sku', 'unidad_medida', 'unidad_compra', 'tipo_gestion',
+            'categoria', 'barcode', 'barcode_tipo', 'parametro_texto_1', 'obs', 'usa_serie', 'usa_lote',
+        ];
+        $columnasNumericas = ['factor_conversion', 'parametro_numerico_1', 'parametro_numerico_2', 'presentacion'];
+        $ultimaColumna = Coordinate::stringFromColumnIndex(count($columnas));
+
+        $spreadsheet = new Spreadsheet();
+        $hoja = $spreadsheet->getActiveSheet();
+        $hoja->setTitle('Materias Primas');
+
+        foreach ($columnas as $i => $columna) {
+            $hoja->setCellValueExplicit(
+                Coordinate::stringFromColumnIndex($i + 1) . '1',
+                $columna,
+                DataType::TYPE_STRING
+            );
+        }
+
+        $fila = 2;
+        foreach ($filas as $dato) {
+            foreach ($columnas as $i => $columna) {
+                $celda = Coordinate::stringFromColumnIndex($i + 1) . $fila;
+
+                if ($columna === 'usa_serie' || $columna === 'usa_lote') {
+                    $hoja->setCellValueExplicit($celda, !empty($dato[$columna]) ? 'SI' : 'NO', DataType::TYPE_STRING);
+                } elseif (in_array($columna, $columnasTexto, true)) {
+                    $hoja->setCellValueExplicit($celda, (string)($dato[$columna] ?? ''), DataType::TYPE_STRING);
+                } elseif ($columna === 'factor_conversion') {
+                    $valor = $dato[$columna] ?? null;
+                    $hoja->setCellValue($celda, ($valor === null || $valor === '') ? 1.0 : (float)$valor);
+                } else {
+                    $valor = $dato[$columna] ?? null;
+                    if ($valor !== null && $valor !== '') {
+                        $hoja->setCellValue($celda, (float)$valor);
+                    }
+                }
+            }
+            $fila++;
+        }
+
+        $ultimaFila = max(1, count($filas) + 1);
+        $hoja->getStyle('A1:' . $ultimaColumna . '1')->getFont()->setBold(true);
+        $hoja->getStyle('A1:' . $ultimaColumna . '1')->getFill()
+            ->setFillType(Fill::FILL_SOLID)
+            ->getStartColor()->setARGB('FFD9E1F2');
+
+        $anchos = [6, 35, 18, 14, 14, 12, 14, 20, 18, 12, 24, 16, 16, 12, 30, 10, 10];
+        foreach ($anchos as $i => $ancho) {
+            $hoja->getColumnDimension(Coordinate::stringFromColumnIndex($i + 1))->setWidth($ancho);
+        }
+
+        if ($ultimaFila >= 2) {
+            foreach ($columnasNumericas as $columna) {
+                $idx = array_search($columna, $columnas, true);
+                if ($idx === false) {
+                    continue;
+                }
+                $letra = Coordinate::stringFromColumnIndex($idx + 1);
+                $formato = $columna === 'presentacion' ? '#,##0.##' : '#,##0.####';
+                $hoja->getStyle($letra . '2:' . $letra . $ultimaFila)->getNumberFormat()->setFormatCode($formato);
+            }
+            $hoja->setAutoFilter('A1:' . $ultimaColumna . $ultimaFila);
+        }
+        $hoja->freezePane('A2');
+
+        $this->agregarHojaAyudaExportacion($spreadsheet, $columnas, $unidades, $categorias);
+
+        $writer = new Xlsx($spreadsheet);
+        $archivo = 'materias_primas_' . date('Ymd_His') . '.xlsx';
+
+        $this->limpiarBuffersSalida();
+        header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+        header('Content-Disposition: attachment; filename="' . $archivo . '"');
+        header('Cache-Control: max-age=0');
+
+        $writer->save('php://output');
+        $spreadsheet->disconnectWorksheets();
+        exit;
+    }
+
+    /**
+     * Agrega las hojas "Instrucciones" y "Listas" al XLSX de exportacion.
+     */
+    private function agregarHojaAyudaExportacion(
+        Spreadsheet $spreadsheet,
+        array $columnas,
+        array $unidades,
+        array $categorias
+    ): void {
+        $ayuda = $spreadsheet->createSheet();
+        $ayuda->setTitle('Instrucciones');
+
+        $ayuda->setCellValueExplicit('A1', 'Carga y edición masiva de materias primas', DataType::TYPE_STRING);
+        $ayuda->getStyle('A1')->getFont()->setBold(true)->setSize(14);
+
+        $instrucciones = [
+            '1. Completá o editá la hoja "Materias Primas". No cambies los nombres de las columnas.',
+            '2. La columna id define la acción: si el id existe, se actualiza esa materia prima; si está vacía o no existe, se crea una nueva.',
+            '3. Columnas obligatorias: nombre, sku, unidad_medida, unidad_compra y tipo_gestion.',
+            '4. unidad_medida y unidad_compra deben coincidir con una unidad existente (ver hoja "Listas"). Si son iguales, factor_conversion puede quedar vacío o en 1.',
+            '5. Si las unidades son distintas, factor_conversion indica cuántas unidades de medida entran en 1 unidad de compra (ej: 1000 para comprar en M y stockear en mm).',
+            '6. tipo_gestion acepta UNIDAD, LINEAL, SUPERFICIE o GRANEL.',
+            '7. usa_serie y usa_lote aceptan SI o NO. Si quedan vacíos se toman NO.',
+            '8. Ficha técnica (opcional): parametro_texto_1, parametro_numerico_1, parametro_numerico_2, presentacion y obs. Si se dejan todos vacíos, la MP no tiene ficha técnica.',
+            '9. barcode y barcode_tipo son opcionales. barcode_tipo acepta EAN, CODE39, CODE128, UPC o INTERNO.',
+            '10. La hoja "Listas" muestra las unidades, categorías y tipos de gestión disponibles.',
+            '11. Esta hoja es solo de ayuda: el importador lee la hoja "Materias Primas".',
+        ];
+
+        $filaAyuda = 3;
+        foreach ($instrucciones as $texto) {
+            $ayuda->setCellValueExplicit('A' . $filaAyuda, $texto, DataType::TYPE_STRING);
+            $filaAyuda++;
+        }
+
+        $filaAyuda++;
+        $ayuda->setCellValueExplicit('A' . $filaAyuda, 'Ejemplo de carga (no se importa desde esta hoja)', DataType::TYPE_STRING);
+        $ayuda->getStyle('A' . $filaAyuda)->getFont()->setBold(true);
+        $filaAyuda++;
+
+        $filaEncabezadoEjemplo = $filaAyuda;
+        foreach ($columnas as $i => $columna) {
+            $ayuda->setCellValueExplicit(
+                Coordinate::stringFromColumnIndex($i + 1) . $filaEncabezadoEjemplo,
+                $columna,
+                DataType::TYPE_STRING
+            );
+        }
+        $rangoEncabezadoEjemplo = 'A' . $filaEncabezadoEjemplo . ':' . Coordinate::stringFromColumnIndex(count($columnas)) . $filaEncabezadoEjemplo;
+        $ayuda->getStyle($rangoEncabezadoEjemplo)->getFont()->setBold(true);
+        $ayuda->getStyle($rangoEncabezadoEjemplo)->getFill()
+            ->setFillType(Fill::FILL_SOLID)
+            ->getStartColor()->setARGB('FFE2EFDA');
+
+        $ejemplos = [
+            [
+                'id' => '',
+                'nombre' => 'Ejemplo caño redondo (alta)',
+                'sku' => 'EJEMPLO-001',
+                'unidad_medida' => 'mm',
+                'unidad_compra' => 'M',
+                'factor_conversion' => 1000,
+                'tipo_gestion' => 'LINEAL',
+                'categoria' => 'Metalmecanica',
+                'barcode' => '',
+                'barcode_tipo' => '',
+                'parametro_texto_1' => 'Redondo',
+                'parametro_numerico_1' => 12.7,
+                'parametro_numerico_2' => 0.99,
+                'presentacion' => 6000,
+                'obs' => 'Fila de ejemplo: id vacío = se crea una MP nueva.',
+                'usa_serie' => 'NO',
+                'usa_lote' => 'NO',
+            ],
+            [
+                'id' => '123',
+                'nombre' => 'Ejemplo existente (edición)',
+                'sku' => 'EJEMPLO-002',
+                'unidad_medida' => 'Unidad',
+                'unidad_compra' => 'Unidad',
+                'factor_conversion' => 1,
+                'tipo_gestion' => 'UNIDAD',
+                'categoria' => '',
+                'barcode' => '',
+                'barcode_tipo' => '',
+                'parametro_texto_1' => '',
+                'parametro_numerico_1' => '',
+                'parametro_numerico_2' => '',
+                'presentacion' => '',
+                'obs' => 'Fila de ejemplo: id existente = se actualiza esa MP.',
+                'usa_serie' => 'NO',
+                'usa_lote' => 'NO',
+            ],
+        ];
+
+        $filaEjemplo = $filaEncabezadoEjemplo + 1;
+        foreach ($ejemplos as $ejemplo) {
+            foreach ($columnas as $i => $columna) {
+                $celda = Coordinate::stringFromColumnIndex($i + 1) . $filaEjemplo;
+                $valor = $ejemplo[$columna] ?? '';
+                if (in_array($columna, ['factor_conversion', 'parametro_numerico_1', 'parametro_numerico_2', 'presentacion'], true)) {
+                    if ($valor !== '') {
+                        $ayuda->setCellValue($celda, (float)$valor);
+                    }
+                } else {
+                    $ayuda->setCellValueExplicit($celda, (string)$valor, DataType::TYPE_STRING);
+                }
+            }
+            $filaEjemplo++;
+        }
+
+        $ayuda->setCellValueExplicit(
+            'A' . ($filaEjemplo + 1),
+            'Para editar, reemplazá el 123 por un id real de la hoja "Materias Primas".',
+            DataType::TYPE_STRING
+        );
+        $ayuda->getColumnDimension('A')->setWidth(120);
+
+        $listas = $spreadsheet->createSheet();
+        $listas->setTitle('Listas');
+        $listas->setCellValueExplicit('A1', 'Unidad de medida', DataType::TYPE_STRING);
+        $listas->setCellValueExplicit('B1', 'Categoría', DataType::TYPE_STRING);
+        $listas->setCellValueExplicit('C1', 'Tipo de gestión', DataType::TYPE_STRING);
+        $listas->getStyle('A1:C1')->getFont()->setBold(true);
+
+        $tiposGestion = Materiaprimaespecificacion::TIPOS_GESTION;
+        $maxFilas = max(count($unidades), count($categorias), count($tiposGestion));
+        for ($i = 0; $i < $maxFilas; $i++) {
+            $filaLista = $i + 2;
+            if (isset($unidades[$i])) {
+                $listas->setCellValueExplicit('A' . $filaLista, (string)$unidades[$i]['nombre'], DataType::TYPE_STRING);
+            }
+            if (isset($categorias[$i])) {
+                $listas->setCellValueExplicit('B' . $filaLista, (string)$categorias[$i]['categoria_nombre'], DataType::TYPE_STRING);
+            }
+            if (isset($tiposGestion[$i])) {
+                $listas->setCellValueExplicit('C' . $filaLista, $tiposGestion[$i], DataType::TYPE_STRING);
+            }
+        }
+        $listas->getColumnDimension('A')->setWidth(22);
+        $listas->getColumnDimension('B')->setWidth(28);
+        $listas->getColumnDimension('C')->setWidth(18);
+    }
+
+    /**
+     * Limpia buffers para que la descarga binaria no se mezcle con HTML.
+     */
+    private function limpiarBuffersSalida(): void
+    {
+        while (ob_get_level() > 0) {
+            ob_end_clean();
+        }
     }
 
     public function search() // Busca materias primas por nombre para autocompletar
@@ -409,6 +913,16 @@ class MateriasprimasController extends Controller
             'umedida'=>$umedida,
             'tiposGestion'=>Materiaprimaespecificacion::etiquetasTipoGestion()
         ]);
+    }
+
+    /**
+     * Interpreta el valor de una columna booleana del importador (N° de serie).
+     * Vacio o cualquier valor no afirmativo queda en false: el campo es opcional.
+     */
+    private static function boolDesdeImport(?string $valor): bool
+    {
+        $valor = mb_strtolower(trim((string)$valor));
+        return in_array($valor, ['1', 'si', 'sí', 's', 'true', 'yes', 'y', 'x'], true);
     }
 
     /**

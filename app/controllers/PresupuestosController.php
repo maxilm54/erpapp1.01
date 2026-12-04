@@ -4,6 +4,7 @@ require_once BASE_PATH.'/app/core/Controller.php';
 require_once BASE_PATH.'/app/models/Presupuesto.php';
 require_once BASE_PATH.'/app/models/Cliente.php';
 require_once BASE_PATH.'/app/models/Producto.php';
+require_once BASE_PATH.'/app/models/Materiaprima.php';
 require_once BASE_PATH.'/app/models/Configuracion.php';
 require_once BASE_PATH.'/app/models/Campopersonalizado.php';
 require_once BASE_PATH.'/app/models/Adjunto.php';
@@ -104,6 +105,18 @@ class PresupuestosController extends Controller
         ];
     }
 
+    /**
+     * Datos de materias primas para venderlas (config usar_venta_mp).
+     */
+    private function datosMateriasPrimasVenta(): array
+    {
+        $usar = (new Configuracion())->activa('usar_venta_mp', false);
+        return [
+            'usarVentaMp'    => $usar,
+            'materiasPrimas' => $usar ? (new MateriaPrima())->allParaVenta() : [],
+        ];
+    }
+
     public function create()
     {
         $this->view('presupuestos/form', array_merge([
@@ -114,7 +127,7 @@ class PresupuestosController extends Controller
             'usarRecetasLibres' => (new Configuracion())->activa('usar_recetas_libres', false),
             'cpCampos'  => (new Campopersonalizado())->porModulo('PRESUPUESTO'),
             'cpValores' => [],
-        ], $this->datosListasPrecios()));
+        ], $this->datosListasPrecios(), $this->datosMateriasPrimasVenta()));
     }
 
     public function store()
@@ -129,8 +142,9 @@ class PresupuestosController extends Controller
             }
 
             $items = $_POST['items'] ?? [];
-            if (empty($items)) {
-                $_SESSION['error'] = 'Debe agregar al menos un producto al presupuesto.';
+            $itemsMp = $_POST['items_mp'] ?? [];
+            if (empty($items) && empty($itemsMp)) {
+                $_SESSION['error'] = 'Debe agregar al menos un producto o materia prima al presupuesto.';
                 header('Location: ' . BASE_URL . '/presupuestos/create');
                 exit;
             }
@@ -140,6 +154,7 @@ class PresupuestosController extends Controller
                     'cliente_id'   => (int) $_POST['cliente_id'],
                     'usuario_id'   => $_SESSION['user_id'],
                     'items'        => $items,
+                    'items_mp'     => $_POST['items_mp'] ?? [],
                     'observaciones'=> $_POST['observaciones'] ?? '',
                     'fecha_entrega'=> $this->fechaEntregaDesdePost(),
                     'vencimiento'  => $this->vencimientoDesdePost(),
@@ -215,7 +230,7 @@ class PresupuestosController extends Controller
             'usarRecetasLibres' => (new Configuracion())->activa('usar_recetas_libres', false),
             'cpCampos'    => (new Campopersonalizado())->porModulo('PRESUPUESTO'),
             'cpValores'   => (new Campopersonalizado())->valoresMapa('PRESUPUESTO', (int)$id),
-        ], $datosListas));
+        ], $datosListas, $this->datosMateriasPrimasVenta()));
     }
 
     public function update($id)
@@ -239,8 +254,9 @@ class PresupuestosController extends Controller
             }
 
             $items = $_POST['items'] ?? [];
-            if (empty($items)) {
-                $_SESSION['error'] = 'Debe agregar al menos un producto al presupuesto.';
+            $itemsMp = $_POST['items_mp'] ?? [];
+            if (empty($items) && empty($itemsMp)) {
+                $_SESSION['error'] = 'Debe agregar al menos un producto o materia prima al presupuesto.';
                 header('Location: ' . BASE_URL . '/presupuestos/update/' . $id);
                 exit;
             }
@@ -249,6 +265,7 @@ class PresupuestosController extends Controller
                 $this->pr->update($id, [
                     'cliente_id'   => $_POST['cliente_id'],
                     'items'        => $items,
+                    'items_mp'     => $_POST['items_mp'] ?? [],
                     'observaciones'=> $_POST['observaciones'] ?? '',
                     'fecha_entrega'=> $this->fechaEntregaDesdePost(),
                     'vencimiento'  => $this->vencimientoDesdePost(),
@@ -356,6 +373,7 @@ class PresupuestosController extends Controller
             if (!$npId) {
                 $presupuesto = $presupuestoActual;
                 $items = [];
+                $itemsMp = [];
                 $idx = 0;
                 foreach ($presupuesto['detalle'] as $d) {
                     if ($d['cantidad'] <= 0) continue;
@@ -364,6 +382,12 @@ class PresupuestosController extends Controller
                             'producto_id' => (int)$d['producto_id'],
                             'cantidad'    => $d['cantidad'],
                             'precio'      => $d['precio'],
+                        ];
+                    } elseif (!empty($d['materia_prima_id'])) {
+                        $itemsMp[] = [
+                            'materia_prima_id' => (int)$d['materia_prima_id'],
+                            'cantidad'         => $d['cantidad'],
+                            'precio'           => $d['precio'],
                         ];
                     } elseif (!empty($d['descripcion'])) {
                         $items[$idx++] = [
@@ -381,6 +405,7 @@ class PresupuestosController extends Controller
                     'presupuesto_id' => (int)$id,
                     'usuario_id'     => $_SESSION['user_id'],
                     'items'          => $items,
+                    'items_mp'       => $itemsMp,
                     'observaciones'  => $presupuesto['observaciones'] ?? '',
                     'fecha_entrega'  => $presupuesto['fecha_entrega'] ?? null,
                     'lista_precio_id' => $presupuesto['lista_precio_id'] ?? null,

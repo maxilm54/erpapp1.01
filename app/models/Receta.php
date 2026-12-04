@@ -202,7 +202,8 @@ class Receta extends Model
     public function detalle(int $recetaId): array
     {
         $stmt = $this->db->prepare("
-            SELECT rd.*, mp.nombre, mp.tipo_gestion, um.nombre AS unidad_medida, esp.presentacion
+            SELECT rd.*, mp.nombre, mp.tipo_gestion, mp.usa_serie, mp.usa_lote,
+                   um.nombre AS unidad_medida, esp.presentacion
             FROM recetas_detalle rd
             JOIN materias_primas mp ON mp.id = rd.materia_prima_id
             LEFT JOIN unidad_medida um ON um.id_medida = mp.id_unidadmedida
@@ -221,7 +222,7 @@ class Receta extends Model
     public function detalleProductos(int $recetaId): array
     {
         $stmt = $this->db->prepare("
-            SELECT rd.*, p.nombre, p.sku, p.precio_venta,
+            SELECT rd.*, p.nombre, p.sku, p.precio_venta, p.usa_serie, p.usa_lote,
                    um.nombre AS unidad_medida
             FROM recetas_detalle rd
             JOIN productos p ON p.id = rd.producto_id

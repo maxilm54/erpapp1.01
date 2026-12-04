@@ -153,6 +153,7 @@ class OrdenCompra extends Model
                 COALESCE(umc_mp.nombre, um_mp.nombre, um_pr.nombre) AS nombre_medida,
                 um_mp.nombre AS nombre_medida_stock,
                 COALESCE(mp.usa_serie, pr.usa_serie, 0) AS usa_serie,
+                COALESCE(mp.usa_lote, pr.usa_lote, 0) AS usa_lote,
                 d.cantidad AS pedida,
                 COALESCE(SUM(idt.cantidad), 0) AS recibida,
                 (d.cantidad - COALESCE(SUM(idt.cantidad), 0)) AS faltante,

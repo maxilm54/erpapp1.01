@@ -96,11 +96,13 @@ class Presupuesto extends Model
     public function detalle(int $id): array
     {
         $stmt = $this->db->prepare(
-            "SELECT d.*, COALESCE(p.nombre, d.descripcion) AS nombre,
-                    p.unidad_medida, um.nombre AS nombre_medida
+            "SELECT d.*, COALESCE(p.nombre, mp.nombre, d.descripcion) AS nombre,
+                    COALESCE(p.unidad_medida, mp.id_unidadmedida) AS unidad_medida,
+                    um.nombre AS nombre_medida
              FROM presupuestos_detalle d
              LEFT JOIN productos p ON p.id = d.producto_id
-             LEFT JOIN unidad_medida um ON um.id_medida = p.unidad_medida
+             LEFT JOIN materias_primas mp ON mp.id = d.materia_prima_id
+             LEFT JOIN unidad_medida um ON um.id_medida = COALESCE(p.unidad_medida, mp.id_unidadmedida)
              WHERE d.presupuesto_id = ?
              ORDER BY d.id"
         );
@@ -110,6 +112,10 @@ class Presupuesto extends Model
 
     public function create(array $data): int
     {
+        if (!empty($data['items_mp']) && !(new Configuracion())->activa('usar_venta_mp', false)) {
+            throw new Exception('La venta de materias primas no está habilitada en Configuraciones.');
+        }
+
         $this->db->beginTransaction();
 
         try { 
@@ -132,11 +138,11 @@ class Presupuesto extends Model
             // Detalle
             $stmtDetalle = $this->db->prepare(
                 "INSERT INTO presupuestos_detalle
-                (presupuesto_id, producto_id, receta_id, descripcion, cantidad, precio)
-                VALUES (:p, :prod, :receta, :desc, :cant, :precio)"
+                (presupuesto_id, producto_id, materia_prima_id, receta_id, descripcion, cantidad, precio)
+                VALUES (:p, :prod, :mp, :receta, :desc, :cant, :precio)"
             );
 
-            foreach ($data['items'] as $item) {
+            foreach (($data['items'] ?? []) as $item) {
 
                 // 🛡️ Validaciones duras
                 $cantidad = (float)($item['cantidad'] ?? 0);
@@ -171,8 +177,29 @@ class Presupuesto extends Model
                 $stmtDetalle->execute([
                     'p'     => $presupuestoId,
                     'prod'  => $productoId,
+                    'mp'    => null,
                     'receta'=> $recetaId,
                     'desc'  => $productoId === null ? $descripcion : null,
+                    'cant'  => $cantidad,
+                    'precio'=> $precio
+                ]);
+            }
+
+            // Lineas de materias primas (config usar_venta_mp)
+            foreach (($data['items_mp'] ?? []) as $item) {
+                $cantidad = (float)($item['cantidad'] ?? 0);
+                $precio   = (float)($item['precio'] ?? 0);
+                $mpId     = !empty($item['materia_prima_id']) ? (int)$item['materia_prima_id'] : 0;
+                if ($cantidad <= 0 || $mpId <= 0) {
+                    continue;
+                }
+
+                $stmtDetalle->execute([
+                    'p'     => $presupuestoId,
+                    'prod'  => null,
+                    'mp'    => $mpId,
+                    'receta'=> null,
+                    'desc'  => null,
                     'cant'  => $cantidad,
                     'precio'=> $precio
                 ]);
@@ -190,6 +217,10 @@ class Presupuesto extends Model
 
     public function update(int $id, array $data): bool
     {
+        if (!empty($data['items_mp']) && !(new Configuracion())->activa('usar_venta_mp', false)) {
+            throw new Exception('La venta de materias primas no está habilitada en Configuraciones.');
+        }
+
         $this->db->beginTransaction();
 
         try {
@@ -222,7 +253,7 @@ class Presupuesto extends Model
                 "DELETE FROM presupuestos_detalle WHERE presupuesto_id = ?"
             )->execute([$id]);
 
-            foreach ($data['items'] as $item) {
+            foreach (($data['items'] ?? []) as $item) {
                 $cantidad = (float)($item['cantidad'] ?? 0);
                 $precio   = (float)($item['precio'] ?? 0);
                 if ($cantidad <= 0) continue;
@@ -249,16 +280,33 @@ class Presupuesto extends Model
 
                 $this->db->prepare(
                     "INSERT INTO presupuestos_detalle
-                     (presupuesto_id, producto_id, receta_id, descripcion, cantidad, precio)
-                     VALUES (?, ?, ?, ?, ?, ?)"
+                     (presupuesto_id, producto_id, materia_prima_id, receta_id, descripcion, cantidad, precio)
+                     VALUES (?, ?, ?, ?, ?, ?, ?)"
                 )->execute([
                     $id,
                     $productoId,
+                    null,
                     $recetaId,
                     $productoId === null ? $descripcion : null,
                     $cantidad,
                     $precio
                 ]);
+            }
+
+            // Lineas de materias primas (config usar_venta_mp)
+            foreach (($data['items_mp'] ?? []) as $item) {
+                $cantidad = (float)($item['cantidad'] ?? 0);
+                $precio   = (float)($item['precio'] ?? 0);
+                $mpId     = !empty($item['materia_prima_id']) ? (int)$item['materia_prima_id'] : 0;
+                if ($cantidad <= 0 || $mpId <= 0) {
+                    continue;
+                }
+
+                $this->db->prepare(
+                    "INSERT INTO presupuestos_detalle
+                     (presupuesto_id, producto_id, materia_prima_id, receta_id, descripcion, cantidad, precio)
+                     VALUES (?, NULL, ?, NULL, NULL, ?, ?)"
+                )->execute([$id, $mpId, $cantidad, $precio]);
             }
 
             $this->db->commit();
@@ -370,14 +418,16 @@ class Presupuesto extends Model
                 d.producto_id,
                 d.receta_id,
                 d.descripcion,
-                COALESCE(pr.nombre, d.descripcion) AS nombre,
-                pr.unidad_medida,
+                d.materia_prima_id,
+                COALESCE(pr.nombre, mp.nombre, d.descripcion) AS nombre,
+                COALESCE(pr.unidad_medida, mp.id_unidadmedida) AS unidad_medida,
                 um.nombre AS nombre_medida,
                 d.cantidad,
                 d.precio
             FROM presupuestos_detalle d
             LEFT JOIN productos pr ON pr.id = d.producto_id
-            LEFT JOIN unidad_medida um ON um.id_medida = pr.unidad_medida
+            LEFT JOIN materias_primas mp ON mp.id = d.materia_prima_id
+            LEFT JOIN unidad_medida um ON um.id_medida = COALESCE(pr.unidad_medida, mp.id_unidadmedida)
             WHERE d.presupuesto_id = ?
             ORDER BY d.id
         ");
@@ -431,7 +481,7 @@ class Presupuesto extends Model
     public function agregarProductoADetalle(int $presupuestoId, int $detalleId): int
     {
         $stmt = $this->db->prepare(
-            "SELECT id, producto_id, descripcion, precio
+            "SELECT id, producto_id, materia_prima_id, descripcion, precio
              FROM presupuestos_detalle
              WHERE id = ? AND presupuesto_id = ?"
         );
@@ -440,6 +490,9 @@ class Presupuesto extends Model
 
         if (!$linea) {
             throw new Exception('La linea no pertenece a este presupuesto.');
+        }
+        if (!empty($linea['materia_prima_id'])) {
+            throw new Exception('La linea es una materia prima y no se puede convertir en producto.');
         }
         if (!empty($linea['producto_id'])) {
             throw new Exception('La linea ya tiene un producto asociado.');
@@ -506,7 +559,7 @@ class Presupuesto extends Model
         $this->db->prepare(
             "UPDATE presupuestos_detalle
              SET receta_id = ?
-             WHERE id = ? AND producto_id IS NULL"
+             WHERE id = ? AND producto_id IS NULL AND materia_prima_id IS NULL"
         )->execute([$recetaId, $detalleId]);
     }
 
@@ -527,9 +580,10 @@ class Presupuesto extends Model
         }
 
         $stmt = $this->db->prepare("
-            SELECT d.cantidad, d.precio, COALESCE(pr.nombre, d.descripcion) AS nombre
+            SELECT d.cantidad, d.precio, COALESCE(pr.nombre, mp.nombre, d.descripcion) AS nombre
             FROM presupuestos_detalle d
             LEFT JOIN productos pr ON pr.id = d.producto_id
+            LEFT JOIN materias_primas mp ON mp.id = d.materia_prima_id
             WHERE d.presupuesto_id = ?
             ORDER BY d.id
         ");

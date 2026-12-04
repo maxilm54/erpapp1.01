@@ -1,6 +1,7 @@
 <?php
 
 require_once BASE_PATH.'/app/core/Controller.php';
+require_once BASE_PATH.'/app/models/Materiaprima.php';
 require_once BASE_PATH.'/app/models/Notapedido.php';
 require_once BASE_PATH.'/app/models/Presupuesto.php';
 require_once BASE_PATH.'/app/models/Configuracion.php';
@@ -32,12 +33,16 @@ class NotasPedidoController extends Controller
     // ➕ Crear
     public function create()
     {
+        $usarVentaMp = (new Configuracion())->activa('usar_venta_mp', false);
+
         $this->view('notas_pedido/form', array_merge([
             'clientes'     => $this->np->clientes(),
             'presupuestos' => [],
             'usarNomenclador' => (new Configuracion())->activa('usar_nomenclador', true),
             'usarAdjuntos' => (new Configuracion())->activa('usar_adjuntos', false),
             'usarRecetasLibres' => (new Configuracion())->activa('usar_recetas_libres', false),
+            'usarVentaMp' => $usarVentaMp,
+            'materiasPrimas' => $usarVentaMp ? (new MateriaPrima())->allParaVenta() : [],
             'cpCampos'     => (new Campopersonalizado())->porModulo('NOTA_PEDIDO'),
             'cpValores'    => [],
         ], (new ListaPrecio())->contextoFormulario()));
@@ -90,6 +95,7 @@ class NotasPedidoController extends Controller
                     'presupuesto_id' => $_POST['presupuesto_id'] ?: null,
                     'usuario_id'   => $_SESSION['user_id'],
                     'items'        => $_POST['items'] ?? [],
+                    'items_mp'     => $_POST['items_mp'] ?? [],
                     'observaciones' => $_POST['observaciones'] ?? '',
                     'fecha_entrega' => $fechaEntrega,
                     'lista_precio_id' => $this->listaPrecioManualDesdePost()
@@ -142,6 +148,122 @@ class NotasPedidoController extends Controller
             header('Location: '.BASE_URL.'/notaspedido/show/'.$id);
             exit;
         }
+    }
+
+    // ✏️ Editar NP en borrador
+    public function edit($id)
+    {
+        validarId($id, BASE_URL . '/notaspedido');
+        $np = $this->np->findWithDetalle((int)$id);
+
+        if (!$np) {
+            $_SESSION['error'] = 'Nota de Pedido no encontrada.';
+            header('Location: ' . BASE_URL . '/notaspedido');
+            exit;
+        }
+        if (($np['estado'] ?? '') !== 'BORRADOR') {
+            $_SESSION['error'] = 'Solo se pueden editar Notas de Pedido en borrador.';
+            header('Location: ' . BASE_URL . '/notaspedido/show/' . (int)$id);
+            exit;
+        }
+
+        $usarVentaMp = (new Configuracion())->activa('usar_venta_mp', false);
+        $datosListas = (new ListaPrecio())->contextoFormulario();
+        $datosListas['listaPrecioSeleccionada'] = (int)($np['lista_precio_id'] ?? 0);
+
+        $this->view('notas_pedido/form', array_merge([
+            'title'          => 'Editar Nota de Pedido #' . (int)$id,
+            'notaPedido'     => $np,
+            'clientes'       => $this->np->clientes(),
+            'presupuestos'   => [],
+            'usarNomenclador'=> (new Configuracion())->activa('usar_nomenclador', true),
+            'usarAdjuntos'   => (new Configuracion())->activa('usar_adjuntos', false),
+            'usarRecetasLibres' => (new Configuracion())->activa('usar_recetas_libres', false),
+            'usarVentaMp'    => $usarVentaMp,
+            'materiasPrimas' => $usarVentaMp ? (new MateriaPrima())->allParaVenta() : [],
+            'cpCampos'       => (new Campopersonalizado())->porModulo('NOTA_PEDIDO'),
+            'cpValores'      => (new Campopersonalizado())->valoresMapa('NOTA_PEDIDO', (int)$id),
+        ], $datosListas));
+    }
+
+    // 💾 Actualizar NP en borrador
+    public function update($id)
+    {
+        validarId($id, BASE_URL . '/notaspedido');
+        $npActual = $this->np->findWithDetalle((int)$id);
+
+        if (!$npActual) {
+            $_SESSION['error'] = 'Nota de Pedido no encontrada.';
+            header('Location: ' . BASE_URL . '/notaspedido');
+            exit;
+        }
+        if (($npActual['estado'] ?? '') !== 'BORRADOR') {
+            $_SESSION['error'] = 'Solo se pueden editar Notas de Pedido en borrador.';
+            header('Location: ' . BASE_URL . '/notaspedido/show/' . (int)$id);
+            exit;
+        }
+
+        if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+            if (!Csrf::validate($_POST['csrf_token'] ?? '')) {
+                $_SESSION['error'] = 'Token CSRF inválido. Inténtalo de nuevo.';
+                header('Location: ' . BASE_URL . '/notaspedido/edit/' . (int)$id);
+                exit;
+            }
+
+            try {
+                $fechaEntrega = trim((string)($_POST['fecha_entrega'] ?? ''));
+                if ($fechaEntrega === '' || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $fechaEntrega)) {
+                    $fechaEntrega = null;
+                }
+
+                $presupuestoPost = !empty($_POST['presupuesto_id']) ? (int)$_POST['presupuesto_id'] : null;
+                $listaPrecioPost = $presupuestoPost
+                    ? (!empty($npActual['lista_precio_id']) ? (int)$npActual['lista_precio_id'] : null)
+                    : $this->listaPrecioManualDesdePost();
+
+                $this->np->update((int)$id, [
+                    'cliente_id'      => (int)$_POST['cliente_id'],
+                    'presupuesto_id'  => $presupuestoPost,
+                    'items'           => $_POST['items'] ?? [],
+                    'items_mp'        => $_POST['items_mp'] ?? [],
+                    'observaciones'   => $_POST['observaciones'] ?? '',
+                    'fecha_entrega'   => $fechaEntrega,
+                    'lista_precio_id' => $listaPrecioPost,
+                ]);
+
+                try {
+                    (new Campopersonalizado())->guardarDesdePost('NOTA_PEDIDO', (int)$id, $_POST['campos_cp'] ?? []);
+                } catch (Exception $e) {
+                    error_log('[Campos NP update] ' . $e->getMessage());
+                }
+
+                if ((new Configuracion())->activa('usar_adjuntos', false)
+                    && !empty($_FILES['archivos_adjuntos']['name'][0])) {
+                    try {
+                        (new Adjunto())->guardarMultiples('NOTA_PEDIDO', (int)$id, $_FILES['archivos_adjuntos']);
+                    } catch (Exception $e) {
+                        error_log('[Adjuntos NP update] ' . $e->getMessage());
+                    }
+                }
+
+                try {
+                    $this->np->generarYGuardarPdf((int)$id);
+                } catch (Exception $e) {
+                    error_log('[NotaPedido update PDF] ' . $e->getMessage());
+                }
+
+                $_SESSION['success'] = 'Nota de Pedido #' . (int)$id . ' actualizada correctamente.';
+                header('Location: ' . BASE_URL . '/notaspedido/show/' . (int)$id);
+                exit;
+            } catch (Exception $e) {
+                $_SESSION['error'] = $e->getMessage();
+                header('Location: ' . BASE_URL . '/notaspedido/edit/' . (int)$id);
+                exit;
+            }
+        }
+
+        header('Location: ' . BASE_URL . '/notaspedido/edit/' . (int)$id);
+        exit;
     }
 
     // 👁 Ver

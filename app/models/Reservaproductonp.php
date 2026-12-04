@@ -148,16 +148,16 @@ class Reservaproductonp extends Model
             throw new Exception('El deposito de origen no es valido para reservar productos.');
         }
 
-        $stmtProd = $this->db->prepare("SELECT nombre, usa_serie FROM productos WHERE id = ?");
+        $stmtProd = $this->db->prepare("SELECT nombre, usa_serie, usa_lote FROM productos WHERE id = ?");
         $stmtProd->execute([$productoId]);
         $producto = $stmtProd->fetch(PDO::FETCH_ASSOC);
         if (!$producto) {
             throw new Exception('El producto no existe.');
         }
-        if ((int)($producto['usa_serie'] ?? 0) === 1) {
+        if ((int)($producto['usa_serie'] ?? 0) === 1 || (int)($producto['usa_lote'] ?? 0) === 1) {
             throw new Exception(
-                'El producto "' . $producto['nombre'] . '" usa series: la reserva manual de productos con serie '
-                . 'todavia no esta soportada. Gestionelo con el flujo de series.'
+                'El producto "' . $producto['nombre'] . '" controla serie o lote: la reserva manual '
+                . 'todavia no soporta trazabilidad. Gestionelo desde el remito o la produccion.'
             );
         }
 

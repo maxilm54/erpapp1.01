@@ -94,7 +94,9 @@ if (!isset($soloRecetaLibre)) {
             <tr>
                 <td>
                     <?= htmlspecialchars($d['nombre']) ?>
-                    <?php if (empty($d['producto_id'])): ?>
+                    <?php if (!empty($d['materia_prima_id'])): ?>
+                        <span class="badge bg-info text-dark">Materia prima</span>
+                    <?php elseif (empty($d['producto_id'])): ?>
                         <span class="badge bg-info">Libre</span>
                     <?php endif; ?>
                 </td>
@@ -102,7 +104,9 @@ if (!isset($soloRecetaLibre)) {
                 <td><?= number_format($d['precio'], 2) ?></td>
                 <td><?= number_format($sub, 2) ?></td>
                 <td>
-                    <?php if (empty($d['producto_id'])): ?>
+                    <?php if (!empty($d['materia_prima_id'])): ?>
+                        <span class="text-muted small">Materia prima</span>
+                    <?php elseif (empty($d['producto_id'])): ?>
                         <?php if (!empty($usarRecetasLibres)): ?>
                             <?php if (!empty($d['receta_id']) && !empty($recetasLibres[(int)$d['id']])): ?>
                                 <a href="<?= BASE_URL ?>/recetas/show/<?= (int)$d['receta_id'] ?>"
@@ -432,6 +436,11 @@ if (!isset($soloRecetaLibre)) {
 <?php endif; ?>
 
 <?php if ($np['estado'] === 'BORRADOR'): ?>
+    <a href="<?= BASE_URL ?>/notaspedido/edit/<?= (int)$np['id'] ?>"
+       class="btn btn-outline-secondary">
+        <i class="bi bi-pencil"></i> Editar NP
+    </a>
+
     <?php if (!empty($soloRecetaLibre)): ?>
         <form method="POST"
               action="<?= BASE_URL ?>/notaspedido/approve/<?= (int)$np['id'] ?>"

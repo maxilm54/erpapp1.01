@@ -67,9 +67,10 @@ class NotaPedido extends Model
                     FROM remitos_salida rs
                     JOIN remitos_salida_detalle rsd ON rsd.remito_id = rs.id
                     WHERE rs.nota_pedido_id = np.id) AS total_remitida,
-                   (SELECT COALESCE(p.nombre, d.descripcion)
+                   (SELECT COALESCE(p.nombre, mp.nombre, d.descripcion)
                     FROM notas_pedido_detalle d
                     LEFT JOIN productos p ON p.id = d.producto_id
+                    LEFT JOIN materias_primas mp ON mp.id = d.materia_prima_id
                     WHERE d.nota_pedido_id = np.id
                     ORDER BY d.id ASC
                     LIMIT 1) AS item_descripcion
@@ -90,8 +91,11 @@ class NotaPedido extends Model
     // ➕ Crear NP
     public function create(array $data): int
     {
-        if (empty($data['items'])) {
+        if (empty($data['items']) && empty($data['items_mp'])) {
             throw new Exception('La nota de pedido no tiene items');
+        }
+        if (!empty($data['items_mp']) && !(new Configuracion())->activa('usar_venta_mp', false)) {
+            throw new Exception('La venta de materias primas no está habilitada en Configuraciones.');
         }
         if (empty($data['presupuesto_id'])) {
             $presupuestoId = null;
@@ -118,7 +122,7 @@ class NotaPedido extends Model
 
         $id = (int)$this->db->lastInsertId();
 
-        foreach ($data['items'] as $item) {
+        foreach (($data['items'] ?? []) as $item) {
 
             $cantidad = (float)($item['cantidad'] ?? 0);
             $precio   = (float)($item['precio'] ?? 0);
@@ -151,8 +155,8 @@ class NotaPedido extends Model
 
             $this->db->prepare("
                 INSERT INTO notas_pedido_detalle
-                (nota_pedido_id, producto_id, receta_id, descripcion, cantidad, precio)
-                VALUES (?, ?, ?, ?, ?, ?)
+                (nota_pedido_id, producto_id, materia_prima_id, receta_id, descripcion, cantidad, precio)
+                VALUES (?, ?, NULL, ?, ?, ?, ?)
             ")->execute([
                 $id,
                 $productoId,
@@ -163,8 +167,145 @@ class NotaPedido extends Model
             ]);
         }
 
+        // Lineas de materias primas (config usar_venta_mp)
+        foreach (($data['items_mp'] ?? []) as $item) {
+            $cantidad = (float)($item['cantidad'] ?? 0);
+            $precio   = (float)($item['precio'] ?? 0);
+            $mpId     = !empty($item['materia_prima_id']) ? (int)$item['materia_prima_id'] : 0;
+            if ($cantidad <= 0 || $mpId <= 0) {
+                continue;
+            }
+
+            $this->db->prepare("
+                INSERT INTO notas_pedido_detalle
+                (nota_pedido_id, producto_id, materia_prima_id, receta_id, descripcion, cantidad, precio)
+                VALUES (?, NULL, ?, NULL, NULL, ?, ?)
+            ")->execute([$id, $mpId, $cantidad, $precio]);
+        }
+
         $this->db->commit();
         return $id;
+        } catch (Exception $e) {
+            $this->db->rollBack();
+            throw $e;
+        }
+    }
+
+    /**
+     * ✏️ Editar una NP en BORRADOR.
+     * Permite modificar cliente, fecha, observaciones y todas sus líneas.
+     */
+    public function update(int $id, array $data): bool
+    {
+        if (empty($data['items']) && empty($data['items_mp'])) {
+            throw new Exception('La nota de pedido no tiene items');
+        }
+        if (!empty($data['items_mp']) && !(new Configuracion())->activa('usar_venta_mp', false)) {
+            throw new Exception('La venta de materias primas no está habilitada en Configuraciones.');
+        }
+
+        $this->db->beginTransaction();
+
+        try {
+            $stmt = $this->db->prepare(
+                "SELECT estado, presupuesto_id, lista_precio_id
+                 FROM notas_pedido
+                 WHERE id = ? FOR UPDATE"
+            );
+            $stmt->execute([$id]);
+            $nota = $stmt->fetch(PDO::FETCH_ASSOC);
+            if (!$nota) {
+                throw new Exception('Nota de Pedido no encontrada.');
+            }
+            if (($nota['estado'] ?? '') !== 'BORRADOR') {
+                throw new Exception('Solo se pueden editar Notas de Pedido en borrador.');
+            }
+
+            $presupuestoId = array_key_exists('presupuesto_id', $data)
+                ? (!empty($data['presupuesto_id']) ? (int)$data['presupuesto_id'] : null)
+                : (!empty($nota['presupuesto_id']) ? (int)$nota['presupuesto_id'] : null);
+
+            $listaPrecioId = array_key_exists('lista_precio_id', $data)
+                ? (!empty($data['lista_precio_id']) ? (int)$data['lista_precio_id'] : null)
+                : (!empty($nota['lista_precio_id']) ? (int)$nota['lista_precio_id'] : null);
+
+            $this->db->prepare(
+                "UPDATE notas_pedido
+                 SET cliente_id = ?, presupuesto_id = ?, lista_precio_id = ?,
+                     observaciones = ?, fecha_entrega = ?
+                 WHERE id = ? AND estado = 'BORRADOR'"
+            )->execute([
+                (int)$data['cliente_id'],
+                $presupuestoId,
+                $listaPrecioId,
+                $data['observaciones'] ?? '',
+                $data['fecha_entrega'] ?? null,
+                $id
+            ]);
+
+            $this->db->prepare(
+                "DELETE FROM notas_pedido_detalle WHERE nota_pedido_id = ?"
+            )->execute([$id]);
+
+            foreach (($data['items'] ?? []) as $item) {
+                $cantidad = (float)($item['cantidad'] ?? 0);
+                $precio   = (float)($item['precio'] ?? 0);
+                if ($cantidad <= 0) continue;
+
+                $productoId  = !empty($item['producto_id']) ? (int)$item['producto_id'] : null;
+                $descripcion = mb_substr(trim((string)($item['descripcion'] ?? '')), 0, 255);
+
+                // Nomenclador del cliente: variante existente o producto libre con sufijo
+                $productoId = $this->resolverNomencladorLinea($item, $productoId, (int)$data['cliente_id']);
+
+                // Producto libre marcado para agregarse a la base (sin nomenclador)
+                if ($productoId === null && $descripcion !== '' && !empty($item['crear_producto'])) {
+                    $productoId  = (new Producto())->crearDesdeLinea($descripcion, $precio);
+                    $descripcion = null;
+                }
+
+                if ($productoId === null && $descripcion === '') continue;
+
+                $recetaId = null;
+                if ($productoId === null && !empty($item['receta_id'])) {
+                    $stmtReceta = $this->db->prepare(
+                        "SELECT id FROM recetas WHERE id = ? AND producto_id IS NULL AND activa = '1'"
+                    );
+                    $stmtReceta->execute([(int)$item['receta_id']]);
+                    if ($stmtReceta->fetchColumn() !== false) {
+                        $recetaId = (int)$item['receta_id'];
+                    }
+                }
+
+                $this->db->prepare(
+                    "INSERT INTO notas_pedido_detalle
+                     (nota_pedido_id, producto_id, materia_prima_id, receta_id, descripcion, cantidad, precio)
+                     VALUES (?, ?, NULL, ?, ?, ?, ?)"
+                )->execute([
+                    $id,
+                    $productoId,
+                    $recetaId,
+                    $productoId === null ? $descripcion : null,
+                    $cantidad,
+                    $precio
+                ]);
+            }
+
+            foreach (($data['items_mp'] ?? []) as $item) {
+                $cantidad = (float)($item['cantidad'] ?? 0);
+                $precio   = (float)($item['precio'] ?? 0);
+                $mpId     = !empty($item['materia_prima_id']) ? (int)$item['materia_prima_id'] : 0;
+                if ($cantidad <= 0 || $mpId <= 0) continue;
+
+                $this->db->prepare(
+                    "INSERT INTO notas_pedido_detalle
+                     (nota_pedido_id, producto_id, materia_prima_id, receta_id, descripcion, cantidad, precio)
+                     VALUES (?, NULL, ?, NULL, NULL, ?, ?)"
+                )->execute([$id, $mpId, $cantidad, $precio]);
+            }
+
+            $this->db->commit();
+            return true;
         } catch (Exception $e) {
             $this->db->rollBack();
             throw $e;
@@ -189,9 +330,10 @@ class NotaPedido extends Model
         if (!$np) return null;
 
         $stmt = $this->db->prepare("
-            SELECT d.*, COALESCE(p.nombre, d.descripcion) AS nombre
+            SELECT d.*, COALESCE(p.nombre, mp.nombre, d.descripcion) AS nombre
             FROM notas_pedido_detalle d
             LEFT JOIN productos p ON p.id = d.producto_id
+            LEFT JOIN materias_primas mp ON mp.id = d.materia_prima_id
             WHERE d.nota_pedido_id = ?
             ORDER BY d.id
         ");
@@ -249,11 +391,16 @@ class NotaPedido extends Model
 
         $productos = [];
         $lineasLibres = [];
+        $hayMateriasPrimas = false;
         $cantidad = 0.0;
         foreach ($lineas as $linea) {
             $cantidad += (float)($linea['pendiente'] ?? 0);
             if (empty($linea['producto_id'])) {
-                $lineasLibres[] = $linea;
+                if (!empty($linea['materia_prima_id'])) {
+                    $hayMateriasPrimas = true;
+                } else {
+                    $lineasLibres[] = $linea;
+                }
             } else {
                 $productos[(int)$linea['producto_id']] = true;
             }
@@ -261,6 +408,11 @@ class NotaPedido extends Model
 
         if ($cantidad <= 0) {
             $resultado['motivo'] = 'La Nota de Pedido no tiene cantidad pendiente para producir.';
+            return $resultado;
+        }
+
+        if ($hayMateriasPrimas) {
+            $resultado['motivo'] = 'La Nota de Pedido incluye materias primas: solo aplica a la venta directa.';
             return $resultado;
         }
 
@@ -380,16 +532,18 @@ class NotaPedido extends Model
     {
         return $this->db->query("
             SELECT np.*, c.razon_social,
-                   (SELECT GROUP_CONCAT(COALESCE(p.nombre, d.descripcion) SEPARATOR ' / ')
+                   (SELECT GROUP_CONCAT(COALESCE(p.nombre, mp.nombre, d.descripcion) SEPARATOR ' / ')
                     FROM notas_pedido_detalle d
                     LEFT JOIN productos p ON p.id = d.producto_id
+                    LEFT JOIN materias_primas mp ON mp.id = d.materia_prima_id
                     WHERE d.nota_pedido_id = np.id) AS productos,
                    (SELECT COUNT(*) FROM notas_pedido_detalle d
                     WHERE d.nota_pedido_id = np.id) AS lineas,
                    (SELECT COUNT(DISTINCT d.producto_id) FROM notas_pedido_detalle d
                     WHERE d.nota_pedido_id = np.id AND d.producto_id IS NOT NULL) AS productos_distintos,
                    (SELECT COUNT(*) FROM notas_pedido_detalle d
-                    WHERE d.nota_pedido_id = np.id AND d.producto_id IS NULL) AS lineas_libres
+                    WHERE d.nota_pedido_id = np.id
+                      AND d.producto_id IS NULL AND d.materia_prima_id IS NULL) AS lineas_libres
             FROM notas_pedido np
             JOIN clientes c ON c.id = np.cliente_id
             WHERE np.produccion_pendiente = 1
@@ -715,10 +869,12 @@ class NotaPedido extends Model
                 SELECT
                     d.id AS detalle_id,
                     d.producto_id,
+                    d.materia_prima_id,
                     d.receta_id,
-                    COALESCE(p.nombre, d.descripcion) AS nombre,
-                    p.unidad_medida,
-                    p.usa_serie,
+                    COALESCE(p.nombre, mp.nombre, d.descripcion) AS nombre,
+                    COALESCE(p.unidad_medida, mp.id_unidadmedida) AS unidad_medida,
+                    COALESCE(p.usa_serie, mp.usa_serie) AS usa_serie,
+                    COALESCE(p.usa_lote, mp.usa_lote) AS usa_lote,
                     um.nombre AS unidad_nombre,
                     d.cantidad AS pedida,
                     d.precio AS precio,
@@ -730,23 +886,41 @@ class NotaPedido extends Model
                         WHERE rs.nota_pedido_id = d.nota_pedido_id
                           AND (
                                (d.producto_id IS NOT NULL AND rsd.producto_id = d.producto_id)
-                               OR (d.producto_id IS NULL AND rsd.producto_id IS NULL AND rsd.descripcion = d.descripcion)
+                               OR (d.materia_prima_id IS NOT NULL AND rsd.materia_prima_id = d.materia_prima_id)
+                               OR (d.producto_id IS NULL AND d.materia_prima_id IS NULL
+                                   AND rsd.producto_id IS NULL AND rsd.materia_prima_id IS NULL
+                                   AND rsd.descripcion = d.descripcion)
                           )
                     ), 0) AS remitida,
-                    CASE WHEN d.producto_id IS NULL THEN 0 ELSE COALESCE((
-                        SELECT SUM(
-                            CASE
-                                WHEN ms.tipo IN ('ENTRADA','AJUSTE') THEN ms.cantidad
-                                WHEN ms.tipo = 'SALIDA' THEN -ms.cantidad
-                                ELSE 0
-                            END
-                        )
-                        FROM movimientos_stock ms
-                        WHERE ms.producto_id = d.producto_id
-                    ), 0) END AS stock_disponible
+                    CASE
+                        WHEN d.producto_id IS NULL AND d.materia_prima_id IS NULL THEN 0
+                        WHEN d.producto_id IS NOT NULL THEN COALESCE((
+                            SELECT SUM(
+                                CASE
+                                    WHEN ms.tipo IN ('ENTRADA','AJUSTE') THEN ms.cantidad
+                                    WHEN ms.tipo = 'SALIDA' THEN -ms.cantidad
+                                    ELSE 0
+                                END
+                            )
+                            FROM movimientos_stock ms
+                            WHERE ms.producto_id = d.producto_id
+                        ), 0)
+                        ELSE COALESCE((
+                            SELECT SUM(
+                                CASE
+                                    WHEN ms.tipo IN ('ENTRADA','AJUSTE') THEN ms.cantidad
+                                    WHEN ms.tipo = 'SALIDA' THEN -ms.cantidad
+                                    ELSE 0
+                                END
+                            )
+                            FROM movimientos_stock ms
+                            WHERE ms.materia_prima_id = d.materia_prima_id
+                        ), 0)
+                    END AS stock_disponible
                 FROM notas_pedido_detalle d
                 LEFT JOIN productos p ON p.id = d.producto_id
-                LEFT JOIN unidad_medida um ON um.id_medida = p.unidad_medida
+                LEFT JOIN materias_primas mp ON mp.id = d.materia_prima_id
+                LEFT JOIN unidad_medida um ON um.id_medida = COALESCE(p.unidad_medida, mp.id_unidadmedida)
                 WHERE d.nota_pedido_id = ?
             ) x
             ORDER BY x.detalle_id
@@ -762,7 +936,7 @@ class NotaPedido extends Model
     public function agregarProductoADetalle(int $notaPedidoId, int $detalleId): int
     {
         $stmt = $this->db->prepare(
-            "SELECT id, producto_id, descripcion, precio
+            "SELECT id, producto_id, materia_prima_id, descripcion, precio
              FROM notas_pedido_detalle
              WHERE id = ? AND nota_pedido_id = ?"
         );
@@ -771,6 +945,9 @@ class NotaPedido extends Model
 
         if (!$linea) {
             throw new Exception('La linea no pertenece a esta nota de pedido.');
+        }
+        if (!empty($linea['materia_prima_id'])) {
+            throw new Exception('La linea es una materia prima y no se puede convertir en producto.');
         }
         if (!empty($linea['producto_id'])) {
             throw new Exception('La linea ya tiene un producto asociado.');
@@ -823,7 +1000,7 @@ class NotaPedido extends Model
         $this->db->prepare(
             "UPDATE notas_pedido_detalle
              SET receta_id = ?
-             WHERE id = ? AND producto_id IS NULL"
+             WHERE id = ? AND producto_id IS NULL AND materia_prima_id IS NULL"
         )->execute([$recetaId, $detalleId]);
     }
 
@@ -857,9 +1034,10 @@ class NotaPedido extends Model
         }
 
         $stmt = $this->db->prepare("
-            SELECT d.cantidad, d.precio, COALESCE(pr.nombre, d.descripcion) AS nombre
+            SELECT d.cantidad, d.precio, COALESCE(pr.nombre, mp.nombre, d.descripcion) AS nombre
             FROM notas_pedido_detalle d
             LEFT JOIN productos pr ON pr.id = d.producto_id
+            LEFT JOIN materias_primas mp ON mp.id = d.materia_prima_id
             WHERE d.nota_pedido_id = ?
             ORDER BY d.id
         ");

@@ -56,6 +56,12 @@
                 </td>
                 <td>
                     <a href="<?= BASE_URL ?>/notaspedido/show/<?= (int)$n['id'] ?>" class="btn btn-sm btn-primary">Ver NP</a>
+                    <?php if (($n['estado'] ?? '') === 'BORRADOR'): ?>
+                        <a href="<?= BASE_URL ?>/notaspedido/edit/<?= (int)$n['id'] ?>"
+                           class="btn btn-sm btn-outline-secondary">
+                            <i class="bi bi-pencil"></i> Editar
+                        </a>
+                    <?php endif; ?>
                     <?php if ($puedeRemitir): ?>
                         <button class="btn btn-primary btn-sm"
                             onclick="confirmarRemito(<?= (int)$n['id'] ?>)">

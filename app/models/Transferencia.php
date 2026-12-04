@@ -2,6 +2,8 @@
 require_once BASE_PATH . '/app/core/Model.php';
 require_once BASE_PATH . '/app/models/Numerador.php';
 require_once BASE_PATH . '/app/models/Deposito.php';
+require_once BASE_PATH . '/app/models/Lote.php';
+require_once BASE_PATH . '/app/models/Serie.php';
 
 class Transferencia extends Model
 {
@@ -178,6 +180,50 @@ class Transferencia extends Model
 
                 if ($cantidad <= 0) continue;
 
+                $usaSerie = false;
+                $usaLote = false;
+                if ($tipo === 'producto' && $productoId) {
+                    $flags = $this->db->prepare("SELECT usa_serie, usa_lote FROM productos WHERE id = ?");
+                    $flags->execute([$productoId]);
+                    $filaFlags = $flags->fetch(PDO::FETCH_ASSOC) ?: [];
+                } else {
+                    $flags = $this->db->prepare("SELECT usa_serie, usa_lote FROM materias_primas WHERE id = ?");
+                    $flags->execute([$materiaPrimaId]);
+                    $filaFlags = $flags->fetch(PDO::FETCH_ASSOC) ?: [];
+                }
+                $usaSerie = !empty($filaFlags['usa_serie']);
+                $usaLote = !empty($filaFlags['usa_lote']);
+
+                $seriesSeleccionadas = [];
+                $seriesData = [];
+                if ($usaSerie) {
+                    $seriesSeleccionadas = !empty($item['series']) && is_array($item['series'])
+                        ? array_values(array_unique(array_map('intval', $item['series'])))
+                        : [];
+                    if (count($seriesSeleccionadas) !== (int)round($cantidad)) {
+                        throw new Exception('El artículo controla serie: la cantidad debe coincidir con las series seleccionadas.');
+                    }
+                    $serieModel = new Serie();
+                    foreach ($seriesSeleccionadas as $serieId) {
+                        $serie = $serieModel->find((int)$serieId);
+                        if (!$serie
+                            || (int)($serie['producto_id'] ?? 0) !== (int)$productoId
+                            || (int)($serie['materia_prima_id'] ?? 0) !== (int)$materiaPrimaId) {
+                            throw new Exception("La serie #$serieId no pertenece al artículo.");
+                        }
+                        if (($serie['estado'] ?? '') !== 'DISPONIBLE' || (int)($serie['activo'] ?? 0) !== 1) {
+                            throw new Exception("La serie {$serie['numero_serie']} no está disponible.");
+                        }
+                        if ((int)($serie['deposito_id'] ?? 0) !== $origen) {
+                            throw new Exception("La serie {$serie['numero_serie']} no está en el depósito de origen.");
+                        }
+                        $seriesData[(int)$serieId] = $serie;
+                        $serieModel->transferir((int)$serieId, $transitoId, $transferId);
+                    }
+                } elseif ($usaLote && !$loteId) {
+                    throw new Exception('El artículo controla lote: debe seleccionar el lote a transferir.');
+                }
+
                 // Validar stock disponible en el depósito de origen
                 $stockDisponible = $this->stockPorDeposito($origen, $productoId, $materiaPrimaId);
 
@@ -211,31 +257,54 @@ class Transferencia extends Model
                     VALUES (?, ?, ?, ?, ?)
                 ")->execute([$transferId, $productoId, $materiaPrimaId, $cantidad, $loteId]);
 
-                // SALIDA del depósito origen
                 $obsSalida = 'Transferencia #' . $numero . ' salida de ' . ($data['deposito_origen_nombre'] ?? '');
-                $this->db->prepare("
-                    INSERT INTO movimientos_stock
-                    (tipo, origen, referencia_id, producto_id, materia_prima_id, deposito_id, lote_id, cantidad, observaciones, usuario_id)
-                    VALUES ('SALIDA', 'TRANSFERENCIA', ?, ?, ?, ?, ?, ?, ?, ?)
-                ")->execute([
-                    $transferId, $productoId, $materiaPrimaId, $origen, $loteId,
-                    $cantidad,
-                    $obsSalida,
-                    $usuarioId
-                ]);
-
-                // ENTRADA en el depósito virtual "En Tránsito"
                 $obsTransito = 'Transferencia #' . $numero . ' en tránsito hasta ' . ($data['deposito_destino_nombre'] ?? '');
-                $this->db->prepare("
-                    INSERT INTO movimientos_stock
-                    (tipo, origen, referencia_id, producto_id, materia_prima_id, deposito_id, lote_id, cantidad, observaciones, usuario_id)
-                    VALUES ('ENTRADA', 'TRANSFERENCIA', ?, ?, ?, ?, ?, ?, ?, ?)
-                ")->execute([
-                    $transferId, $productoId, $materiaPrimaId, $transitoId, $loteId,
-                    $cantidad,
-                    $obsTransito,
-                    $usuarioId
-                ]);
+
+                if ($usaSerie && !empty($seriesSeleccionadas)) {
+                    // Un movimiento por serie para mantener la trazabilidad 1:1.
+                    $stmtMov = $this->db->prepare("
+                        INSERT INTO movimientos_stock
+                        (tipo, origen, referencia_id, producto_id, materia_prima_id, deposito_id, lote_id, serie_id, cantidad, observaciones, usuario_id)
+                        VALUES (?, 'TRANSFERENCIA', ?, ?, ?, ?, ?, ?, 1, ?, ?)
+                    ");
+                    foreach ($seriesSeleccionadas as $serieId) {
+                        $serie = $seriesData[(int)$serieId] ?? [];
+                        $loteSerie = $serie['lote_id'] ?? null;
+
+                        $stmtMov->execute([
+                            'SALIDA', $transferId, $productoId, $materiaPrimaId,
+                            $origen, $loteSerie, (int)$serieId, $obsSalida, $usuarioId
+                        ]);
+                        $stmtMov->execute([
+                            'ENTRADA', $transferId, $productoId, $materiaPrimaId,
+                            $transitoId, $loteSerie, (int)$serieId, $obsTransito, $usuarioId
+                        ]);
+                    }
+                } else {
+                    // SALIDA del depósito origen
+                    $this->db->prepare("
+                        INSERT INTO movimientos_stock
+                        (tipo, origen, referencia_id, producto_id, materia_prima_id, deposito_id, lote_id, cantidad, observaciones, usuario_id)
+                        VALUES ('SALIDA', 'TRANSFERENCIA', ?, ?, ?, ?, ?, ?, ?, ?)
+                    ")->execute([
+                        $transferId, $productoId, $materiaPrimaId, $origen, $loteId,
+                        $cantidad,
+                        $obsSalida,
+                        $usuarioId
+                    ]);
+
+                    // ENTRADA en el depósito virtual "En Tránsito"
+                    $this->db->prepare("
+                        INSERT INTO movimientos_stock
+                        (tipo, origen, referencia_id, producto_id, materia_prima_id, deposito_id, lote_id, cantidad, observaciones, usuario_id)
+                        VALUES ('ENTRADA', 'TRANSFERENCIA', ?, ?, ?, ?, ?, ?, ?, ?)
+                    ")->execute([
+                        $transferId, $productoId, $materiaPrimaId, $transitoId, $loteId,
+                        $cantidad,
+                        $obsTransito,
+                        $usuarioId
+                    ]);
+                }
             }
 
             $this->db->commit();
@@ -267,32 +336,61 @@ class Transferencia extends Model
                 $materiaPrimaId = !empty($item['materia_prima_id']) ? (int)$item['materia_prima_id'] : null;
                 $loteId = !empty($item['lote_id']) ? (int)$item['lote_id'] : null;
 
-                // SALIDA del depósito "En Tránsito"
-                $obsSalida = 'Transferencia #' . $transfer['numero'] . ' recibida en ' . $transfer['deposito_destino'];
-                $this->db->prepare("
-                    INSERT INTO movimientos_stock
-                    (tipo, origen, referencia_id, producto_id, materia_prima_id, deposito_id, lote_id, cantidad, observaciones, usuario_id)
-                    VALUES ('SALIDA', 'TRANSFERENCIA', ?, ?, ?, ?, ?, ?, ?, ?)
-                ")->execute([
-                    $id, $productoId, $materiaPrimaId, $transito, $loteId,
-                    $cantidad,
-                    $obsSalida,
-                    $usuarioId
-                ]);
+                $stmtSeriesTransf = $this->db->prepare("
+                    SELECT id, lote_id FROM series
+                    WHERE transferencia_id = ? AND estado = 'DISPONIBLE'
+                      AND ((? IS NOT NULL AND producto_id = ?) OR (? IS NOT NULL AND materia_prima_id = ?))
+                ");
+                $stmtSeriesTransf->execute([$id, $productoId, $productoId, $materiaPrimaId, $materiaPrimaId]);
+                $seriesTransf = $stmtSeriesTransf->fetchAll(PDO::FETCH_ASSOC);
 
-                // ENTRADA en el depósito destino
+                $obsSalida = 'Transferencia #' . $transfer['numero'] . ' recibida en ' . $transfer['deposito_destino'];
                 $obsEntrada = 'Transferencia #' . $transfer['numero'] . ' ingresada en ' . $transfer['deposito_destino'];
-                $this->db->prepare("
-                    INSERT INTO movimientos_stock
-                    (tipo, origen, referencia_id, producto_id, materia_prima_id, deposito_id, lote_id, cantidad, observaciones, usuario_id)
-                    VALUES ('ENTRADA', 'TRANSFERENCIA', ?, ?, ?, ?, ?, ?, ?, ?)
-                ")->execute([
-                    $id, $productoId, $materiaPrimaId, $destino, $loteId,
-                    $cantidad,
-                    $obsEntrada,
-                    $usuarioId
-                ]);
+
+                if (!empty($seriesTransf)) {
+                    $stmtMov = $this->db->prepare("
+                        INSERT INTO movimientos_stock
+                        (tipo, origen, referencia_id, producto_id, materia_prima_id, deposito_id, lote_id, serie_id, cantidad, observaciones, usuario_id)
+                        VALUES (?, 'TRANSFERENCIA', ?, ?, ?, ?, ?, ?, 1, ?, ?)
+                    ");
+                    foreach ($seriesTransf as $serie) {
+                        $stmtMov->execute([
+                            'SALIDA', $id, $productoId, $materiaPrimaId,
+                            $transito, $serie['lote_id'], (int)$serie['id'], $obsSalida, $usuarioId
+                        ]);
+                        $stmtMov->execute([
+                            'ENTRADA', $id, $productoId, $materiaPrimaId,
+                            $destino, $serie['lote_id'], (int)$serie['id'], $obsEntrada, $usuarioId
+                        ]);
+                    }
+                } else {
+                    // SALIDA del depósito "En Tránsito"
+                    $this->db->prepare("
+                        INSERT INTO movimientos_stock
+                        (tipo, origen, referencia_id, producto_id, materia_prima_id, deposito_id, lote_id, cantidad, observaciones, usuario_id)
+                        VALUES ('SALIDA', 'TRANSFERENCIA', ?, ?, ?, ?, ?, ?, ?, ?)
+                    ")->execute([
+                        $id, $productoId, $materiaPrimaId, $transito, $loteId,
+                        $cantidad,
+                        $obsSalida,
+                        $usuarioId
+                    ]);
+
+                    // ENTRADA en el depósito destino
+                    $this->db->prepare("
+                        INSERT INTO movimientos_stock
+                        (tipo, origen, referencia_id, producto_id, materia_prima_id, deposito_id, lote_id, cantidad, observaciones, usuario_id)
+                        VALUES ('ENTRADA', 'TRANSFERENCIA', ?, ?, ?, ?, ?, ?, ?, ?)
+                    ")->execute([
+                        $id, $productoId, $materiaPrimaId, $destino, $loteId,
+                        $cantidad,
+                        $obsEntrada,
+                        $usuarioId
+                    ]);
+                }
             }
+
+            (new Serie())->moverPorTransferencia($id, $destino);
 
             $this->db->prepare("
                 UPDATE transferencias_depositos
@@ -325,30 +423,66 @@ class Transferencia extends Model
             $depositoADescontar = ($transfer['estado'] === 'COMPLETADA') ? $destino : $transito;
 
             foreach ($transfer['detalle'] as $item) {
-                // Revertir: ENTRADA en origen (devuelve lo que salió)
-                $this->db->prepare("
-                    INSERT INTO movimientos_stock
-                    (tipo, origen, referencia_id, producto_id, materia_prima_id, deposito_id, lote_id, cantidad, observaciones, usuario_id)
-                    VALUES ('ENTRADA', 'ANULACION_TRANSFERENCIA', ?, ?, ?, ?, ?, ?, ?, ?)
-                ")->execute([
-                    $id, $item['producto_id'], $item['materia_prima_id'],
-                    $origen, $item['lote_id'], (float)$item['cantidad'],
-                    'Anulación de transferencia #' . $transfer['numero'],
-                    $usuarioId
-                ]);
+                $productoId = !empty($item['producto_id']) ? (int)$item['producto_id'] : null;
+                $materiaPrimaId = !empty($item['materia_prima_id']) ? (int)$item['materia_prima_id'] : null;
+                $loteId = !empty($item['lote_id']) ? (int)$item['lote_id'] : null;
 
-                // Revertir: SALIDA del depósito donde está (destino si COMPLETADA, tránsito si EN_TRANSITO)
-                $this->db->prepare("
-                    INSERT INTO movimientos_stock
-                    (tipo, origen, referencia_id, producto_id, materia_prima_id, deposito_id, lote_id, cantidad, observaciones, usuario_id)
-                    VALUES ('SALIDA', 'ANULACION_TRANSFERENCIA', ?, ?, ?, ?, ?, ?, ?, ?)
-                ")->execute([
-                    $id, $item['producto_id'], $item['materia_prima_id'],
-                    $depositoADescontar, $item['lote_id'], (float)$item['cantidad'],
-                    'Anulación de transferencia #' . $transfer['numero'],
-                    $usuarioId
-                ]);
+                $stmtSeriesTransf = $this->db->prepare("
+                    SELECT id, lote_id FROM series
+                    WHERE transferencia_id = ? AND estado = 'DISPONIBLE'
+                      AND ((? IS NOT NULL AND producto_id = ?) OR (? IS NOT NULL AND materia_prima_id = ?))
+                ");
+                $stmtSeriesTransf->execute([$id, $productoId, $productoId, $materiaPrimaId, $materiaPrimaId]);
+                $seriesTransf = $stmtSeriesTransf->fetchAll(PDO::FETCH_ASSOC);
+
+                $obsAnulacion = 'Anulación de transferencia #' . $transfer['numero'];
+
+                if (!empty($seriesTransf)) {
+                    $stmtMov = $this->db->prepare("
+                        INSERT INTO movimientos_stock
+                        (tipo, origen, referencia_id, producto_id, materia_prima_id, deposito_id, lote_id, serie_id, cantidad, observaciones, usuario_id)
+                        VALUES (?, 'ANULACION_TRANSFERENCIA', ?, ?, ?, ?, ?, ?, 1, ?, ?)
+                    ");
+                    foreach ($seriesTransf as $serie) {
+                        // ENTRADA en origen
+                        $stmtMov->execute([
+                            'ENTRADA', $id, $productoId, $materiaPrimaId,
+                            $origen, $serie['lote_id'], (int)$serie['id'], $obsAnulacion, $usuarioId
+                        ]);
+                        // SALIDA del depósito donde está
+                        $stmtMov->execute([
+                            'SALIDA', $id, $productoId, $materiaPrimaId,
+                            $depositoADescontar, $serie['lote_id'], (int)$serie['id'], $obsAnulacion, $usuarioId
+                        ]);
+                    }
+                } else {
+                    // Revertir: ENTRADA en origen (devuelve lo que salió)
+                    $this->db->prepare("
+                        INSERT INTO movimientos_stock
+                        (tipo, origen, referencia_id, producto_id, materia_prima_id, deposito_id, lote_id, cantidad, observaciones, usuario_id)
+                        VALUES ('ENTRADA', 'ANULACION_TRANSFERENCIA', ?, ?, ?, ?, ?, ?, ?, ?)
+                    ")->execute([
+                        $id, $productoId, $materiaPrimaId,
+                        $origen, $loteId, (float)$item['cantidad'],
+                        $obsAnulacion,
+                        $usuarioId
+                    ]);
+
+                    // Revertir: SALIDA del depósito donde está
+                    $this->db->prepare("
+                        INSERT INTO movimientos_stock
+                        (tipo, origen, referencia_id, producto_id, materia_prima_id, deposito_id, lote_id, cantidad, observaciones, usuario_id)
+                        VALUES ('SALIDA', 'ANULACION_TRANSFERENCIA', ?, ?, ?, ?, ?, ?, ?, ?)
+                    ")->execute([
+                        $id, $productoId, $materiaPrimaId,
+                        $depositoADescontar, $loteId, (float)$item['cantidad'],
+                        $obsAnulacion,
+                        $usuarioId
+                    ]);
+                }
             }
+
+            (new Serie())->devolverPorTransferencia($id, $origen);
 
             $this->db->prepare("UPDATE transferencias_depositos SET estado = 'ANULADA' WHERE id = ?")
                 ->execute([$id]);

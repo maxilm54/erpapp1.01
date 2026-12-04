@@ -72,6 +72,55 @@
     </div>
 </div>
 
+<!-- Venta de materias primas -->
+<div class="card mb-3">
+    <div class="card-header bg-primary text-white">
+        <h5 class="mb-0"><i class="bi bi-box-seam"></i> Venta de materias primas</h5>
+    </div>
+    <div class="card-body">
+        <form method="POST" action="<?= BASE_URL ?>/configuraciones/guardar">
+            <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(Csrf::generate()) ?>">
+            <input type="hidden" name="guardar" value="usar_venta_mp">
+
+            <div class="form-check form-switch mb-2">
+                <input class="form-check-input" type="checkbox" role="switch" id="usar_venta_mp"
+                       name="usar_venta_mp" value="1" <?= $usarVentaMp ? 'checked' : '' ?>>
+                <label class="form-check-label fw-semibold" for="usar_venta_mp">
+                    Permitir presupuestar, armar notas de pedido y remitar materias primas
+                </label>
+            </div>
+
+            <div class="row g-2 align-items-end mb-2" style="max-width: 360px;">
+                <div class="col-md-7">
+                    <label class="form-label mb-1" for="venta_mp_ganancia_pct">
+                        % de ganancia sobre último precio de compra
+                    </label>
+                    <input type="number" step="0.01" min="0" class="form-control"
+                           id="venta_mp_ganancia_pct" name="venta_mp_ganancia_pct"
+                           value="<?= e(number_format((float)($ventaMpGananciaPct ?? 0), 2, '.', '')) ?>">
+                </div>
+                <div class="col-md-5">
+                    <div class="form-text mt-0">
+                        Se usa para sugerir el precio de venta de la MP.
+                    </div>
+                </div>
+            </div>
+
+            <p class="text-muted mb-0 small">
+                Con esta opción activa, los presupuestos, notas de pedido y remitos permiten elegir
+                <strong>materias primas</strong> además de productos. El stock se descuenta desde los
+                movimientos de stock de la MP, respetando lote y número de serie cuando corresponda.
+                Apagada, el circuito de ventas sigue trabajando solo con productos.
+            </p>
+
+            <div class="mt-3">
+                <button class="btn btn-success"><i class="bi bi-save"></i> Guardar</button>
+                <a href="<?= BASE_URL ?>/home" class="btn btn-secondary">Volver</a>
+            </div>
+        </form>
+    </div>
+</div>
+
 <!-- Adjuntos en documentos -->
 <div class="card mb-3">
     <div class="card-header bg-secondary text-white">

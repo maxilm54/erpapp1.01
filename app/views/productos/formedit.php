@@ -16,6 +16,14 @@
         </label>
     </div>
 
+    <div class="form-check mb-3">
+        <input class="form-check-input" type="checkbox" name="usa_lote" value="1" id="usaLote"
+               <?= !empty($producto['usa_lote']) ? 'checked' : '' ?>>
+        <label class="form-check-label" for="usaLote">
+            <strong>Controla Lote</strong> — el stock se maneja por lote y se solicita el lote en compras, producción, ajustes y remitos.
+        </label>
+    </div>
+
     <select class="form-control mb-2" name="unidad_medida">
         <option value="">Seleccionar Unidad de Medida</option>
         <?php foreach ($umedida as $um): ?>

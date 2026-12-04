@@ -104,7 +104,7 @@ app/
 │   ├── database.php           # Conexiones a BD (master + tenant)
 │   ├── Cache.php              # Cache en archivos
 │   └── env.php                # Parser de .env
-├── controllers/               # 35 controladores
+├── controllers/               # 42 controladores
 ├── core/
 │   ├── Router.php             # Enrutador URL
 │   ├── Controller.php         # Controlador base
@@ -120,14 +120,14 @@ app/
 │   ├── AsientoAutomatico.php  # Asientos contables automáticos
 │   ├── MailHelper.php         # Wrapper PHPMailer
 │   ├── MigrationManager.php   # Gestor de migraciones
-│   ├── migrations/            # Migraciones SQL (003-021)
+│   ├── migrations/            # Migraciones SQL (003-060)
 │   └── squemadb/              # Schema SQL para tenants nuevos
-├── models/                    # 41 modelos
+├── models/                    # 56 modelos
 ├── services/
 │   ├── StockService.php       # Servicio de stock
 │   ├── MailService.php        # Servicio de emails con templates
 │   └── PdfService.php         # Generación de PDFs
-└── views/                     # 38 directorios de vistas
+└── views/                     # 47 directorios de vistas
     ├── layout/                # header.php, footer.php, alerts.php
     ├── auth/                  # Login, registro, selección de tenant
     ├── home/                  # Dashboard principal
@@ -254,8 +254,8 @@ Defaults de los roles de sistema (W = escritura, R = solo lectura, — = sin acc
 
 - **Clientes**: Razón social, CUIT, email, teléfono, dirección, localidad, distribuidor, observaciones financieras. Soporte para cliente ocasional (id=9999).
 - **Proveedores**: Razón social, CUIT, email, teléfono, dirección.
-- **Productos**: Nombre, SKU, precio de venta, stock mínimo/máximo/crítico, tipo (BASE/PRESENTACIÓN), imágenes. Soporte para códigos de barras (EAN, CODE128, CODE39, UPC, INTERNO).
-- **Materias Primas**: Nombre, SKU, precio actual, stock mínimo/máximo/crítico, categoría, unidad de medida. **Tipo de gestión** (`tipo_gestion`: `UNIDAD` por defecto, `LINEAL`, `SUPERFICIE` o `GRANEL`) que define cómo se mide/consume, y **ficha técnica opcional** 1:1 (`materias_primas_especificaciones`: parámetro de texto, dos parámetros numéricos, presentación y observaciones). **Unidad de compra y factor de conversión**: una MP puede comprarse en kg, barras, rollos o bolsas aunque su stock/producción siga en metros, unidades o kg; `factor_conversion` indica cuántas unidades de stock entran en 1 unidad de compra. Soporte para códigos de barras.
+- **Productos**: Nombre, SKU, precio de venta, stock mínimo/máximo/crítico, tipo (BASE/PRESENTACIÓN), imágenes. Soporte para códigos de barras (EAN, CODE128, CODE39, UPC, INTERNO). Control opcional de **lote** (`usa_lote`) y **N° de serie** (`usa_serie`) por unidad.
+- **Materias Primas**: Nombre, SKU, precio actual, stock mínimo/máximo/crítico, categoría, unidad de medida. **Tipo de gestión** (`tipo_gestion`: `UNIDAD` por defecto, `LINEAL`, `SUPERFICIE` o `GRANEL`) que define cómo se mide/consume, y **ficha técnica opcional** 1:1 (`materias_primas_especificaciones`: parámetro de texto, dos parámetros numéricos, presentación y observaciones). **Unidad de compra y factor de conversión**: una MP puede comprarse en kg, barras, rollos o bolsas aunque su stock/producción siga en metros, unidades o kg; `factor_conversion` indica cuántas unidades de stock entran en 1 unidad de compra. Soporte para códigos de barras y control opcional de **lote** (`usa_lote`) y **N° de serie** (`usa_serie`). Importación/exportación XLSX (`/materiasprimas/import` y `/materiasprimas/exportar`): el importador exige `nombre`, `sku`, `unidad_medida`, `unidad_compra` y `tipo_gestion`; la columna opcional `id` decide si actualiza una MP existente o crea una nueva.
 
 ### 2. Flujo de Ventas
 
@@ -267,14 +267,14 @@ Presupuesto → Nota de Pedido → Remito de Salida → PDF → Email
                                    Asiento Contable
 ```
 
-- **Presupuestos**: Cotizaciones con validez, productos, cantidades, precios. Estados: BORRADOR → APROBADO. Aceptan **productos libres** (no registrados): se cargan como línea con `producto_id = NULL` y `descripcion`; se pueden agregar al catálogo con el botón "Agregar a Productos" o tildando "Agregar a Productos" al crearlas.
-- **Notas de Pedido**: Pedidos de venta vinculados a presupuesto. Estados: BORRADOR → APROBADA → SinRemitir/Parcial/Completo → ANULADA. También aceptan productos libres; al remitirlos no descuentan stock pero sí generan débito en cuenta corriente y asiento.
+- **Presupuestos**: Cotizaciones con validez, productos, cantidades, precios. Estados: BORRADOR → APROBADO. Aceptan **productos libres** (no registrados): se cargan como línea con `producto_id = NULL` y `descripcion`; se pueden agregar al catálogo con el botón "Agregar a Productos" o tildando "Agregar a Productos" al crearlas. Con **Configuraciones → Venta de materias primas** (`usar_venta_mp`) activa también aceptan líneas de MP (`materia_prima_id`); el precio sugerido de la MP es el último precio de compra convertido a unidad de stock × `(1 + venta_mp_ganancia_pct/100)`.
+- **Notas de Pedido**: Pedidos de venta vinculados a presupuesto. Estados: BORRADOR → APROBADA → SinRemitir/Parcial/Completo → ANULADA. También aceptan productos libres y, con `usar_venta_mp`, líneas de materias primas. Una NP en **BORRADOR** se puede editar con **Editar NP** (`/notaspedido/edit/{id}`), tanto si es manual como si viene de la aprobación de un presupuesto; al guardar se reemplazan las líneas, se conserva el presupuesto/lista asociados y se regenera el PDF.
 - **Remitos de Salida**: Dos vías:
   - *Desde NP*: Se generan automáticamente desde una nota de pedido aprobada.
   - *Manual*: Se crean directamente con búsqueda de productos por AJAX.
   - Genera PDF con diseño corporativo, legal "R" y texto RG AFIP 1415.
   - Envía PDF por email al cliente.
-  - Impacta stock (SALIDA) y genera débito en ctacte.
+  - Impacta stock (SALIDA) y genera débito en ctacte. Las líneas de MP descuentan stock desde `movimientos_stock.materia_prima_id` y respetan lote/serie; las líneas libres no descuentan stock.
 - **Devoluciones**: Ver sección 2b.
 
 ### 2b. Flujo de Devoluciones
@@ -311,7 +311,7 @@ Orden de Compra → Ingreso de Mercadería → Stock
   Cta. Cte. Empresa  Verificación        Asiento
 ```
 
-- **Órdenes de Compra**: Solicitudes a proveedores. Soportan MP o productos, moneda (ARS/USD/EUR). Estados: PENDIENTE → APROBADA → RECIBIDA/PARCIAL → ANULADA. La aprobación registra `aprobada_at` y `aprobado_por` (migración 025); solo se aprueban OCs PENDIENTE.
+- **Órdenes de Compra**: Solicitudes a proveedores. Soportan MP o productos, moneda (ARS/USD/EUR). Estados: PENDIENTE → APROBADA → RECIBIDA/PARCIAL → ANULADA. La aprobación registra `aprobada_at` y `aprobado_por` (migración 025); solo se aprueban OCs PENDIENTE. Al seleccionar un producto o MP se autocompleta el **último precio de compra** y su moneda, que el usuario puede modificar.
 - **Ingresos de Mercadería**: Recepción física contra OC. Verificación de cantidades. Impacto automático de stock.
 - **Compra en otra unidad**: si la MP tiene `id_unidadcompra` + `factor_conversion`, la OC y el ingreso se cargan en la **unidad de compra** (kg, barra, rollo, bolsa) con su precio en esa unidad; al registrar el ingreso el movimiento de stock se convierte a la **unidad de medida** de la MP (`cantidad_stock = cantidad_compra × factor_conversion`). El stock, las recetas, los ajustes y las transferencias siguen en la unidad de medida.
 - **Facturas de Compra** (`/facturascompra`, migración 026): registro de la factura del proveedor, contra una OC (o sin OC). Montos neto + IVA + total, tipo (A/B/C/...) y número del proveedor (único por proveedor). Al registrar genera el asiento Debe 5100 + IVA / Haber 2100 Proveedores; no toca caja.
@@ -332,6 +332,7 @@ Receta (BOM) → Orden de Producción → Avances → Confirmación
 - **Avances confirmados**: el total producido y el cierre de la OP cuentan **solo avances confirmados**. Cargar dos avances sin confirmar no cierra la OP ni dispara el sobrante automático sobre una cantidad incompleta.
 - **Tope de producción**: no se puede cargar ni confirmar más de la cantidad pedida. El formulario limita el máximo a lo que queda por cargar y el backend rechaza tanto la carga como la confirmación que exceda la OP.
 - **Depósito de origen**: al crear la OP se elige, para cada MP de la receta, de qué depósito se reserva. La cantidad se puede **repartir entre varios depósitos** (ej. 3 M de **MP sobrante** + 6 M del principal); la suma debe coincidir con lo necesario. La reserva y los movimientos de salida quedan asociados a cada depósito.
+- **Trazabilidad de lote y N° de serie**: si una MP de la receta usa `usa_serie`, el alta de la OP exige seleccionar exactamente los N° de serie a reservar; si usa `usa_lote`, exige un lote por depósito de origen. Al finalizar piezas, un producto terminado con `usa_serie`/`usa_lote` pide los N° de serie o el código de lote generado. El chequeo AJAX `ordenproduccion/checkStock` alimenta el indicador de stock y los selectores de serie/lote (POST con CSRF).
 - El sistema verifica disponibilidad de MP antes de iniciar y al confirmar producción.
 
 ### 5. Stock
@@ -356,8 +357,9 @@ Receta (BOM) → Orden de Producción → Avances → Confirmación
   La anulación devuelve el stock al origen si está en tránsito, o lo retira del destino si ya fue recibida.
 - **Ajustes manuales**: Con justificación, por producto o materia prima. Ahora incluyen selección de depósito y lote.
 - **Stock por depósito**: Las vistas de stock tienen filtro por depósito. Los remitos e ingresos de mercadería validan stock contra el depósito seleccionado.
+- **Búsqueda y filtro de las vistas**: Stock de productos y de materias primas incluyen buscador por SKU/nombre y filtro **Solo con stock** (predeterminado) / **Ver todos**. Por defecto no se muestran ítems sin stock; al cambiar de depósito se mantiene el criterio elegido y se recalcula el stock de ese depósito.
 - **Alertas**: Stock crítico, bajo mínimo, sobre stock.
-- **Vistas**: Stock de productos, stock de materias primas, historial de movimientos (ahora muestra depósito, lote y vencimiento).
+- **Vistas**: Stock de productos, stock de materias primas, historial de movimientos (muestra depósito, lote, serie y vencimiento).
 
 ### 6. Cuenta Corriente y Cobros
 
@@ -535,6 +537,8 @@ El `MigrationManager.php` controla la versión del schema por tenant. Cada tenan
 | 036 | `036_mp_unidad_compra_factor.sql` | `materias_primas.id_unidadcompra` + `factor_conversion` (compra en unidad distinta a la de stock, con conversión al ingresar) |
 | 037 | `037_mp_sobrante_produccion_deposito.sql` | `depositos.es_sobrante` + depósito "MP sobrante" + `reservas_materia_prima.deposito_id` (Producción elige el depósito de origen de cada MP) |
 | 038 | `038_recetas_procesos.sql` | Procesos de fabricación por receta (`recetas_procesos`), tablero por OP (`ordenes_produccion_procesos`) e historial de movimientos |
+| 039..054 | `039` a `054_*.sql` | Entrega de remitos, componentes de receta, consumo de productos y series, costos de procesos, inicio/fin de OP, vínculo NP→OP, depósito reservado NP, NP pendiente de producción, vencimiento de presupuestos, adjuntos de ABM, recetas libres, listas de precios, roles/permisos dinámicos y `password_hash` fuera de los tenants. Detalle en `AGENTS.md`. |
+| 055..060 | `055` a `060_*.sql` | Unidad de medida `mm`, `usa_lote` y trazabilidad de producción, series en transferencias, índices de series, `movimientos_stock.serie_id` y **venta de materias primas** (`usar_venta_mp` + `venta_mp_ganancia_pct`). |
 
 ### Migraciones de la BD Master
 
@@ -902,5 +906,9 @@ define('DB_TENANT_PASS', '');
 - Los **PDFs** incluyen diseño corporativo con logo de la empresa y texto legal argentino (RG AFIP 1415).
 - **Devoluciones**: Toda validación de cantidad, precio y saldo de caja es server-side con `FOR UPDATE` en transacción. El precio se fuerza desde el remito (no se acepta del cliente). La distribución de devoluciones en ventas no cobradas es FIFO para no perder excesos.
 - **Depósitos**: Stock desglosado por depósito físico. Cada movimiento de stock se asocia a `deposito_id`. Los depósitos con `es_transito=1` son virtuales (Ej: "En Tránsito" para transferencias).
-- **Lotes y Vencimientos**: La tabla `lotes` registra códigos de lote con fecha de vencimiento y producción, vinculados a productos o materias primas. El stock se consulta por lote mediante filtro en `movimientos_stock`.
+- **Lotes y Vencimientos**: La tabla `lotes` registra códigos de lote con fecha de vencimiento y producción, vinculados a productos o materias primas. El stock se consulta por lote mediante filtro en `movimientos_stock`. Los ítems con `usa_lote` exigen lote en compras, ajustes, transferencias, devoluciones y producción.
+- **Series**: Los ítems con `usa_serie` se manejan unidad por unidad en la tabla `series`; el estado pasa por `DISPONIBLE` → `REMITIDO`/`CONSUMIDO` → `EN_DEVOLUCION`/`BAJA`. Las transferencias mueven la serie completa y los remitos/devoluciones la validan por número.
 - **Transferencias entre Depósitos**: Flujo en dos fases: 1) salida de origen + entrada a "En Tránsito" (estado `EN_TRANSITO`), 2) confirmación de recepción + entrada a destino (estado `COMPLETADA`). Anulación revierte según estado.
+- **Venta de materias primas**: con `usar_venta_mp` activa, presupuestos, NPs y remitos aceptan líneas de MP además de productos. El precio sugerido se calcula desde el último precio de compra y el porcentaje `venta_mp_ganancia_pct`. El stock, lote y serie se descuentan igual que en el resto del sistema.
+- **Edición de NP**: solo mientras la NP está en `BORRADOR`. El formulario permite cambiar cliente, fecha, observaciones y líneas; si viene de un presupuesto se conserva el vínculo y la lista de precios, y el PDF se regenera al guardar.
+- **Filtros de stock**: las vistas de stock arrancan mostrando solo ítems con stock. El filtro **Ver todos** permite incluir los que están en cero, y la búsqueda por SKU/nombre se conserva al cambiar de depósito.

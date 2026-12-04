@@ -35,14 +35,15 @@
     <h5>Detalle</h5>
     
     <div class="row mb-3">
-        <div class="col-md-10">
+        <div class="col-md-10 position-relative">
             <input type="text" id="buscador-item" class="form-control" placeholder="Buscar producto o materia prima...">
+            <div id="resultados" class="list-group position-absolute w-100 shadow"
+                 style="z-index:1000; display:none; top:100%; left:0;"></div>
         </div>
         <div class="col-md-2">
             <button type="button" class="btn btn-success w-100" id="btn-agregar">+ Agregar</button>
         </div>
     </div>
-    <div id="resultados" class="list-group position-absolute w-50" style="z-index:1000; display:none; margin-left: 15px;"></div>
 
     <div class="table-scroll mt-3">
         <table class="table">
@@ -269,6 +270,8 @@ function agregarLinea(item) {
     const esUnidadEntera = ['u', 'un', 'unidad', 'unidades'].includes(nombreMedida);
     const stepCantidad = esUnidadEntera ? '1' : '0.01';
     const minCantidad = esUnidadEntera ? '1' : '0.01';
+    const ultimoPrecio = parseFloat(item.ultimo_precio_compra ?? item.costo_compra ?? 0) || 0;
+    const monedaDefault = parseInt(item.ultimo_precio_moneda ?? 4, 10) || 4;
 
     const tr = document.createElement('tr');
     tr.id = 'item-' + uniqueId;
@@ -282,13 +285,14 @@ function agregarLinea(item) {
             <input type="number" step="${stepCantidad}" min="${minCantidad}" class="form-control cantidad-input" required>
         </td>
         <td>
-            <input type="number" step="0.01" min="0" class="form-control precio-input" required>
+            <input type="number" step="0.01" min="0" class="form-control precio-input"
+                   value="${ultimoPrecio > 0 ? ultimoPrecio : ''}" required>
         </td>
         <td>
             <select class="form-select moneda-select">
-                <option value="4">$</option>
-                <option value="5">USD</option>
-                <option value="3">€</option>
+                <option value="4" ${monedaDefault === 4 ? 'selected' : ''}>$</option>
+                <option value="5" ${monedaDefault === 5 ? 'selected' : ''}>USD</option>
+                <option value="3" ${monedaDefault === 3 ? 'selected' : ''}>€</option>
             </select>
         </td>
         <td>

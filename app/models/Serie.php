@@ -17,8 +17,10 @@ class Serie extends Model
     public function create(array $d): int
     {
         $stmt = $this->db->prepare("
-            INSERT INTO series (producto_id, materia_prima_id, numero_serie, lote_id, deposito_id, estado, ingreso_id)
-            VALUES (:p, :mp, :ns, :l, :d, :e, :i)
+            INSERT INTO series
+                (producto_id, materia_prima_id, numero_serie, lote_id, deposito_id,
+                 estado, ingreso_id, orden_produccion_id)
+            VALUES (:p, :mp, :ns, :l, :d, :e, :i, :o)
         ");
         $stmt->execute([
             'p'   => $d['producto_id'] ?? null,
@@ -28,6 +30,7 @@ class Serie extends Model
             'd'   => $d['deposito_id'] ?? null,
             'e'   => $d['estado'] ?? 'DISPONIBLE',
             'i'   => $d['ingreso_id'] ?? null,
+            'o'   => $d['orden_produccion_id'] ?? null,
         ]);
         return (int) $this->db->lastInsertId();
     }
@@ -118,16 +121,27 @@ class Serie extends Model
         return (float)$stmt->fetchColumn();
     }
 
+    /** Cantidad de series DISPONIBLES de una materia prima. */
+    public function countDisponiblesMateriaPrima(int $materiaPrimaId): float
+    {
+        $stmt = $this->db->prepare("
+            SELECT COUNT(*) FROM series
+            WHERE materia_prima_id = ? AND estado = 'DISPONIBLE' AND activo = 1
+        ");
+        $stmt->execute([$materiaPrimaId]);
+        return (float)$stmt->fetchColumn();
+    }
+
     /**
      * Consume unidades de un producto para una orden de produccion.
      * Las series pasan a CONSUMIDO y quedan vinculadas a la OP.
      * Debe llamarse dentro de una transaccion.
      */
-    public function consumirDisponibles(int $productoId, float $cantidad, int $ordenId): int
+    public function consumirDisponibles(int $productoId, float $cantidad, int $ordenId): array
     {
         $necesarias = (int)ceil($cantidad - 0.0000001);
         if ($necesarias <= 0) {
-            return 0;
+            return [];
         }
 
         $stmt = $this->db->prepare("
@@ -156,7 +170,7 @@ class Serie extends Model
         // El orden de parametros es: primero la OP y luego los IDs.
         $upd->execute(array_merge([$ordenId], $ids));
 
-        return $upd->rowCount();
+        return $ids;
     }
 
     /** Marca una serie como EN_DEVOLUCION. */
@@ -194,13 +208,41 @@ class Serie extends Model
     /**
      * Transfiere una serie de un depósito a otro (salida del origen, entrada al destino).
      */
-    public function transferir(int $serieId, int $depositoDestinoId): bool
+    public function transferir(int $serieId, int $depositoDestinoId, ?int $transferenciaId = null): bool
     {
-        $stmt = $this->db->prepare("
-            UPDATE series SET deposito_id = :dep, updated_at = NOW()
-            WHERE id = :id AND estado = 'DISPONIBLE'
-        ");
-        return $stmt->execute(['dep' => $depositoDestinoId, 'id' => $serieId]);
+        $sql = "UPDATE series SET deposito_id = :dep, updated_at = NOW()";
+        $params = ['dep' => $depositoDestinoId, 'id' => $serieId];
+
+        if ($transferenciaId !== null) {
+            $sql .= ", transferencia_id = :tr";
+            $params['tr'] = $transferenciaId;
+        }
+
+        $sql .= " WHERE id = :id AND estado = 'DISPONIBLE'";
+        $stmt = $this->db->prepare($sql);
+        return $stmt->execute($params);
+    }
+
+    /** Mueve todas las series de una transferencia a un deposito. */
+    public function moverPorTransferencia(int $transferenciaId, int $depositoDestinoId): void
+    {
+        $this->db->prepare("
+            UPDATE series
+            SET deposito_id = ?, updated_at = NOW()
+            WHERE transferencia_id = ? AND estado = 'DISPONIBLE'
+        ")->execute([$depositoDestinoId, $transferenciaId]);
+    }
+
+    /** Devuelve las series de una transferencia anulada al deposito de origen. */
+    public function devolverPorTransferencia(int $transferenciaId, int $depositoOrigenId): void
+    {
+        // Se conserva transferencia_id para que el historial de la
+        // transferencia anulada siga mostrando las series.
+        $this->db->prepare("
+            UPDATE series
+            SET deposito_id = ?, updated_at = NOW()
+            WHERE transferencia_id = ? AND estado = 'DISPONIBLE'
+        ")->execute([$depositoOrigenId, $transferenciaId]);
     }
 
     /** Todas las series de un producto (con nombre y estado). */

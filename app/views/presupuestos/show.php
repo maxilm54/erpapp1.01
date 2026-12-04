@@ -163,7 +163,9 @@ $aprobadoVencido = !empty($presupuesto['aprobado_at'])
                 <tr>
                     <td>
                         <?= htmlspecialchars($d['nombre']) ?>
-                        <?php if (empty($d['producto_id'])): ?>
+                        <?php if (!empty($d['materia_prima_id'])): ?>
+                            <span class="badge bg-info text-dark">Materia prima</span>
+                        <?php elseif (empty($d['producto_id'])): ?>
                             <span class="badge bg-info">Libre</span>
                         <?php endif; ?>
                     </td>
@@ -171,7 +173,9 @@ $aprobadoVencido = !empty($presupuesto['aprobado_at'])
                     <td>$<?= number_format($d['precio'], 2) ?></td>
                     <td>$<?= number_format($sub, 2) ?></td>
                     <td>
-                        <?php if (empty($d['producto_id'])): ?>
+                        <?php if (!empty($d['materia_prima_id'])): ?>
+                            <span class="text-muted small">Materia prima (no genera stock de producto)</span>
+                        <?php elseif (empty($d['producto_id'])): ?>
                             <?php if (!empty($usarRecetasLibres)): ?>
                                 <?php if (!empty($d['receta_id']) && !empty($recetasLibres[(int)$d['id']])): ?>
                                     <a href="<?= BASE_URL ?>/recetas/show/<?= (int)$d['receta_id'] ?>"

@@ -3,7 +3,7 @@ require_once BASE_PATH . '/app/core/Model.php';
 require_once BASE_PATH . '/app/models/Deposito.php';
 class Stock extends Model
 {
-    public function stockProductos(?int $depositoId = null): array
+    public function stockProductos(?int $depositoId = null, string $buscar = '', bool $verTodos = false): array
     {
         $depositoFilter = '';
         $params = [];
@@ -14,6 +14,18 @@ class Stock extends Model
                 : ' AND m.deposito_id = :deposito_id';
             $params[':deposito_id'] = $depositoId;
         }
+
+        $where = [];
+        if (!$verTodos) {
+            $where[] = 'stock > 0';
+        }
+        if ($buscar !== '') {
+            $where[] = '(p.sku LIKE :buscar_sku OR p.nombre LIKE :buscar_nombre)';
+            $like = '%' . $buscar . '%';
+            $params[':buscar_sku'] = $like;
+            $params[':buscar_nombre'] = $like;
+        }
+        $whereSql = $where ? 'WHERE ' . implode(' AND ', $where) : '';
 
         $stmt = $this->db->prepare("
             SELECT
@@ -48,6 +60,7 @@ class Stock extends Model
                 LEFT JOIN movimientos_stock m ON m.producto_id = p.id{$depositoFilter}
                 GROUP BY p.id
             ) AS p
+            {$whereSql}
             ORDER BY
                 CASE
                     WHEN p.stock_critico > 0 AND stock <= p.stock_critico THEN 1
@@ -61,7 +74,7 @@ class Stock extends Model
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
     }
 
-    public function stockMateriasPrimas(?int $depositoId = null): array
+    public function stockMateriasPrimas(?int $depositoId = null, string $buscar = '', bool $verTodos = false): array
     {
         $depositoFilter = '';
         $params = [];
@@ -72,6 +85,16 @@ class Stock extends Model
                 : ' AND m.deposito_id = :deposito_id';
             $params[':deposito_id'] = $depositoId;
         }
+
+        $where = [];
+        if ($buscar !== '') {
+            $where[] = '(mp.nombre LIKE :buscar_nombre OR mp.sku LIKE :buscar_sku)';
+            $like = '%' . $buscar . '%';
+            $params[':buscar_nombre'] = $like;
+            $params[':buscar_sku'] = $like;
+        }
+        $whereSql = $where ? 'WHERE ' . implode(' AND ', $where) : '';
+        $havingSql = $verTodos ? '' : 'HAVING (stock + stockreserva) > 0';
 
         $stmt = $this->db->prepare("
             SELECT
@@ -143,7 +166,9 @@ class Stock extends Model
             LEFT JOIN unidad_medida um ON um.id_medida = mp.id_unidadmedida
             LEFT JOIN materias_primas_especificaciones esp ON esp.materia_prima_id = mp.id
             LEFT JOIN movimientos_stock m ON m.materia_prima_id = mp.id{$depositoFilter}
+            {$whereSql}
             GROUP BY mp.id
+            {$havingSql}
             ORDER BY
                 CASE
                     WHEN mp.stock_critico > 0

@@ -2,6 +2,7 @@
 
 require_once BASE_PATH . '/app/core/Model.php';
 require_once BASE_PATH . '/app/models/Materiaprimaespecificacion.php';
+require_once BASE_PATH . '/app/models/Configuracion.php';
 class MateriaPrima extends Model
 {
     /** Ultimo ID insertado por create() (util para adjuntos en el alta). */
@@ -127,8 +128,8 @@ class MateriaPrima extends Model
             $tipoGestion = Materiaprimaespecificacion::normalizarTipoGestion($d['tipo_gestion'] ?? null);
             $unidadCompra = !empty($d['id_unidadcompra']) ? (int)$d['id_unidadcompra'] : null;
             $this->db->prepare("INSERT INTO materias_primas
-                (nombre, sku, id_unidadmedida, id_unidadcompra, factor_conversion, categoria, imagen, usa_serie, tipo_gestion)
-                VALUES (:n,:s,:u,:uc,:fc,:c,:i,:us,:tg)"
+                (nombre, sku, id_unidadmedida, id_unidadcompra, factor_conversion, categoria, imagen, usa_serie, usa_lote, tipo_gestion)
+                VALUES (:n,:s,:u,:uc,:fc,:c,:i,:us,:ul,:tg)"
                 )->execute([
                     'n' => $d['nombre'],
                     's' => $d['sku'],
@@ -138,6 +139,7 @@ class MateriaPrima extends Model
                     'c' => !empty($d['categoria']) ? $d['categoria'] : null,
                     'i' => $img,
                     'us' => !empty($d['usa_serie']) ? 1 : 0,
+                    'ul' => !empty($d['usa_lote']) ? 1 : 0,
                     'tg' => $tipoGestion
                 ]);
             $mpId = (int)$this->db->lastInsertId();
@@ -175,20 +177,88 @@ class MateriaPrima extends Model
     public function search(string $q): array
     {
         $stmt = $this->db->prepare("
-            SELECT mp.id, mp.nombre, mp.tipo_gestion, mp.usa_serie,
+            SELECT mp.id, mp.nombre, mp.sku, mp.precio_actual, mp.tipo_gestion, mp.usa_serie, mp.usa_lote,
                    mp.id_unidadmedida, mp.id_unidadcompra, mp.factor_conversion,
                    um.nombre AS nombre_medida,
-                   COALESCE(umc.nombre, um.nombre) AS nombre_medida_compra
+                   COALESCE(umc.nombre, um.nombre) AS nombre_medida_compra,
+                   (SELECT ocd.precio_unitario
+                    FROM ordenes_compra_detalle ocd
+                    JOIN ordenes_compra oc ON oc.id = ocd.orden_compra_id
+                    WHERE ocd.materia_prima_id = mp.id
+                      AND oc.estado IN ('APROBADA','RECIBIDA','PARCIAL')
+                    ORDER BY oc.created_at DESC, ocd.id DESC
+                    LIMIT 1) AS ultimo_precio_compra,
+                   (SELECT ocd.moneda
+                    FROM ordenes_compra_detalle ocd
+                    JOIN ordenes_compra oc ON oc.id = ocd.orden_compra_id
+                    WHERE ocd.materia_prima_id = mp.id
+                      AND oc.estado IN ('APROBADA','RECIBIDA','PARCIAL')
+                    ORDER BY oc.created_at DESC, ocd.id DESC
+                    LIMIT 1) AS ultimo_precio_moneda,
+                   COALESCE((
+                       SELECT SUM(
+                           CASE
+                               WHEN m.tipo IN ('ENTRADA','AJUSTE') THEN m.cantidad
+                               WHEN m.tipo = 'SALIDA' THEN -m.cantidad
+                               ELSE 0
+                           END
+                       )
+                       FROM movimientos_stock m
+                       WHERE m.materia_prima_id = mp.id
+                   ), 0) AS stock
             FROM materias_primas mp
             LEFT JOIN unidad_medida um ON um.id_medida = mp.id_unidadmedida
             LEFT JOIN unidad_medida umc ON umc.id_medida = mp.id_unidadcompra
             WHERE mp.activo = 1
-              AND mp.nombre LIKE :q
+              AND (mp.nombre LIKE :q OR mp.sku LIKE :q2)
             ORDER BY mp.nombre
             LIMIT 20
         ");
-        $stmt->execute(['q' => "%$q%"]);
-        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+        $like = "%$q%";
+        $stmt->execute(['q' => $like, 'q2' => $like]);
+        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+        return $this->agregarPrecioVentaSugerido($rows);
+    }
+
+    /**
+     * Agrega a cada MP el precio de venta sugerido calculado con el % configurado
+     * sobre el ultimo precio de compra convertido a unidad de stock.
+     */
+    private function agregarPrecioVentaSugerido(array $rows): array
+    {
+        if (empty($rows)) {
+            return $rows;
+        }
+
+        $ids = array_values(array_unique(array_map('intval', array_column($rows, 'id'))));
+        $preciosCompra = $this->getUltimosPreciosCompra($ids);
+        $pct = $this->porcentajeGananciaVenta();
+
+        foreach ($rows as &$row) {
+            $id = (int)($row['id'] ?? 0);
+            $base = $preciosCompra[$id] ?? (float)($row['precio_actual'] ?? 0);
+            $row['precio_venta_mp'] = round($base * (1 + ($pct / 100)), 2);
+        }
+        unset($row);
+
+        return $rows;
+    }
+
+    /**
+     * Listado de MPs activas con stock y precio de venta sugerido para el
+     * circuito de ventas.
+     */
+    public function allParaVenta(): array
+    {
+        return $this->agregarPrecioVentaSugerido($this->listadoAbm());
+    }
+
+    private function porcentajeGananciaVenta(): float
+    {
+        $config = new Configuracion();
+        $pct = (float)$config->get('venta_mp_ganancia_pct', '0');
+        return max(0, $pct);
     }
 
     /**
@@ -343,7 +413,7 @@ class MateriaPrima extends Model
             $unidadCompra = !empty($d['id_unidadcompra']) ? (int)$d['id_unidadcompra'] : null;
             $sql = "UPDATE materias_primas SET nombre = :n, sku = :s, id_unidadmedida = :u,
                     id_unidadcompra = :uc, factor_conversion = :fc, categoria = :c,
-                    usa_serie = :us, tipo_gestion = :tg";
+                    usa_serie = :us, usa_lote = :ul, tipo_gestion = :tg";
             $params = [
                 'n' => $d['nombre'],
                 's' => $d['sku'],
@@ -352,6 +422,7 @@ class MateriaPrima extends Model
                 'fc' => self::factorDesdeDatos($d),
                 'c' => !empty($d['categoria']) ? $d['categoria'] : null,
                 'us' => !empty($d['usa_serie']) ? 1 : 0,
+                'ul' => !empty($d['usa_lote']) ? 1 : 0,
                 'tg' => $tipoGestion,
                 'id' => $id
             ];
@@ -588,40 +659,231 @@ class MateriaPrima extends Model
         return $stmt->fetchAll(PDO::FETCH_COLUMN);
     }
 
+    /**
+     * Mapa id => sku de las materias primas existentes (para el importador).
+     */
+    public function mapIdASku(array $ids): array
+    {
+        $ids = array_values(array_unique(array_map('intval', $ids)));
+        if (empty($ids)) return [];
+        $placeholders = implode(',', array_fill(0, count($ids), '?'));
+        $stmt = $this->db->prepare("SELECT id, sku FROM materias_primas WHERE id IN ($placeholders)");
+        $stmt->execute($ids);
+        $mapa = [];
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $fila) {
+            $mapa[(int)$fila['id']] = $fila['sku'];
+        }
+        return $mapa;
+    }
+
+    /**
+     * Mapa sku => id de las materias primas existentes (para el importador).
+     */
+    public function mapSkuAId(array $skus): array
+    {
+        $skus = array_values(array_unique(array_filter(array_map('strval', $skus), fn($s) => $s !== '')));
+        if (empty($skus)) return [];
+        $placeholders = implode(',', array_fill(0, count($skus), '?'));
+        $stmt = $this->db->prepare("SELECT id, sku FROM materias_primas WHERE sku IN ($placeholders)");
+        $stmt->execute($skus);
+        $mapa = [];
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $fila) {
+            $mapa[$fila['sku']] = (int)$fila['id'];
+        }
+        return $mapa;
+    }
+
+    /**
+     * Mapa codigo de barras => id de materia prima (para el importador).
+     */
+    public function mapBarcodeAMateriaPrima(array $codigos): array
+    {
+        $codigos = array_values(array_unique(array_filter(array_map('strval', $codigos), fn($c) => $c !== '')));
+        if (empty($codigos)) return [];
+        $placeholders = implode(',', array_fill(0, count($codigos), '?'));
+        $stmt = $this->db->prepare(
+            "SELECT codigo, materiaprima_id FROM materiaprima_codigos WHERE codigo IN ($placeholders)"
+        );
+        $stmt->execute($codigos);
+        $mapa = [];
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $fila) {
+            $mapa[$fila['codigo']] = (int)$fila['materiaprima_id'];
+        }
+        return $mapa;
+    }
+
+    /**
+     * Datos completos para exportar el ABM a XLSX (una fila por MP).
+     * Incluye la ficha tecnica y el primer codigo de barras.
+     */
+    public function datosParaExportar(bool $inactivos = false): array
+    {
+        $sql = "SELECT mp.id, mp.nombre, mp.sku,
+                       um.nombre AS unidad_medida,
+                       COALESCE(umc.nombre, um.nombre) AS unidad_compra,
+                       mp.factor_conversion,
+                       mp.tipo_gestion,
+                       cat.categoria_nombre AS categoria,
+                       mp.usa_serie,
+                       mp.usa_lote,
+                       esp.parametro_texto_1,
+                       esp.parametro_numerico_1,
+                       esp.parametro_numerico_2,
+                       esp.presentacion,
+                       esp.obs,
+                       (SELECT mc.codigo FROM materiaprima_codigos mc
+                         WHERE mc.materiaprima_id = mp.id
+                         ORDER BY mc.id_mpcodigos LIMIT 1) AS barcode,
+                       (SELECT mc.tipo FROM materiaprima_codigos mc
+                         WHERE mc.materiaprima_id = mp.id
+                         ORDER BY mc.id_mpcodigos LIMIT 1) AS barcode_tipo
+                FROM materias_primas mp
+                LEFT JOIN unidad_medida um ON um.id_medida = mp.id_unidadmedida
+                LEFT JOIN unidad_medida umc ON umc.id_medida = mp.id_unidadcompra
+                LEFT JOIN categorias_mp_id cat ON cat.id_categoria = mp.categoria
+                LEFT JOIN materias_primas_especificaciones esp ON esp.materia_prima_id = mp.id
+                WHERE mp.activo = " . ($inactivos ? '0' : '1') . "
+                ORDER BY mp.nombre";
+
+        return $this->db->query($sql)->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    /**
+     * Importa o actualiza materias primas desde el XLSX.
+     * Si la fila trae un id existente actualiza esa MP; si no, crea una nueva.
+     */
     public function createBulk(array $items): array
     {
         $imported = 0;
+        $updated = 0;
         $errors = [];
         try {
             $this->db->beginTransaction();
-            $stmt = $this->db->prepare(
-                "INSERT INTO materias_primas (nombre, sku, id_unidadmedida, categoria, imagen, tipo_gestion)
-                 VALUES (:nombre, :sku, :id_unidadmedida, :categoria, :imagen, :tipo_gestion)"
+
+            $insertStmt = $this->db->prepare(
+                "INSERT INTO materias_primas
+                    (nombre, sku, id_unidadmedida, id_unidadcompra, factor_conversion,
+                     categoria, imagen, usa_serie, usa_lote, tipo_gestion)
+                 VALUES
+                    (:nombre, :sku, :id_unidadmedida, :id_unidadcompra, :factor_conversion,
+                     :categoria, :imagen, :usa_serie, :usa_lote, :tipo_gestion)"
+            );
+            $updateStmt = $this->db->prepare(
+                "UPDATE materias_primas SET
+                    nombre = :nombre,
+                    sku = :sku,
+                    id_unidadmedida = :id_unidadmedida,
+                    id_unidadcompra = :id_unidadcompra,
+                    factor_conversion = :factor_conversion,
+                    categoria = :categoria,
+                    usa_serie = :usa_serie,
+                    usa_lote = :usa_lote,
+                    tipo_gestion = :tipo_gestion
+                 WHERE id = :id"
             );
             $barcodeStmt = $this->db->prepare(
                 "INSERT INTO materiaprima_codigos (materiaprima_id, codigo, tipo)
                  VALUES (:materiaprima_id, :codigo, :tipo)"
             );
+            $barcodeUpdateStmt = $this->db->prepare(
+                "UPDATE materiaprima_codigos SET codigo = :codigo, tipo = :tipo
+                 WHERE id_mpcodigos = :id"
+            );
+            $barcodeExisteStmt = $this->db->prepare(
+                "SELECT materiaprima_id, id_mpcodigos FROM materiaprima_codigos
+                 WHERE codigo = :codigo LIMIT 1"
+            );
+            $primerBarcodeStmt = $this->db->prepare(
+                "SELECT id_mpcodigos FROM materiaprima_codigos
+                 WHERE materiaprima_id = :mp ORDER BY id_mpcodigos LIMIT 1"
+            );
+            $ficha = new Materiaprimaespecificacion();
+
             foreach ($items as $row) {
+                $esActualizacion = !empty($row['_existente']) && !empty($row['id_materia']);
                 try {
-                    $imagen = $this->copiarImagenPorDefectoBulk();
-                    $stmt->execute([
-                        'nombre'         => $row['nombre'],
-                        'sku'            => $row['sku'],
-                        'id_unidadmedida' => $row['id_unidadmedida'] ?? 1,
-                        'categoria'      => $row['categoria'] ?? null,
-                        'imagen'         => $imagen,
-                        'tipo_gestion'   => Materiaprimaespecificacion::normalizarTipoGestion($row['tipo_gestion'] ?? null),
-                    ]);
-                    $mpId = $this->db->lastInsertId();
+                    $params = [
+                        'nombre'            => $row['nombre'],
+                        'sku'               => $row['sku'],
+                        'id_unidadmedida'   => $row['id_unidadmedida'],
+                        'id_unidadcompra'   => !empty($row['id_unidadcompra']) ? (int)$row['id_unidadcompra'] : null,
+                        'factor_conversion' => self::factorDesdeDatos($row),
+                        'categoria'         => $row['categoria'] ?? null,
+                        'usa_serie'         => !empty($row['usa_serie']) ? 1 : 0,
+                        'usa_lote'          => !empty($row['usa_lote']) ? 1 : 0,
+                        'tipo_gestion'      => Materiaprimaespecificacion::normalizarTipoGestion($row['tipo_gestion'] ?? null),
+                    ];
+
+                    // El codigo de barras se valida antes de tocar la fila para
+                    // no dejar una MP creada/actualizada a medias si hay conflicto.
+                    $barcodeDuenio = false;
                     if (!empty($row['barcode'])) {
-                        $barcodeStmt->execute([
-                            'materiaprima_id' => $mpId,
-                            'codigo'          => $row['barcode'],
-                            'tipo'            => $row['barcode_tipo'] ?? 'INTERNO',
-                        ]);
+                        $barcodeExisteStmt->execute(['codigo' => $row['barcode']]);
+                        $barcodeDuenio = $barcodeExisteStmt->fetch(PDO::FETCH_ASSOC);
+                        if ($barcodeDuenio !== false) {
+                            $duenioId = (int)$barcodeDuenio['materiaprima_id'];
+                            if (!$esActualizacion || $duenioId !== (int)$row['id_materia']) {
+                                throw new Exception('El código de barras "' . $row['barcode'] . '" ya está asignado a otra materia prima.');
+                            }
+                        }
                     }
-                    $imported++;
+
+                    if ($esActualizacion) {
+                        $mpId = (int)$row['id_materia'];
+                        $params['id'] = $mpId;
+                        $updateStmt->execute($params);
+                        $updated++;
+                    } else {
+                        $imagen = $this->copiarImagenPorDefectoBulk();
+                        $insertStmt->execute($params + ['imagen' => $imagen]);
+                        $mpId = (int)$this->db->lastInsertId();
+                        $imported++;
+                    }
+
+                    if (!empty($row['barcode'])) {
+                        if ($esActualizacion) {
+                            $barcodeId = $barcodeDuenio !== false
+                                ? (int)$barcodeDuenio['id_mpcodigos']
+                                : null;
+                            if ($barcodeId === null) {
+                                $primerBarcodeStmt->execute(['mp' => $mpId]);
+                                $primerId = $primerBarcodeStmt->fetchColumn();
+                                if ($primerId !== false) {
+                                    $barcodeId = (int)$primerId;
+                                }
+                            }
+
+                            if ($barcodeId !== null) {
+                                $barcodeUpdateStmt->execute([
+                                    'codigo' => $row['barcode'],
+                                    'tipo'   => $row['barcode_tipo'] ?? 'INTERNO',
+                                    'id'     => $barcodeId,
+                                ]);
+                            } else {
+                                $barcodeStmt->execute([
+                                    'materiaprima_id' => $mpId,
+                                    'codigo'          => $row['barcode'],
+                                    'tipo'            => $row['barcode_tipo'] ?? 'INTERNO',
+                                ]);
+                            }
+                        } else {
+                            $barcodeStmt->execute([
+                                'materiaprima_id' => $mpId,
+                                'codigo'          => $row['barcode'],
+                                'tipo'            => $row['barcode_tipo'] ?? 'INTERNO',
+                            ]);
+                        }
+                    }
+
+                    if ($esActualizacion) {
+                        // Si el archivo trae columnas de ficha, se reemplaza la ficha
+                        // completa. Si no las trae, no se toca la existente.
+                        if (!empty($row['_ficha_presente'])) {
+                            $ficha->guardar($mpId, $row);
+                        }
+                    } elseif (Materiaprimaespecificacion::tieneDatos($row)) {
+                        $ficha->guardar($mpId, $row);
+                    }
                 } catch (Exception $e) {
                     $errors[] = ['row' => $row['_row'] ?? '?', 'sku' => $row['sku'] ?? '', 'error' => $e->getMessage()];
                 }
@@ -631,7 +893,7 @@ class MateriaPrima extends Model
             $this->db->rollBack();
             $errors[] = ['row' => '-', 'sku' => '', 'error' => 'Error en la transacción: ' . $e->getMessage()];
         }
-        return ['imported' => $imported, 'errors' => $errors];
+        return ['imported' => $imported, 'updated' => $updated, 'errors' => $errors];
     }
 
     private function copiarImagenPorDefectoBulk(): ?string

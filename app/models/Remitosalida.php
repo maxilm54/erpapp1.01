@@ -5,6 +5,7 @@ require_once BASE_PATH.'/app/models/Cuentacorrientecliente.php';
 require_once BASE_PATH.'/app/models/Numerador.php';
 require_once BASE_PATH.'/app/models/Deposito.php';
 require_once BASE_PATH.'/app/models/Reservaproductonp.php';
+require_once BASE_PATH.'/app/models/Configuracion.php';
 require_once BASE_PATH.'/app/helpers/AsientoAutomatico.php';
 class RemitoSalida extends Model
 {
@@ -31,9 +32,10 @@ class RemitoSalida extends Model
         }
 
         $stmt = $this->db->prepare("
-            SELECT d.cantidad, d.precio_unitario, COALESCE(p.nombre, d.descripcion) AS nombre
+            SELECT d.cantidad, d.precio_unitario, COALESCE(p.nombre, mp.nombre, d.descripcion) AS nombre
             FROM remitos_salida_detalle d
             LEFT JOIN productos p ON p.id = d.producto_id
+            LEFT JOIN materias_primas mp ON mp.id = d.materia_prima_id
             WHERE d.remito_id = ?
         ");
         $stmt->execute([$remitoId]);
@@ -95,9 +97,10 @@ if (!$remito) {
 
         // Detalle (soporta items sin producto)
         $stmt = $this->db->prepare("
-            SELECT d.cantidad, d.precio_unitario, d.descripcion, COALESCE(p.nombre, d.descripcion) AS nombre
+            SELECT d.cantidad, d.precio_unitario, d.descripcion, COALESCE(p.nombre, mp.nombre, d.descripcion) AS nombre
             FROM remitos_salida_detalle d
             LEFT JOIN productos p ON p.id = d.producto_id
+            LEFT JOIN materias_primas mp ON mp.id = d.materia_prima_id
             WHERE d.remito_id = ?
         ");
         $stmt->execute([$remitoId]);
@@ -241,13 +244,16 @@ if (!$remito) {
         // Detalle
         $stmt = $this->db->prepare("
             SELECT 
-                 d.cantidad,
+                d.cantidad,
                 d.precio_unitario,
-                COALESCE(p.nombre, d.descripcion) AS nombre,
-                p.sku,
+                d.producto_id,
+                d.materia_prima_id,
+                COALESCE(p.nombre, mp.nombre, d.descripcion) AS nombre,
+                COALESCE(p.sku, mp.sku) AS sku,
                 d.descripcion
             FROM remitos_salida_detalle d
             LEFT JOIN productos p ON p.id = d.producto_id
+            LEFT JOIN materias_primas mp ON mp.id = d.materia_prima_id
             WHERE d.remito_id = ?
         ");
         $stmt->execute([$id]);
@@ -307,30 +313,82 @@ if (!$remito) {
     }
 
     /**
+     * Stock de una materia prima en todos los depositos (sin el deposito de
+     * reservas de NP, que solo aplica a productos).
+     */
+    public function stockDisponibleMateriaPrima(int $materiaPrimaId): float
+    {
+        $stmt = $this->db->prepare("
+            SELECT COALESCE(SUM(
+                CASE
+                    WHEN tipo IN ('ENTRADA','AJUSTE') THEN cantidad
+                    WHEN tipo = 'SALIDA' THEN -cantidad
+                END
+            ),0) AS stock
+            FROM movimientos_stock
+            WHERE materia_prima_id = ?
+        ");
+        $stmt->execute([$materiaPrimaId]);
+        return (float)$stmt->fetchColumn();
+    }
+
+    /**
+     * Stock de una materia prima en un deposito concreto.
+     */
+    public function stockDisponibleMateriaPrimaPorDeposito(int $materiaPrimaId, int $depositoId): float
+    {
+        $principalId = (new Deposito())->principalId();
+        $filtro = ($depositoId === $principalId)
+            ? ' AND (deposito_id = ? OR deposito_id IS NULL)'
+            : ' AND deposito_id = ?';
+
+        $stmt = $this->db->prepare("
+            SELECT COALESCE(SUM(
+                CASE
+                    WHEN tipo IN ('ENTRADA','AJUSTE') THEN cantidad
+                    WHEN tipo = 'SALIDA' THEN -cantidad
+                END
+            ),0) AS stock
+            FROM movimientos_stock
+            WHERE materia_prima_id = ?{$filtro}
+        ");
+        $stmt->execute([$materiaPrimaId, $depositoId]);
+        return (float)$stmt->fetchColumn();
+    }
+
+    /**
      * 📝 Enriquece observaciones con los N° de serie remitidos
      * Formato: "S/N remitidos — Producto: SN001, SN002"
      */
-    private function conObservacionesConSeries(array $items, ?string $observaciones): ?string
+    private function conObservacionesConSeries(array $items, ?string $observaciones, array $itemsMp = []): ?string
     {
         $lineas = [];
-        foreach ($items as $productoId => $itemValue) {
-            if (!is_array($itemValue) || empty($itemValue['series']) || !is_array($itemValue['series'])) {
-                continue;
+        $colecciones = [
+            ['items' => $items, 'tipo' => 'producto'],
+            ['items' => $itemsMp, 'tipo' => 'materia_prima'],
+        ];
+
+        foreach ($colecciones as $coleccion) {
+            foreach ($coleccion['items'] as $itemId => $itemValue) {
+                if (!is_array($itemValue) || empty($itemValue['series']) || !is_array($itemValue['series'])) {
+                    continue;
+                }
+                $ids = array_values(array_unique(array_filter(array_map('intval', $itemValue['series']))));
+                if (!$ids) continue;
+
+                $ph = implode(',', array_fill(0, count($ids), '?'));
+                $stmt = $this->db->prepare("SELECT numero_serie FROM series WHERE id IN ($ph) ORDER BY numero_serie");
+                $stmt->execute($ids);
+                $nums = $stmt->fetchAll(PDO::FETCH_COLUMN);
+                if (!$nums) continue;
+
+                $tabla = $coleccion['tipo'] === 'producto' ? 'productos' : 'materias_primas';
+                $stmtP = $this->db->prepare("SELECT nombre FROM {$tabla} WHERE id = ?");
+                $stmtP->execute([$itemId]);
+                $nombre = $stmtP->fetchColumn() ?: "ID $itemId";
+
+                $lineas[] = $nombre . ': ' . implode(', ', $nums);
             }
-            $ids = array_values(array_unique(array_filter(array_map('intval', $itemValue['series']))));
-            if (!$ids) continue;
-
-            $ph = implode(',', array_fill(0, count($ids), '?'));
-            $stmt = $this->db->prepare("SELECT numero_serie FROM series WHERE id IN ($ph) ORDER BY numero_serie");
-            $stmt->execute($ids);
-            $nums = $stmt->fetchAll(PDO::FETCH_COLUMN);
-            if (!$nums) continue;
-
-            $stmtP = $this->db->prepare("SELECT nombre FROM productos WHERE id = ?");
-            $stmtP->execute([$productoId]);
-            $nombre = $stmtP->fetchColumn() ?: "ID $productoId";
-
-            $lineas[] = $nombre . ': ' . implode(', ', $nums);
         }
         if (!$lineas) return $observaciones;
 
@@ -348,8 +406,13 @@ if (!$remito) {
         int $usuarioId,
         array $items,
         ?string $observaciones = null,
-        array $itemsManuales = []
+        array $itemsManuales = [],
+        array $itemsMp = []
         ): int{
+        if (!empty($itemsMp) && !(new Configuracion())->activa('usar_venta_mp', false)) {
+            throw new Exception('La venta de materias primas no está habilitada en Configuraciones.');
+        }
+
         $inTransaction = $this->db->inTransaction();
         if (!$inTransaction) {
             $this->db->beginTransaction();
@@ -360,7 +423,7 @@ if (!$remito) {
             $cc = new CuentaCorrienteCliente();
 
             // Agregar S/N de series seleccionadas a observaciones
-            $observaciones = $this->conObservacionesConSeries($items, $observaciones);
+            $observaciones = $this->conObservacionesConSeries($items, $observaciones, $itemsMp);
 
             // 1️⃣ Cabecera
             $stmtLp = $this->db->prepare("SELECT lista_precio_id FROM notas_pedido WHERE id = ?");
@@ -376,6 +439,7 @@ if (!$remito) {
 
             $remitoId = (int)$this->db->lastInsertId();
             error_log('Remito de Salida creado con ID: ' . $remitoId . ' - ' . __FILE__ . ':' . __LINE__);
+            $totalRemito = 0;
 
             // 2️⃣ Detalle + impacto stock
             foreach ($items as $productoId => $itemValue) {
@@ -395,11 +459,12 @@ if (!$remito) {
                     throw new Exception('ID de producto inválido');
                 }
 
-                $stmtProd = $this->db->prepare("SELECT nombre, usa_serie FROM productos WHERE id = ?");
+                $stmtProd = $this->db->prepare("SELECT nombre, usa_serie, usa_lote FROM productos WHERE id = ?");
                 $stmtProd->execute([$productoId]);
                 $prodDatos = $stmtProd->fetch(PDO::FETCH_ASSOC);
                 $nombreProd = $prodDatos['nombre'] ?? "ID: $productoId";
                 $usaSerie = (int)($prodDatos['usa_serie'] ?? 0) === 1;
+                $usaLote = (int)($prodDatos['usa_lote'] ?? 0) === 1;
 
                 // Prioridad de consumo: primero lo reservado para esta NP en el
                 // deposito "Deposito Productos Reservados (NP)"; si no alcanza,
@@ -420,6 +485,12 @@ if (!$remito) {
                         . 'Libere la reserva o gestione el remito desde el depósito reservado.'
                     );
                 }
+                if ($usaLote && $cantidadReservada > 0.000001) {
+                    throw new Exception(
+                        "El producto '$nombreProd' controla lote y tiene reservas para la NP. "
+                        . 'Libere la reserva o gestione el remito desde el depósito reservado.'
+                    );
+                }
 
                 $depositoRestanteId = 0;
                 if ($cantidadRestante > 0.000001) {
@@ -429,6 +500,68 @@ if (!$remito) {
                     }
                     if ($depositoReservadoId > 0 && $depositoRestanteId === $depositoReservadoId) {
                         $depositoRestanteId = (new Deposito())->principalId();
+                    }
+                }
+
+                // Trazabilidad: si el producto controla serie/lote, el remito debe
+                // identificar las unidades o el lote que salen.
+                $seriesSeleccionadas = [];
+                $seriesData = [];
+                if (!$usaSerie && !empty($itemValue['series'])) {
+                    throw new Exception("El producto '$nombreProd' no controla serie: no debe enviar series.");
+                }
+                if ($usaSerie) {
+                    if (!empty($itemValue['series']) && is_array($itemValue['series'])) {
+                        $seriesSeleccionadas = array_values(array_unique(array_map('intval', $itemValue['series'])));
+                    }
+                    if (count($seriesSeleccionadas) !== (int)round($cantidad)) {
+                        throw new Exception(
+                            "El producto '$nombreProd' controla serie: debe seleccionar exactamente "
+                            . (int)round($cantidad) . ' número(s) de serie.'
+                        );
+                    }
+
+                    require_once BASE_PATH . '/app/models/Serie.php';
+                    $serieModel = new Serie();
+                    $lotesSeries = [];
+                    foreach ($seriesSeleccionadas as $serieId) {
+                        $serie = $serieModel->find((int)$serieId);
+                        if (!$serie || (int)$serie['producto_id'] !== (int)$productoId) {
+                            throw new Exception("La serie #$serieId no pertenece al producto '$nombreProd'.");
+                        }
+                        if (($serie['estado'] ?? '') !== 'DISPONIBLE' || (int)($serie['activo'] ?? 0) !== 1) {
+                            throw new Exception("La serie {$serie['numero_serie']} no está disponible.");
+                        }
+                        if ((int)($serie['deposito_id'] ?? 0) !== (int)$depositoRestanteId) {
+                            throw new Exception("La serie {$serie['numero_serie']} no está en el depósito seleccionado.");
+                        }
+                        if ($usaLote && empty($serie['lote_id'])) {
+                            throw new Exception("La serie {$serie['numero_serie']} no tiene lote asignado.");
+                        }
+                        if (!empty($serie['lote_id'])) {
+                            $lotesSeries[] = (int)$serie['lote_id'];
+                        }
+                        $seriesData[(int)$serieId] = $serie;
+                    }
+                    $lotesSeries = array_values(array_unique($lotesSeries));
+                    $loteId = count($lotesSeries) === 1 ? $lotesSeries[0] : null;
+                } elseif ($usaLote) {
+                    if (empty($loteId)) {
+                        throw new Exception("El producto '$nombreProd' controla lote: debe seleccionar un lote.");
+                    }
+                    require_once BASE_PATH . '/app/models/Lote.php';
+                    $loteModel = new Lote();
+                    $lote = $loteModel->find((int)$loteId);
+                    if (!$lote || (int)$lote['producto_id'] !== (int)$productoId || (int)($lote['activo'] ?? 1) !== 1) {
+                        throw new Exception("El lote seleccionado no pertenece al producto '$nombreProd'.");
+                    }
+                    $stockLote = $loteModel->stockProductoPorLote((int)$productoId, (int)$loteId, (int)$depositoRestanteId);
+                    if ($stockLote + 0.0005 < $cantidadRestante) {
+                        throw new Exception(
+                            "El lote seleccionado no tiene stock suficiente para '$nombreProd'. "
+                            . 'Disponible: ' . number_format($stockLote, 2)
+                            . ', solicitado: ' . number_format($cantidadRestante, 2)
+                        );
                     }
                 }
 
@@ -522,26 +655,48 @@ if (!$remito) {
 
                 // Movimiento de stock: resto desde el deposito elegido
                 if ($cantidadRestante > 0.000001) {
-                    $this->db->prepare("
-                        INSERT INTO movimientos_stock
-                        (tipo, origen, referencia_id, producto_id, cantidad, deposito_id, lote_id, observaciones, usuario_id)
-                        VALUES ('SALIDA', 'REMITO_SALIDA', ?, ?, ?, ?, ?, ?, ?)
-                    ")->execute([
-                        $remitoId,
-                        $productoId,
-                        $cantidadRestante,
-                        $depositoRestanteId,
-                        $loteId,
-                        'Remito de salida #' . $remitoId,
-                        $usuarioId
-                    ]);
+                    if ($usaSerie && !empty($seriesSeleccionadas)) {
+                        // Un movimiento por serie para que el historial
+                        // muestre el numero propio en cada fila.
+                        $stmtMovSerie = $this->db->prepare("
+                            INSERT INTO movimientos_stock
+                            (tipo, origen, referencia_id, producto_id, cantidad, deposito_id, lote_id, serie_id, observaciones, usuario_id)
+                            VALUES ('SALIDA', 'REMITO_SALIDA', ?, ?, 1, ?, ?, ?, ?, ?)
+                        ");
+                        foreach ($seriesSeleccionadas as $serieId) {
+                            $serie = $seriesData[(int)$serieId] ?? [];
+                            $stmtMovSerie->execute([
+                                $remitoId,
+                                $productoId,
+                                $depositoRestanteId,
+                                $serie['lote_id'] ?? null,
+                                (int)$serieId,
+                                'Remito de salida #' . $remitoId,
+                                $usuarioId
+                            ]);
+                        }
+                    } else {
+                        $this->db->prepare("
+                            INSERT INTO movimientos_stock
+                            (tipo, origen, referencia_id, producto_id, cantidad, deposito_id, lote_id, observaciones, usuario_id)
+                            VALUES ('SALIDA', 'REMITO_SALIDA', ?, ?, ?, ?, ?, ?, ?)
+                        ")->execute([
+                            $remitoId,
+                            $productoId,
+                            $cantidadRestante,
+                            $depositoRestanteId,
+                            $loteId,
+                            'Remito de salida #' . $remitoId,
+                            $usuarioId
+                        ]);
+                    }
                 }
 
                 // Si el item tiene series, marcarlas como remitidas
-                if (!empty($itemValue['series']) && is_array($itemValue['series'])) {
+                if (!empty($seriesSeleccionadas)) {
                     require_once BASE_PATH . '/app/models/Serie.php';
                     $serieModel = new Serie();
-                    foreach ($itemValue['series'] as $serieId) {
+                    foreach ($seriesSeleccionadas as $serieId) {
                         $ok = $serieModel->marcarRemitida((int)$serieId, $remitoId);
                         if (!$ok) {
                             $s = $serieModel->find((int)$serieId);
@@ -551,6 +706,195 @@ if (!$remito) {
                     }
                 }
 
+            }
+
+            // 2a-bis️⃣ Lineas de materias primas (config usar_venta_mp)
+            if (!empty($itemsMp)) {
+                $stmtCliMp = $this->db->prepare("
+                    SELECT np.cliente_id, c.razon_social
+                    FROM notas_pedido np
+                    LEFT JOIN clientes c ON c.id = np.cliente_id
+                    WHERE np.id = ?
+                ");
+                $stmtCliMp->execute([$notaPedidoId]);
+                $npCliMp = $stmtCliMp->fetch(PDO::FETCH_ASSOC) ?: [];
+                $cliMpId = (int)($npCliMp['cliente_id'] ?? 0);
+                $cliMpNombre = $npCliMp['razon_social'] ?? null;
+
+                foreach ($itemsMp as $mpId => $itemValue) {
+                    $mpId = (int)$mpId;
+                    if ($mpId <= 0) {
+                        throw new Exception('ID de materia prima inválido');
+                    }
+
+                    $depositoId = null;
+                    $loteId = null;
+                    $seriesSeleccionadas = [];
+                    if (is_array($itemValue)) {
+                        $cantidad = (float)($itemValue['cantidad'] ?? 0);
+                        $depositoId = !empty($itemValue['deposito_id']) ? (int)$itemValue['deposito_id'] : null;
+                        $loteId = !empty($itemValue['lote_id']) ? (int)$itemValue['lote_id'] : null;
+                        if (!empty($itemValue['series']) && is_array($itemValue['series'])) {
+                            $seriesSeleccionadas = array_values(array_unique(array_filter(array_map('intval', $itemValue['series']))));
+                            $cantidad = count($seriesSeleccionadas);
+                        }
+                    } else {
+                        $cantidad = (float)$itemValue;
+                    }
+                    if ($cantidad <= 0) continue;
+
+                    $stmtMp = $this->db->prepare("SELECT nombre, precio_actual, usa_serie, usa_lote FROM materias_primas WHERE id = ?");
+                    $stmtMp->execute([$mpId]);
+                    $mpDatos = $stmtMp->fetch(PDO::FETCH_ASSOC);
+                    if (!$mpDatos) {
+                        throw new Exception("La materia prima #$mpId no existe.");
+                    }
+                    $nombreMp = $mpDatos['nombre'] ?? "ID: $mpId";
+                    $usaSerieMp = (int)($mpDatos['usa_serie'] ?? 0) === 1;
+                    $usaLoteMp = (int)($mpDatos['usa_lote'] ?? 0) === 1;
+                    $precioMp = is_array($itemValue) && isset($itemValue['precio'])
+                        ? (float)$itemValue['precio']
+                        : (float)($mpDatos['precio_actual'] ?? 0);
+                    $depositoValidacion = $depositoId ?: (new Deposito())->principalId();
+
+                    if (!$usaSerieMp && !empty($seriesSeleccionadas)) {
+                        throw new Exception("La materia prima '$nombreMp' no controla serie: no debe enviar series.");
+                    }
+                    if ($usaSerieMp) {
+                        if (count($seriesSeleccionadas) !== (int)round($cantidad)) {
+                            throw new Exception(
+                                "La materia prima '$nombreMp' controla serie: debe seleccionar exactamente "
+                                . (int)round($cantidad) . ' número(s) de serie.'
+                            );
+                        }
+                        require_once BASE_PATH . '/app/models/Serie.php';
+                        $serieModel = new Serie();
+                        $lotesSeries = [];
+                        $seriesData = [];
+                        foreach ($seriesSeleccionadas as $serieId) {
+                            $serie = $serieModel->find((int)$serieId);
+                            if (!$serie || (int)($serie['materia_prima_id'] ?? 0) !== $mpId) {
+                                throw new Exception("La serie #$serieId no pertenece a la materia prima '$nombreMp'.");
+                            }
+                            if (($serie['estado'] ?? '') !== 'DISPONIBLE' || (int)($serie['activo'] ?? 0) !== 1) {
+                                throw new Exception("La serie {$serie['numero_serie']} no está disponible.");
+                            }
+                            if ((int)($serie['deposito_id'] ?? 0) !== (int)$depositoValidacion) {
+                                throw new Exception("La serie {$serie['numero_serie']} no está en el depósito seleccionado.");
+                            }
+                            if ($usaLoteMp && empty($serie['lote_id'])) {
+                                throw new Exception("La serie {$serie['numero_serie']} no tiene lote asignado.");
+                            }
+                            if (!empty($serie['lote_id'])) {
+                                $lotesSeries[] = (int)$serie['lote_id'];
+                            }
+                            $seriesData[(int)$serieId] = $serie;
+                        }
+                        $lotesSeries = array_values(array_unique($lotesSeries));
+                        $loteId = count($lotesSeries) === 1 ? $lotesSeries[0] : null;
+                    } elseif ($usaLoteMp) {
+                        if (empty($loteId)) {
+                            throw new Exception("La materia prima '$nombreMp' controla lote: debe seleccionar un lote.");
+                        }
+                        require_once BASE_PATH . '/app/models/Lote.php';
+                        $loteModel = new Lote();
+                        $lote = $loteModel->find((int)$loteId);
+                        if (!$lote || (int)$lote['materia_prima_id'] !== $mpId || (int)($lote['activo'] ?? 1) !== 1) {
+                            throw new Exception("El lote seleccionado no pertenece a la materia prima '$nombreMp'.");
+                        }
+                        $stockLote = $loteModel->stockMateriaPrimaPorLote($mpId, (int)$loteId, (int)$depositoValidacion);
+                        if ($stockLote + 0.0005 < $cantidad) {
+                            throw new Exception(
+                                "El lote seleccionado no tiene stock suficiente para '$nombreMp'. "
+                                . 'Disponible: ' . number_format($stockLote, 2)
+                                . ', solicitado: ' . number_format($cantidad, 2)
+                            );
+                        }
+                    }
+
+                    $stockMp = $depositoId
+                        ? $this->stockDisponibleMateriaPrimaPorDeposito($mpId, $depositoId)
+                        : $this->stockDisponibleMateriaPrima($mpId);
+                    if ($stockMp + 0.0005 < $cantidad) {
+                        $ubicacion = $depositoId ? ' del depósito seleccionado' : '';
+                        throw new Exception(
+                            "Stock insuficiente en" . $ubicacion . " para '$nombreMp'. Disponible: "
+                            . number_format($stockMp, 2) . ', solicitado: ' . number_format($cantidad, 2)
+                        );
+                    }
+
+                    $subtotalMp = $precioMp * $cantidad;
+                    $this->db->prepare("
+                        INSERT INTO remitos_salida_detalle
+                        (remito_id, producto_id, materia_prima_id, descripcion, cantidad, precio_unitario)
+                        VALUES (?, NULL, ?, NULL, ?, ?)
+                    ")->execute([$remitoId, $mpId, $cantidad, $precioMp]);
+
+                    $totalRemito += $subtotalMp;
+
+                    $depositoMov = $depositoId ?: (new Deposito())->principalId();
+                    if ($usaSerieMp && !empty($seriesSeleccionadas)) {
+                        $stmtMovMpSerie = $this->db->prepare("
+                            INSERT INTO movimientos_stock
+                            (tipo, origen, referencia_id, materia_prima_id, cantidad, deposito_id, lote_id, serie_id, observaciones, usuario_id)
+                            VALUES ('SALIDA', 'REMITO_SALIDA', ?, ?, 1, ?, ?, ?, ?, ?)
+                        ");
+                        foreach ($seriesSeleccionadas as $serieId) {
+                            $serie = $seriesData[(int)$serieId] ?? [];
+                            $stmtMovMpSerie->execute([
+                                $remitoId,
+                                $mpId,
+                                $depositoMov,
+                                $serie['lote_id'] ?? null,
+                                (int)$serieId,
+                                'Remito de salida #' . $remitoId,
+                                $usuarioId
+                            ]);
+                        }
+                        require_once BASE_PATH . '/app/models/Serie.php';
+                        $serieModel = new Serie();
+                        foreach ($seriesSeleccionadas as $serieId) {
+                            $ok = $serieModel->marcarRemitida((int)$serieId, $remitoId);
+                            if (!$ok) {
+                                $s = $serieModel->find((int)$serieId);
+                                $num = $s['numero_serie'] ?? $serieId;
+                                throw new Exception("La serie #$num no está disponible (ya fue remitida o no existe).");
+                            }
+                        }
+                    } else {
+                        $this->db->prepare("
+                            INSERT INTO movimientos_stock
+                            (tipo, origen, referencia_id, materia_prima_id, cantidad, deposito_id, lote_id, observaciones, usuario_id)
+                            VALUES ('SALIDA', 'REMITO_SALIDA', ?, ?, ?, ?, ?, ?, ?)
+                        ")->execute([
+                            $remitoId,
+                            $mpId,
+                            $cantidad,
+                            $depositoMov,
+                            $loteId,
+                            'Remito de salida #' . $remitoId,
+                            $usuarioId
+                        ]);
+                    }
+
+                    if ($cliMpId > 0) {
+                        $cc->registrarDebito(
+                            $cliMpId,
+                            $subtotalMp,
+                            'REMITO',
+                            $remitoId,
+                            $usuarioId,
+                            'Remito generado desde NP #' . $notaPedidoId,
+                            $cliMpNombre
+                        );
+                        try {
+                            $asientoAutoMp = new AsientoAutomatico();
+                            $asientoAutoMp->ventaDebito($cliMpId, $subtotalMp, 'REMITO', $remitoId, $usuarioId);
+                        } catch (Exception $e) {
+                            error_log("Error generando asiento (MP) para remito #{$remitoId}: " . $e->getMessage());
+                        }
+                    }
+                }
             }
 
             // 2b️⃣ Lineas libres de la NP (sin producto): no descuentan stock
@@ -683,9 +1027,12 @@ if (!$remito) {
         if (!$remito) return null;
 
         $stmt = $this->db->prepare(
-            "SELECT remdet.remito_id AS NumRem, remdet.producto_id AS idProdRem, remdet.cantidad AS CantRem, remdet.precio_unitario AS precioUnitario, COALESCE(p.nombre, remdet.descripcion) AS ProdRem, remdet.descripcion
+            "SELECT remdet.remito_id AS NumRem, remdet.producto_id AS idProdRem, remdet.materia_prima_id AS idMpRem,
+                    remdet.cantidad AS CantRem, remdet.precio_unitario AS precioUnitario,
+                    COALESCE(p.nombre, mp.nombre, remdet.descripcion) AS ProdRem, remdet.descripcion
              FROM remitos_salida_detalle remdet
              LEFT JOIN productos p ON p.id = remdet.producto_id
+             LEFT JOIN materias_primas mp ON mp.id = remdet.materia_prima_id
              WHERE remdet.remito_id = ?"
         );
         $stmt->execute([$id]);
@@ -763,9 +1110,11 @@ if (!$remito) {
 
         // Detalle
         $stmt = $this->db->prepare("
-            SELECT d.cantidad, d.precio_unitario, COALESCE(p.nombre, d.descripcion) AS nombre, d.descripcion
+            SELECT d.cantidad, d.precio_unitario, d.producto_id, d.materia_prima_id,
+                   COALESCE(p.nombre, mp.nombre, d.descripcion) AS nombre, d.descripcion
             FROM remitos_salida_detalle d
             LEFT JOIN productos p ON p.id = d.producto_id
+            LEFT JOIN materias_primas mp ON mp.id = d.materia_prima_id
             WHERE d.remito_id = ?
         ");
         $stmt->execute([$id]);
@@ -803,8 +1152,13 @@ if (!$remito) {
         array $itemsManuales = [],
         array $clienteData = [],
         ?string $observaciones = null,
-        ?int $listaPrecioId = null
+        ?int $listaPrecioId = null,
+        array $itemsMp = []
     ): int {
+        if (!empty($itemsMp) && !(new Configuracion())->activa('usar_venta_mp', false)) {
+            throw new Exception('La venta de materias primas no está habilitada en Configuraciones.');
+        }
+
         try {
             $this->db->beginTransaction();
             $numero = (new Numerador())->siguiente('REMITO');
@@ -849,7 +1203,7 @@ if (!$remito) {
             }
 
             // Agregar S/N de series seleccionadas a observaciones
-            $observaciones = $this->conObservacionesConSeries($items, $observaciones);
+            $observaciones = $this->conObservacionesConSeries($items, $observaciones, $itemsMp);
 
             $stmt = $this->db->prepare("
                 INSERT INTO remitos_salida
@@ -893,6 +1247,73 @@ if (!$remito) {
                     throw new Exception('El depósito de productos reservados por NP no se puede usar en un remito manual.');
                 }
 
+                $stmtProdDatos = $this->db->prepare("SELECT nombre, usa_serie, usa_lote FROM productos WHERE id = ?");
+                $stmtProdDatos->execute([$productoId]);
+                $prodDatos = $stmtProdDatos->fetch(PDO::FETCH_ASSOC) ?: [];
+                $nombreProd = $prodDatos['nombre'] ?? "ID: $productoId";
+                $usaSerie = (int)($prodDatos['usa_serie'] ?? 0) === 1;
+                $usaLote = (int)($prodDatos['usa_lote'] ?? 0) === 1;
+                $depositoValidacion = $depositoId ?: (new Deposito())->principalId();
+
+                $seriesSeleccionadas = [];
+                $seriesData = [];
+                if (!$usaSerie && !empty($itemData['series'])) {
+                    throw new Exception("El producto '$nombreProd' no controla serie: no debe enviar series.");
+                }
+                if ($usaSerie) {
+                    if (!empty($itemData['series']) && is_array($itemData['series'])) {
+                        $seriesSeleccionadas = array_values(array_unique(array_map('intval', $itemData['series'])));
+                    }
+                    if (count($seriesSeleccionadas) !== (int)round($cantidad)) {
+                        throw new Exception(
+                            "El producto '$nombreProd' controla serie: debe seleccionar exactamente "
+                            . (int)round($cantidad) . ' número(s) de serie.'
+                        );
+                    }
+                    require_once BASE_PATH . '/app/models/Serie.php';
+                    $serieModel = new Serie();
+                    $lotesSeries = [];
+                    foreach ($seriesSeleccionadas as $serieId) {
+                        $serie = $serieModel->find((int)$serieId);
+                        if (!$serie || (int)$serie['producto_id'] !== (int)$productoId) {
+                            throw new Exception("La serie #$serieId no pertenece al producto '$nombreProd'.");
+                        }
+                        if (($serie['estado'] ?? '') !== 'DISPONIBLE' || (int)($serie['activo'] ?? 0) !== 1) {
+                            throw new Exception("La serie {$serie['numero_serie']} no está disponible.");
+                        }
+                        if ((int)($serie['deposito_id'] ?? 0) !== (int)$depositoValidacion) {
+                            throw new Exception("La serie {$serie['numero_serie']} no está en el depósito seleccionado.");
+                        }
+                        if ($usaLote && empty($serie['lote_id'])) {
+                            throw new Exception("La serie {$serie['numero_serie']} no tiene lote asignado.");
+                        }
+                        if (!empty($serie['lote_id'])) {
+                            $lotesSeries[] = (int)$serie['lote_id'];
+                        }
+                        $seriesData[(int)$serieId] = $serie;
+                    }
+                    $lotesSeries = array_values(array_unique($lotesSeries));
+                    $loteId = count($lotesSeries) === 1 ? $lotesSeries[0] : null;
+                } elseif ($usaLote) {
+                    if (empty($loteId)) {
+                        throw new Exception("El producto '$nombreProd' controla lote: debe seleccionar un lote.");
+                    }
+                    require_once BASE_PATH . '/app/models/Lote.php';
+                    $loteModel = new Lote();
+                    $lote = $loteModel->find((int)$loteId);
+                    if (!$lote || (int)$lote['producto_id'] !== (int)$productoId || (int)($lote['activo'] ?? 1) !== 1) {
+                        throw new Exception("El lote seleccionado no pertenece al producto '$nombreProd'.");
+                    }
+                    $stockLote = $loteModel->stockProductoPorLote((int)$productoId, (int)$loteId, (int)$depositoValidacion);
+                    if ($stockLote + 0.0005 < $cantidad) {
+                        throw new Exception(
+                            "El lote seleccionado no tiene stock suficiente para '$nombreProd'. "
+                            . 'Disponible: ' . number_format($stockLote, 2)
+                            . ', solicitado: ' . number_format($cantidad, 2)
+                        );
+                    }
+                }
+
                 // Validar stock por depósito si se indicó uno
                 if ($depositoId) {
                     $stock = $this->stockDisponibleProductoPorDeposito($productoId, $depositoId);
@@ -928,25 +1349,45 @@ if (!$remito) {
 
                 $totalRemito += $precioUnitario * $cantidad;
 
-                $this->db->prepare("
-                    INSERT INTO movimientos_stock
-                    (tipo, origen, referencia_id, producto_id, cantidad, deposito_id, lote_id, observaciones, usuario_id)
-                    VALUES ('SALIDA', 'REMITO_SALIDA', ?, ?, ?, ?, ?, ?, ?)
-                ")->execute([
-                    $remitoId,
-                    $productoId,
-                    $cantidad,
-                    $depositoId,
-                    $loteId,
-                    'Remito manual #' . $remitoId,
-                    $usuarioId
-                ]);
+                if ($usaSerie && !empty($seriesSeleccionadas)) {
+                    $stmtMovSerie = $this->db->prepare("
+                        INSERT INTO movimientos_stock
+                        (tipo, origen, referencia_id, producto_id, cantidad, deposito_id, lote_id, serie_id, observaciones, usuario_id)
+                        VALUES ('SALIDA', 'REMITO_SALIDA', ?, ?, 1, ?, ?, ?, ?, ?)
+                    ");
+                    foreach ($seriesSeleccionadas as $serieId) {
+                        $serie = $seriesData[(int)$serieId] ?? [];
+                        $stmtMovSerie->execute([
+                            $remitoId,
+                            $productoId,
+                            $depositoId,
+                            $serie['lote_id'] ?? null,
+                            (int)$serieId,
+                            'Remito manual #' . $remitoId,
+                            $usuarioId
+                        ]);
+                    }
+                } else {
+                    $this->db->prepare("
+                        INSERT INTO movimientos_stock
+                        (tipo, origen, referencia_id, producto_id, cantidad, deposito_id, lote_id, observaciones, usuario_id)
+                        VALUES ('SALIDA', 'REMITO_SALIDA', ?, ?, ?, ?, ?, ?, ?)
+                    ")->execute([
+                        $remitoId,
+                        $productoId,
+                        $cantidad,
+                        $depositoId,
+                        $loteId,
+                        'Remito manual #' . $remitoId,
+                        $usuarioId
+                    ]);
+                }
 
                 // Si el item tiene series, marcarlas como remitidas
-                if (!empty($itemValue['series']) && is_array($itemValue['series'])) {
+                if (!empty($seriesSeleccionadas)) {
                     require_once BASE_PATH . '/app/models/Serie.php';
                     $serieModel = new Serie();
-                    foreach ($itemValue['series'] as $serieId) {
+                    foreach ($seriesSeleccionadas as $serieId) {
                         $ok = $serieModel->marcarRemitida((int)$serieId, $remitoId);
                         if (!$ok) {
                             $s = $serieModel->find((int)$serieId);
@@ -954,6 +1395,168 @@ if (!$remito) {
                             throw new Exception("La serie #$num no está disponible (ya fue remitida o no existe).");
                         }
                     }
+                }
+            }
+
+            // 2a-bis️⃣ Lineas de materias primas (config usar_venta_mp)
+            if (!empty($itemsMp)) {
+                foreach ($itemsMp as $mpId => $itemData) {
+                    $mpId = (int)$mpId;
+                    if ($mpId <= 0) {
+                        throw new Exception('ID de materia prima inválido');
+                    }
+
+                    $cantidad = is_array($itemData) ? (float)($itemData['cantidad'] ?? 0) : (float)$itemData;
+                    $precioUnitario = is_array($itemData) && array_key_exists('precio', $itemData)
+                        ? (float)$itemData['precio']
+                        : null;
+                    $depositoId = is_array($itemData) && !empty($itemData['deposito_id'])
+                        ? (int)$itemData['deposito_id']
+                        : null;
+                    $loteId = is_array($itemData) && !empty($itemData['lote_id'])
+                        ? (int)$itemData['lote_id']
+                        : null;
+                    $seriesSeleccionadas = [];
+                    if (is_array($itemData) && !empty($itemData['series']) && is_array($itemData['series'])) {
+                        $seriesSeleccionadas = array_values(array_unique(array_filter(array_map('intval', $itemData['series']))));
+                        $cantidad = count($seriesSeleccionadas);
+                    }
+                    if ($cantidad <= 0) continue;
+
+                    $stmtMp = $this->db->prepare("SELECT nombre, precio_actual, usa_serie, usa_lote FROM materias_primas WHERE id = ?");
+                    $stmtMp->execute([$mpId]);
+                    $mpDatos = $stmtMp->fetch(PDO::FETCH_ASSOC);
+                    if (!$mpDatos) {
+                        throw new Exception("La materia prima #$mpId no existe.");
+                    }
+                    $nombreMp = $mpDatos['nombre'] ?? "ID: $mpId";
+                    $usaSerieMp = (int)($mpDatos['usa_serie'] ?? 0) === 1;
+                    $usaLoteMp = (int)($mpDatos['usa_lote'] ?? 0) === 1;
+                    if ($precioUnitario === null) {
+                        $precioUnitario = (float)($mpDatos['precio_actual'] ?? 0);
+                    }
+                    $depositoValidacion = $depositoId ?: (new Deposito())->principalId();
+
+                    if (!$usaSerieMp && !empty($seriesSeleccionadas)) {
+                        throw new Exception("La materia prima '$nombreMp' no controla serie: no debe enviar series.");
+                    }
+                    if ($usaSerieMp) {
+                        if (count($seriesSeleccionadas) !== (int)round($cantidad)) {
+                            throw new Exception(
+                                "La materia prima '$nombreMp' controla serie: debe seleccionar exactamente "
+                                . (int)round($cantidad) . ' número(s) de serie.'
+                            );
+                        }
+                        require_once BASE_PATH . '/app/models/Serie.php';
+                        $serieModel = new Serie();
+                        $lotesSeries = [];
+                        $seriesData = [];
+                        foreach ($seriesSeleccionadas as $serieId) {
+                            $serie = $serieModel->find((int)$serieId);
+                            if (!$serie || (int)($serie['materia_prima_id'] ?? 0) !== $mpId) {
+                                throw new Exception("La serie #$serieId no pertenece a la materia prima '$nombreMp'.");
+                            }
+                            if (($serie['estado'] ?? '') !== 'DISPONIBLE' || (int)($serie['activo'] ?? 0) !== 1) {
+                                throw new Exception("La serie {$serie['numero_serie']} no está disponible.");
+                            }
+                            if ((int)($serie['deposito_id'] ?? 0) !== (int)$depositoValidacion) {
+                                throw new Exception("La serie {$serie['numero_serie']} no está en el depósito seleccionado.");
+                            }
+                            if ($usaLoteMp && empty($serie['lote_id'])) {
+                                throw new Exception("La serie {$serie['numero_serie']} no tiene lote asignado.");
+                            }
+                            if (!empty($serie['lote_id'])) {
+                                $lotesSeries[] = (int)$serie['lote_id'];
+                            }
+                            $seriesData[(int)$serieId] = $serie;
+                        }
+                        $lotesSeries = array_values(array_unique($lotesSeries));
+                        $loteId = count($lotesSeries) === 1 ? $lotesSeries[0] : null;
+                    } elseif ($usaLoteMp) {
+                        if (empty($loteId)) {
+                            throw new Exception("La materia prima '$nombreMp' controla lote: debe seleccionar un lote.");
+                        }
+                        require_once BASE_PATH . '/app/models/Lote.php';
+                        $loteModel = new Lote();
+                        $lote = $loteModel->find((int)$loteId);
+                        if (!$lote || (int)$lote['materia_prima_id'] !== $mpId || (int)($lote['activo'] ?? 1) !== 1) {
+                            throw new Exception("El lote seleccionado no pertenece a la materia prima '$nombreMp'.");
+                        }
+                        $stockLote = $loteModel->stockMateriaPrimaPorLote($mpId, (int)$loteId, (int)$depositoValidacion);
+                        if ($stockLote + 0.0005 < $cantidad) {
+                            throw new Exception(
+                                "El lote seleccionado no tiene stock suficiente para '$nombreMp'. "
+                                . 'Disponible: ' . number_format($stockLote, 2)
+                                . ', solicitado: ' . number_format($cantidad, 2)
+                            );
+                        }
+                    }
+
+                    $stockMp = $depositoId
+                        ? $this->stockDisponibleMateriaPrimaPorDeposito($mpId, $depositoId)
+                        : $this->stockDisponibleMateriaPrima($mpId);
+                    if ($stockMp + 0.0005 < $cantidad) {
+                        $ubicacion = $depositoId ? ' del depósito seleccionado' : '';
+                        throw new Exception(
+                            "Stock insuficiente en" . $ubicacion . " para '$nombreMp'. Disponible: "
+                            . number_format($stockMp, 2) . ', solicitado: ' . number_format($cantidad, 2)
+                        );
+                    }
+
+                    $subtotalMp = $precioUnitario * $cantidad;
+                    $this->db->prepare("
+                        INSERT INTO remitos_salida_detalle
+                        (remito_id, producto_id, materia_prima_id, descripcion, cantidad, precio_unitario)
+                        VALUES (?, NULL, ?, NULL, ?, ?)
+                    ")->execute([$remitoId, $mpId, $cantidad, $precioUnitario]);
+
+                    $totalRemito += $subtotalMp;
+
+                    $depositoMov = $depositoId ?: (new Deposito())->principalId();
+                    if ($usaSerieMp && !empty($seriesSeleccionadas)) {
+                        $stmtMovMpSerie = $this->db->prepare("
+                            INSERT INTO movimientos_stock
+                            (tipo, origen, referencia_id, materia_prima_id, cantidad, deposito_id, lote_id, serie_id, observaciones, usuario_id)
+                            VALUES ('SALIDA', 'REMITO_SALIDA', ?, ?, 1, ?, ?, ?, ?, ?)
+                        ");
+                        foreach ($seriesSeleccionadas as $serieId) {
+                            $serie = $seriesData[(int)$serieId] ?? [];
+                            $stmtMovMpSerie->execute([
+                                $remitoId,
+                                $mpId,
+                                $depositoMov,
+                                $serie['lote_id'] ?? null,
+                                (int)$serieId,
+                                'Remito manual #' . $remitoId,
+                                $usuarioId
+                            ]);
+                        }
+                        require_once BASE_PATH . '/app/models/Serie.php';
+                        $serieModel = new Serie();
+                        foreach ($seriesSeleccionadas as $serieId) {
+                            $ok = $serieModel->marcarRemitida((int)$serieId, $remitoId);
+                            if (!$ok) {
+                                $s = $serieModel->find((int)$serieId);
+                                $num = $s['numero_serie'] ?? $serieId;
+                                throw new Exception("La serie #$num no está disponible (ya fue remitida o no existe).");
+                            }
+                        }
+                    } else {
+                        $this->db->prepare("
+                            INSERT INTO movimientos_stock
+                            (tipo, origen, referencia_id, materia_prima_id, cantidad, deposito_id, lote_id, observaciones, usuario_id)
+                            VALUES ('SALIDA', 'REMITO_SALIDA', ?, ?, ?, ?, ?, ?, ?)
+                        ")->execute([
+                            $remitoId,
+                            $mpId,
+                            $cantidad,
+                            $depositoMov,
+                            $loteId,
+                            'Remito manual #' . $remitoId,
+                            $usuarioId
+                        ]);
+                    }
+
                 }
             }
 
@@ -1065,9 +1668,12 @@ if (!$remito) {
 
         // Detalle
         $stmt3 = $this->db->prepare("
-            SELECT remdet.producto_id AS idProdRem, remdet.cantidad AS CantRem, remdet.precio_unitario AS precioUnitario, COALESCE(p.nombre, remdet.descripcion) AS ProdRem, remdet.descripcion
+            SELECT remdet.producto_id AS idProdRem, remdet.materia_prima_id AS idMpRem,
+                   remdet.cantidad AS CantRem, remdet.precio_unitario AS precioUnitario,
+                   COALESCE(p.nombre, mp.nombre, remdet.descripcion) AS ProdRem, remdet.descripcion
             FROM remitos_salida_detalle remdet
             LEFT JOIN productos p ON p.id = remdet.producto_id
+            LEFT JOIN materias_primas mp ON mp.id = remdet.materia_prima_id
             WHERE remdet.remito_id = ?
         ");
         $stmt3->execute([$id]);

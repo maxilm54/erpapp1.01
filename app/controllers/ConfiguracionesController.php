@@ -40,6 +40,8 @@ class ConfiguracionesController extends Controller
             'npGenerarProduccion' => $config->activa('np_generar_produccion', false),
             'usarRecetasLibres' => $config->activa('usar_recetas_libres', false),
             'usarListasPrecios' => $config->activa('usar_listas_precios', false),
+            'usarVentaMp' => $config->activa('usar_venta_mp', false),
+            'ventaMpGananciaPct' => (float)$config->get('venta_mp_ganancia_pct', '0'),
             'camposPorModulo' => $camposPorModulo,
         ]);
     }
@@ -86,6 +88,12 @@ class ConfiguracionesController extends Controller
                     break;
                 case 'usar_listas_precios':
                     $config->set('usar_listas_precios', !empty($_POST['usar_listas_precios']) ? '1' : '0');
+                    break;
+                case 'usar_venta_mp':
+                    $config->set('usar_venta_mp', !empty($_POST['usar_venta_mp']) ? '1' : '0');
+                    $pct = str_replace(',', '.', trim((string)($_POST['venta_mp_ganancia_pct'] ?? '0')));
+                    $pct = is_numeric($pct) ? max(0, (float)$pct) : 0;
+                    $config->set('venta_mp_ganancia_pct', (string)round($pct, 2));
                     break;
             }
 

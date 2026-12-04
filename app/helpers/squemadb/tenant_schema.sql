@@ -750,6 +750,7 @@ INSERT INTO `unidad_medida` (`nombre`, `detalle`) VALUES ('Unidad', 'Producto qu
 INSERT INTO `unidad_medida` (`nombre`, `detalle`) VALUES ('Kg', 'Producto que se maneja en kilos, con decimales');
 INSERT INTO `unidad_medida` (`nombre`, `detalle`) VALUES ('L', 'Producto que se maneja en Litros, con decimales');
 INSERT INTO `unidad_medida` (`nombre`, `detalle`) VALUES ('M', 'Producto que se maneja en Metros, con decimales');
+INSERT INTO `unidad_medida` (`nombre`, `detalle`) VALUES ('mm', 'Producto que se mide en mm (1000 mm = 1 M)');
 
 INSERT IGNORE INTO `clientes` (`id`, `razon_social`, `cuit`, `email`, `telefono`, `direccion`, `contacto`, `es_distribuidor`, `activo`, `localidad`)
 VALUES (9999, 'CLIENTE OCASIONAL', NULL, 'soporte@dmtech.com.ar', NULL, NULL, NULL, 'No', 1, '-');

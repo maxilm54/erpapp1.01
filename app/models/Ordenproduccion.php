@@ -3,6 +3,7 @@ require_once BASE_PATH . '/app/core/Model.php';
 require_once BASE_PATH . '/app/models/Receta.php';
 require_once BASE_PATH . '/app/models/Deposito.php';
 require_once BASE_PATH . '/app/models/Serie.php';
+require_once BASE_PATH . '/app/models/Lote.php';
 require_once BASE_PATH . '/app/models/Reservaproductonp.php';
 class OrdenProduccion extends Model
 {
@@ -46,7 +47,12 @@ class OrdenProduccion extends Model
             $ordenId = (int)$this->db->lastInsertId();
 
             $this->crearProcesosOP((int)$ordenId, (int)$data['receta_id'], (float)$data['cantidad']);
-            $this->reservarMateriaPrima($ordenId, $data['deposito_items'] ?? []); // hago la reserva de MP, si falla se lanza excepcion y hace rollback
+            $this->reservarMateriaPrima(
+                $ordenId,
+                $data['deposito_items'] ?? [],
+                $data['lote_items'] ?? [],
+                $data['series_items'] ?? []
+            ); // hago la reserva de MP, si falla se lanza excepcion y hace rollback
 
             if (!$inTransaction) {
                 $this->db->commit();
@@ -62,32 +68,72 @@ class OrdenProduccion extends Model
         }
     }
     
-    private function reservarMateriaPrima(int $ordenId, array $depositosSeleccionados = []): void
-    {
+    private function reservarMateriaPrima(
+        int $ordenId,
+        array $depositosSeleccionados = [],
+        array $lotesSeleccionados = [],
+        array $seriesSeleccionadas = []
+    ): void {
         $orden = $this->find($ordenId);
         $receta = (new Receta())->detalle($orden['receta_id']);
+        $usuarioId = $_SESSION['user_id'] ?? null;
+        $fecha = defined('FECHA_ACTUAL') ? FECHA_ACTUAL : date('Y-m-d H:i:s');
 
         foreach ($receta as $item) {
             $mpId = (int)$item['materia_prima_id'];
             $cantidadNecesaria = (float)$item['cantidad'] * (float)$orden['cantidad'];
+            $usaSerie = !empty($item['usa_serie']);
+            $usaLote = !empty($item['usa_lote']);
 
-            // validar stock disponible si no esta disponible reservo en (--)?
-            //Validar cuando ingrese la mercaderia enviar a reserva.
-            //Ahora solo detecta y muestra que no hay solo en un log, y avanza creando la reserva u la op, 
-            //pero no es lo ideal, lo ideal seria que si no hay stock no deje crear la OP ni la reserva, y muestre un mensaje 
-            //de error indicando que no hay stock suficiente para esa materia prima. Esto implica que el metodo 
-            //reservarMateriaPrima debe lanzar una excepcion si detecta que no hay stock suficiente para alguna de las materias 
-            //primas necesarias para esa receta, y el metodo crear debe manejar esa excepcion mostrando el mensaje de 
-            //error correspondiente al usuario.
-            if (!$this->stockDisponible($mpId, $cantidadNecesaria)) {
-                error_log(__FILE__.':'.__LINE__.'Se detecta una reserva de MP sin stock');
-                /*throw new Exception(
-                    "Stock insuficiente de {$item['nombre']}"
-                );*/
+            if ($usaSerie) {
+                $seleccion = $seriesSeleccionadas[$mpId] ?? $seriesSeleccionadas[(string)$mpId] ?? [];
+                $serieModel = new Serie();
+                $totalSeries = 0;
+
+                foreach ($seleccion as $depositoId => $ids) {
+                    if (!is_array($ids)) continue;
+                    $ids = array_values(array_unique(array_map('intval', $ids)));
+                    foreach ($ids as $serieId) {
+                        $serie = $serieModel->find($serieId);
+                        if (!$serie || (int)$serie['materia_prima_id'] !== $mpId) {
+                            throw new Exception('La serie #' . $serieId . ' no pertenece a la materia prima "' . $item['nombre'] . '".');
+                        }
+                        if (($serie['estado'] ?? '') !== 'DISPONIBLE' || (int)($serie['activo'] ?? 0) !== 1) {
+                            throw new Exception('La serie ' . $serie['numero_serie'] . ' no está disponible.');
+                        }
+                        if ((int)($serie['deposito_id'] ?? 0) !== (int)$depositoId) {
+                            throw new Exception('La serie ' . $serie['numero_serie'] . ' no está en el depósito seleccionado.');
+                        }
+
+                        $this->db->prepare("
+                            INSERT INTO reservas_materia_prima
+                            (orden_produccion_id, materia_prima_id, deposito_id, lote_id, serie_id, cantidad, cantidad_asignada)
+                            VALUES (?, ?, ?, ?, ?, 1, 1)
+                        ")->execute([$ordenId, $mpId, (int)$depositoId, $serie['lote_id'] ?? null, $serieId]);
+                        $this->db->prepare("
+                            INSERT INTO movimientos_stock
+                            (tipo,origen,referencia_id,materia_prima_id,deposito_id,lote_id,serie_id,cantidad,observaciones,usuario_id,created_at)
+                            values ('SALIDA','RESERVA',?,?,?,?,?,1,'Reserva de MP con serie para Orden de Produccion',?,?)
+                        ")->execute([$ordenId, $mpId, (int)$depositoId, $serie['lote_id'] ?? null, $serieId, $usuarioId, $fecha]);
+
+                        $this->db->prepare("
+                            UPDATE series SET estado = 'CONSUMIDO', orden_produccion_id = ?, updated_at = NOW()
+                            WHERE id = ? AND estado = 'DISPONIBLE'
+                        ")->execute([$ordenId, $serieId]);
+
+                        $totalSeries++;
+                    }
+                }
+
+                if (abs($totalSeries - $cantidadNecesaria) > 0.0005) {
+                    throw new Exception(
+                        'La materia prima "' . $item['nombre'] . '" controla serie: seleccioná exactamente '
+                        . (int)round($cantidadNecesaria) . ' número(s) de serie. Seleccionados: ' . $totalSeries . '.'
+                    );
+                }
+                continue;
             }
 
-            // El operario puede repartir la cantidad entre varios depositos:
-            // deposito_items[mpId][depositoId] = cantidad.
             $asignaciones = $depositosSeleccionados[$mpId] ?? $depositosSeleccionados[(string)$mpId] ?? null;
             $fuentes = $this->resolverFuentesReserva(
                 $mpId,
@@ -96,7 +142,49 @@ class OrdenProduccion extends Model
                 (string)($item['nombre'] ?? '')
             );
 
-            // Una reserva y un movimiento de salida por cada deposito de origen.
+            if ($usaLote) {
+                $lotesPorDeposito = $lotesSeleccionados[$mpId] ?? $lotesSeleccionados[(string)$mpId] ?? [];
+                $loteModel = new Lote();
+
+                foreach ($fuentes as $fuente) {
+                    $depositoId = (int)$fuente['deposito_id'];
+                    $cantidadFuente = (float)$fuente['cantidad'];
+                    if ($cantidadFuente <= 0) continue;
+
+                    $loteId = !empty($lotesPorDeposito[$depositoId]) ? (int)$lotesPorDeposito[$depositoId] : null;
+                    if (!$loteId) {
+                        throw new Exception(
+                            'La materia prima "' . $item['nombre'] . '" controla lote: seleccioná un lote para el depósito indicado.'
+                        );
+                    }
+                    $lote = $loteModel->find($loteId);
+                    if (!$lote || (int)$lote['materia_prima_id'] !== $mpId) {
+                        throw new Exception('El lote seleccionado no pertenece a la materia prima "' . $item['nombre'] . '".');
+                    }
+                    $stockLote = $loteModel->stockMateriaPrimaPorLote($mpId, $loteId, $depositoId);
+                    if ($stockLote + 0.0005 < $cantidadFuente) {
+                        throw new Exception(
+                            'El lote ' . $lote['codigo_lote'] . ' no tiene stock suficiente para "' . $item['nombre'] . '". '
+                            . 'Disponible: ' . number_format($stockLote, 3, ',', '.')
+                            . ', solicitado: ' . number_format($cantidadFuente, 3, ',', '.') . '.'
+                        );
+                    }
+
+                    $this->db->prepare("
+                        INSERT INTO reservas_materia_prima
+                        (orden_produccion_id, materia_prima_id, deposito_id, lote_id, cantidad, cantidad_asignada)
+                        VALUES (?, ?, ?, ?, ?, ?)
+                    ")->execute([$ordenId, $mpId, $depositoId, $loteId, $cantidadFuente, $cantidadFuente]);
+                    $this->db->prepare("
+                        INSERT INTO movimientos_stock
+                        (tipo,origen,referencia_id,materia_prima_id,deposito_id,lote_id,cantidad,observaciones,usuario_id,created_at)
+                        values ('SALIDA','RESERVA',?,?,?,?,?,'Reserva de MP por lote para Orden de Produccion',?,?)
+                    ")->execute([$ordenId, $mpId, $depositoId, $loteId, $cantidadFuente, $usuarioId, $fecha]);
+                }
+                continue;
+            }
+
+            // Sin trazabilidad: una reserva y un movimiento por cada deposito.
             foreach ($fuentes as $fuente) {
                 $depositoId = (int)$fuente['deposito_id'];
                 $cantidadFuente = (float)$fuente['cantidad'];
@@ -111,7 +199,7 @@ class OrdenProduccion extends Model
                     INSERT INTO movimientos_stock
                     (tipo,origen,referencia_id,materia_prima_id,deposito_id,cantidad,observaciones,usuario_id,created_at)
                     values ('SALIDA','RESERVA',?,?,?,?,'Reserva de MP para Orden de Produccion',?,?)
-                ")->execute([$ordenId, $mpId, $depositoId, $cantidadFuente, $_SESSION['user_id'], FECHA_ACTUAL]);
+                ")->execute([$ordenId, $mpId, $depositoId, $cantidadFuente, $usuarioId, $fecha]);
             }
         }
     }
@@ -368,8 +456,15 @@ class OrdenProduccion extends Model
      * el avance confirmado (consumo de MP + stock de producto) y deja la OP
      * abierta hasta completar la cantidad pedida.
      */
-    public function finalizarPiezasProceso(int $ordenId, int $procesoId, float $cantidad, int $usuarioId, string $observaciones = ''): bool
-    {
+    public function finalizarPiezasProceso(
+        int $ordenId,
+        int $procesoId,
+        float $cantidad,
+        int $usuarioId,
+        string $observaciones = '',
+        array $numerosSerie = [],
+        ?string $codigoLote = null
+    ): bool {
         if ($cantidad <= 0) {
             $_SESSION['error'] = 'La cantidad a finalizar debe ser mayor a cero.';
             return false;
@@ -385,6 +480,44 @@ class OrdenProduccion extends Model
             if (!$orden) throw new Exception('La orden de produccion no existe.');
             if (in_array($orden['estado'], ['FINALIZADA', 'CANCELADA'], true)) {
                 throw new Exception('La orden ya esta cerrada.');
+            }
+
+            $productoId = !empty($orden['producto_id']) ? (int)$orden['producto_id'] : null;
+            $usaSerie = $productoId ? $this->productoUsaSerie($productoId) : false;
+            $usaLote = $productoId ? $this->productoUsaLote($productoId) : false;
+            $loteId = null;
+
+            if ($usaLote) {
+                $codigo = trim((string)$codigoLote);
+                if ($codigo === '') {
+                    throw new Exception('El producto terminado controla lote: indique el código de lote de la producción.');
+                }
+                $loteId = (new Lote())->findOrCreate([
+                    'codigo_lote' => $codigo,
+                    'producto_id' => $productoId,
+                ]) ?: null;
+            }
+
+            if ($usaSerie) {
+                if (abs($cantidad - round($cantidad)) > 0.0005) {
+                    throw new Exception('La cantidad a finalizar debe ser entera para un producto con N° de serie.');
+                }
+                $numerosSerie = array_values(array_filter(
+                    array_map(fn($n) => trim((string)$n), $numerosSerie),
+                    fn($n) => $n !== ''
+                ));
+                if (count($numerosSerie) !== (int)round($cantidad)) {
+                    throw new Exception(
+                        'El producto terminado controla serie: debe ingresar exactamente '
+                        . (int)round($cantidad) . ' número(s) de serie.'
+                    );
+                }
+                $serieModel = new Serie();
+                foreach ($numerosSerie as $numero) {
+                    if ($serieModel->existe($numero)) {
+                        throw new Exception('El número de serie ' . $numero . ' ya existe en el sistema.');
+                    }
+                }
             }
 
             $checkProductos = $this->validarStockProductosOP($ordenId, $cantidad);
@@ -450,8 +583,10 @@ class OrdenProduccion extends Model
 
             $this->aplicarAvanceConfirmado([
                 'orden_id' => $ordenId,
-                'producto_id' => !empty($orden['producto_id']) ? (int)$orden['producto_id'] : null,
+                'producto_id' => $productoId,
                 'cantidad_producida' => $cantidad,
+                'lote_id' => $loteId,
+                'numeros_serie' => $numerosSerie,
             ]);
 
             $this->db->prepare("
@@ -736,7 +871,7 @@ class OrdenProduccion extends Model
     {
         $stmt = $this->db->prepare("
             SELECT op.*, COALESCE(p.nombre, op.producto_libre, 'Item libre') AS producto,
-                   p.precio_venta, u.nombre AS nombre_user,
+                   p.precio_venta, p.usa_serie, p.usa_lote, u.nombre AS nombre_user,
                    r.nombre AS receta, r.producto_id AS receta_producto_id
             FROM ordenes_produccion op
             LEFT JOIN productos p ON p.id = op.producto_id
@@ -856,6 +991,13 @@ class OrdenProduccion extends Model
         return (bool)$stmt->fetchColumn();
     }
 
+    public function productoUsaLote(int $productoId): bool
+    {
+        $stmt = $this->db->prepare("SELECT usa_lote FROM productos WHERE id = ?");
+        $stmt->execute([$productoId]);
+        return (bool)$stmt->fetchColumn();
+    }
+
     /**
      * Valida el stock de los productos que integran la receta para una
      * cantidad a producir. Devuelve el detalle de faltantes y el maximo
@@ -946,19 +1088,20 @@ class OrdenProduccion extends Model
         $faltantes = [];
         $items = [];
         $ok = 0;
-        error_log(print_r($receta, true));
         foreach ($receta as $item) {
             $necesario = (float)$item['cantidad'] * $cantidad; //cantidad a producir * cantidad de ese item que se necesita para producir 1 unidad del producto final, me da la cantidad total necesaria de ese item para producir la cantidad deseada del producto final
-            $disponible = $this->stockDisponibleCantidad($item['materia_prima_id']);
+            $disponibleTotal = !empty($item['usa_serie'])
+                ? (new Serie())->countDisponiblesMateriaPrima((int)$item['materia_prima_id'])
+                : $this->stockDisponibleCantidad($item['materia_prima_id']);
 
-            if ($disponible < $necesario) { //comprar lo disponible y mostrar lo faltante, o directamente mostrar que no hay stock suficiente para esa cantidad a producir?
+            if ($disponibleTotal < $necesario) { //comprar lo disponible y mostrar lo faltante, o directamente mostrar que no hay stock suficiente para esa cantidad a producir?
                 $faltantes[] = [
                     'materia_prima_id' => $item['materia_prima_id'],
                     'materia_prima' => $item['nombre'],
                     'unidad'        => $item['unidad_medida'] ?? '',
                     'necesario'     => $necesario,
-                    'disponible'    => $disponible,
-                    'faltante'      => $necesario - $disponible
+                    'disponible'    => $disponibleTotal,
+                    'faltante'      => $necesario - $disponibleTotal
                 ];
             } else {
                 $ok++;
@@ -969,10 +1112,17 @@ class OrdenProduccion extends Model
             $depositos = $this->stockPorDepositoMP((int)$item['materia_prima_id']);
             $faltanteSugerir = $necesario;
             foreach ($depositos as &$d) {
-                $disponible = max(0, (float)$d['stock']);
-                $sugerido = min($faltanteSugerir, $disponible);
+                $disponibleDeposito = max(0, (float)$d['stock']);
+                $sugerido = min($faltanteSugerir, $disponibleDeposito);
                 $d['sugerido'] = round($sugerido, 6);
                 $faltanteSugerir -= $sugerido;
+
+                if (!empty($item['usa_lote'])) {
+                    $d['lotes'] = (new Lote())->disponiblesMateriaPrima((int)$item['materia_prima_id'], (int)$d['id']);
+                }
+                if (!empty($item['usa_serie'])) {
+                    $d['series'] = (new Serie())->disponibles((int)$d['id'], null, (int)$item['materia_prima_id']);
+                }
             }
             unset($d);
             // Si no alcanza el stock, el faltante queda sugerido en el primer deposito
@@ -986,8 +1136,10 @@ class OrdenProduccion extends Model
                 'materia_prima'    => $item['nombre'],
                 'unidad'           => $item['unidad_medida'] ?? '',
                 'necesario'        => $necesario,
-                'disponible'       => $disponible,
+                'disponible'       => $disponibleTotal,
                 'presentacion'     => $item['presentacion'] ?? null,
+                'usa_serie'        => !empty($item['usa_serie']),
+                'usa_lote'         => !empty($item['usa_lote']),
                 'depositos'        => $depositos,
             ];
         }
@@ -1200,7 +1352,9 @@ class OrdenProduccion extends Model
         int $usuarioId,
         string $tipo,
         int $orden_id,
-        ?int $depositoId = null
+        ?int $depositoId = null,
+        ?int $loteId = null,
+        ?int $serieId = null
     ): void {
         try {
             if ($cantidad == 0) {
@@ -1208,14 +1362,15 @@ class OrdenProduccion extends Model
             }
 $this->db->prepare("
                 INSERT INTO movimientos_stock
-                (tipo, origen, producto_id, cantidad, deposito_id, lote_id, observaciones, usuario_id,referencia_id)
-                VALUES (?, 'OP', ?, ?, ?, ?, ?, ?, ?)
+                (tipo, origen, producto_id, cantidad, deposito_id, lote_id, serie_id, observaciones, usuario_id,referencia_id)
+                VALUES (?, 'OP', ?, ?, ?, ?, ?, ?, ?, ?)
             ")->execute([
                 $tipo,
                 $productoId,
                 $cantidad,
                 $depositoId,
-                null,
+                $loteId,
+                $serieId,
                 $motivo,
                 $usuarioId,
                 $orden_id
@@ -1227,6 +1382,77 @@ $this->db->prepare("
             throw $e;
         }
     }
+    /**
+     * Consume reservas vigentes de una MP conservando deposito, lote y serie.
+     * Si una reserva se consume parcialmente se divide en dos filas.
+     */
+    private function consumirReservasMateriaPrima(int $ordenId, int $mpId, float $cantidad): void
+    {
+        if ($cantidad <= 0.0000001) {
+            return;
+        }
+
+        $stmt = $this->db->prepare("
+            SELECT id, cantidad, deposito_id, lote_id, serie_id
+            FROM reservas_materia_prima
+            WHERE orden_produccion_id = ? AND materia_prima_id = ? AND estado = 'RESERVADO'
+            ORDER BY id ASC
+            FOR UPDATE
+        ");
+        $stmt->execute([$ordenId, $mpId]);
+        $reservas = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+        $fecha = defined('FECHA_ACTUAL') ? FECHA_ACTUAL : date('Y-m-d H:i:s');
+        $restante = $cantidad;
+        $consumirTodo = $this->db->prepare("
+            UPDATE reservas_materia_prima
+            SET estado = 'CONSUMIDO', procesado_at = ?
+            WHERE id = ?
+        ");
+        $consumirParcial = $this->db->prepare("
+            UPDATE reservas_materia_prima
+            SET cantidad = cantidad - ?, cantidad_asignada = cantidad_asignada - ?
+            WHERE id = ?
+        ");
+        $insertarConsumo = $this->db->prepare("
+            INSERT INTO reservas_materia_prima
+            (orden_produccion_id, materia_prima_id, deposito_id, lote_id, serie_id,
+             cantidad, cantidad_asignada, estado, procesado_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, 'CONSUMIDO', ?)
+        ");
+
+        foreach ($reservas as $reserva) {
+            if ($restante <= 0.0000001) break;
+
+            $disponible = (float)$reserva['cantidad'];
+            $tomar = min($disponible, $restante);
+            if ($tomar <= 0.0000001) continue;
+
+            if (abs($tomar - $disponible) <= 0.0000001) {
+                $consumirTodo->execute([$fecha, (int)$reserva['id']]);
+            } else {
+                $consumirParcial->execute([$tomar, $tomar, (int)$reserva['id']]);
+                $insertarConsumo->execute([
+                    $ordenId,
+                    $mpId,
+                    $reserva['deposito_id'],
+                    $reserva['lote_id'],
+                    $reserva['serie_id'],
+                    $tomar,
+                    $tomar,
+                    $fecha,
+                ]);
+            }
+
+            $restante -= $tomar;
+        }
+
+        if ($restante > 0.0000001) {
+            // Sin reserva suficiente: se registra el consumo sin trazabilidad.
+            $insertarConsumo->execute([$ordenId, $mpId, null, null, null, $restante, $restante, $fecha]);
+        }
+    }
+
     /**
      * Reservas vigentes de una MP agrupadas por deposito de origen.
      */
@@ -1349,6 +1575,22 @@ $this->db->prepare("
                 }
             }
 
+            // Las series reservadas y no consumidas vuelven a estar disponibles.
+            $stmt = $this->db->prepare("
+                SELECT DISTINCT serie_id
+                FROM reservas_materia_prima
+                WHERE orden_produccion_id = ? AND serie_id IS NOT NULL AND estado = 'RESERVADO'
+            ");
+            $stmt->execute([$id]);
+            $seriesReservadas = $stmt->fetchAll(PDO::FETCH_COLUMN);
+            foreach ($seriesReservadas as $serieId) {
+                $this->db->prepare("
+                    UPDATE series
+                    SET estado = 'DISPONIBLE', orden_produccion_id = NULL, updated_at = NOW()
+                    WHERE id = ? AND estado = 'CONSUMIDO'
+                ")->execute([(int)$serieId]);
+            }
+
             // Si la OP se cancela despues de producir una parte, el resto de la
             // ultima presentacion de lo consumido queda en MP sobrante.
             $this->registrarSobrantesAutomaticos($id);
@@ -1393,6 +1635,8 @@ $this->db->prepare("
         $productoId = !empty($avance['producto_id']) ? (int)$avance['producto_id'] : null;
         $cantidadProducida = (float)$avance['cantidad_producida'];
         $esLibre = $productoId === null;
+        $loteId = !empty($avance['lote_id']) ? (int)$avance['lote_id'] : null;
+        $numerosSerie = $avance['numeros_serie'] ?? [];
 
         $stmt = $this->db->prepare("SELECT receta_id, nota_pedido_id FROM ordenes_produccion WHERE id=?");
         $stmt->execute([$ordenId]);
@@ -1403,7 +1647,15 @@ $this->db->prepare("
         // Si la OP viene de una NP, el producto terminado queda reservado para
         // esa NP en el deposito "Deposito Productos Reservados (NP)". Un item
         // libre no genera stock de producto terminado: solo consume MP.
-        $depositoDestino = ($notaPedidoId && !$esLibre) ? (new Deposito())->ensureReservadoNp() : null;
+        // Los productos con lote/serie no usan la reserva automatica porque
+        // esa reserva no guarda trazabilidad; quedan en el deposito principal
+        // y el remito los toma con lote/serie.
+        $productoTrazable = $productoId
+            ? ($this->productoUsaSerie($productoId) || $this->productoUsaLote($productoId))
+            : false;
+        $depositoDestino = ($notaPedidoId && !$esLibre && !$productoTrazable)
+            ? (new Deposito())->ensureReservadoNp()
+            : null;
 
         $checkProductos = $this->validarStockProductosReceta((int)$recetaId, $cantidadProducida);
         if ($checkProductos['estado'] !== 'ok') {
@@ -1422,31 +1674,9 @@ $this->db->prepare("
             if ($cantidadMp <= 0) continue;
 
             try {
-                // Conservar el deposito de origen de cada reserva, repartiendo
-                // el consumo entre todas las fuentes de la MP.
-                $fuentes = $this->fuentesReservadas($ordenId, (int)$mp['materia_prima_id']);
-                $consumos = $this->distribuirCantidadFuentes($fuentes, $cantidadMp);
-                if (empty($consumos)) {
-                    $consumos = [['deposito_id' => null, 'cantidad' => $cantidadMp]];
-                }
-
-                foreach ($consumos as $consumo) {
-                    $depositoId = $consumo['deposito_id'];
-                    $cantidadConsumo = (float)$consumo['cantidad'];
-                    if ($cantidadConsumo <= 0) continue;
-
-                    $this->db->prepare("
-                        INSERT INTO reservas_materia_prima
-                        (orden_produccion_id, materia_prima_id, deposito_id, cantidad, estado, procesado_at)
-                        VALUES (?, ?, ?, ?, 'CONSUMIDO', ?)
-                    ")->execute([
-                        $ordenId,
-                        $mp['materia_prima_id'],
-                        $depositoId,
-                        $cantidadConsumo,
-                        defined('FECHA_ACTUAL') ? FECHA_ACTUAL : date('Y-m-d H:i:s')
-                    ]);
-                }
+                // Consume las reservas existentes conservando deposito, lote y
+                // serie. Si una reserva se consume parcialmente, se divide.
+                $this->consumirReservasMateriaPrima($ordenId, (int)$mp['materia_prima_id'], $cantidadMp);
                 error_log("Consumo MP OK - OP {$ordenId} - MP {$mp['materia_prima_id']} - {$cantidadMp}");
             } catch (Exception $e) {
                 error_log('Error al registrar consumo de MP en OP ' . $ordenId . ': ' . $e->getMessage());
@@ -1454,17 +1684,50 @@ $this->db->prepare("
         }
 
         if (!$esLibre) {
-            $this->ajustarProducto(
-                $productoId,
-                $cantidadProducida,
-                'Ingreso por produccion OP ID: ' . $ordenId,
-                (int)($_SESSION['user_id'] ?? 0),
-                'ENTRADA',
-                $ordenId,
-                $depositoDestino
-            );
+            $usuarioProduccion = (int)($_SESSION['user_id'] ?? 0);
+            $motivoProduccion = 'Ingreso por produccion OP ID: ' . $ordenId;
 
-            if ($notaPedidoId) {
+            if (!empty($numerosSerie)) {
+                $depositoSerieId = $depositoDestino ?: (new Deposito())->principalId();
+                $serieModel = new Serie();
+                foreach ($numerosSerie as $numero) {
+                    $serieId = $serieModel->create([
+                        'producto_id' => $productoId,
+                        'numero_serie' => $numero,
+                        'lote_id' => $loteId,
+                        'deposito_id' => $depositoSerieId,
+                        'estado' => 'DISPONIBLE',
+                        'orden_produccion_id' => $ordenId,
+                    ]);
+
+                    // Un movimiento por unidad para que el historial muestre
+                    // el numero de serie propio de cada pieza.
+                    $this->ajustarProducto(
+                        $productoId,
+                        1,
+                        $motivoProduccion,
+                        $usuarioProduccion,
+                        'ENTRADA',
+                        $ordenId,
+                        $depositoSerieId,
+                        $loteId,
+                        $serieId
+                    );
+                }
+            } else {
+                $this->ajustarProducto(
+                    $productoId,
+                    $cantidadProducida,
+                    $motivoProduccion,
+                    $usuarioProduccion,
+                    'ENTRADA',
+                    $ordenId,
+                    $depositoDestino,
+                    $loteId
+                );
+            }
+
+            if ($notaPedidoId && !$productoTrazable) {
                 (new Reservaproductonp())->registrarProduccion(
                     $notaPedidoId,
                     $productoId,
@@ -1493,9 +1756,10 @@ $this->db->prepare("
     private function consumirProductosComponentes(int $ordenId, int $recetaId, float $cantidadProducida): void
     {
         $stmt = $this->db->prepare("
-            SELECT producto_id, cantidad
-            FROM recetas_detalle
-            WHERE receta_id = ? AND producto_id IS NOT NULL
+            SELECT rd.producto_id, rd.cantidad, p.usa_serie, p.usa_lote
+            FROM recetas_detalle rd
+            JOIN productos p ON p.id = rd.producto_id
+            WHERE rd.receta_id = ? AND rd.producto_id IS NOT NULL
         ");
         $stmt->execute([$recetaId]);
         $productos = $stmt->fetchAll(PDO::FETCH_ASSOC);
@@ -1513,11 +1777,39 @@ $this->db->prepare("
                 continue;
             }
 
-            if ($this->productoUsaSerie($productoId)) {
+            $usaSerie = !empty($producto['usa_serie']);
+            $usaLote = !empty($producto['usa_lote']);
+
+            if ($usaSerie) {
                 if ($serieModel === null) {
                     $serieModel = new Serie();
                 }
-                $serieModel->consumirDisponibles($productoId, $cantidad, $ordenId);
+                $seriesConsumidas = $serieModel->consumirDisponibles($productoId, $cantidad, $ordenId);
+                if (!empty($seriesConsumidas)) {
+                    $stmtMovSerie = $this->db->prepare("
+                        INSERT INTO movimientos_stock
+                        (tipo, origen, referencia_id, producto_id, cantidad, deposito_id, lote_id, serie_id, observaciones, usuario_id)
+                        VALUES ('SALIDA', 'OP', ?, ?, 1, ?, ?, ?, ?, ?)
+                    ");
+                    foreach ($seriesConsumidas as $serieId) {
+                        $serie = $serieModel->find((int)$serieId);
+                        $stmtMovSerie->execute([
+                            $ordenId,
+                            $productoId,
+                            $serie['deposito_id'] ?? null,
+                            $serie['lote_id'] ?? null,
+                            (int)$serieId,
+                            'Consumo de producto componente con serie por produccion OP ID: ' . $ordenId,
+                            $usuarioId,
+                        ]);
+                    }
+                }
+                continue;
+            } elseif ($usaLote) {
+                // Producto componente controlado por lote: consumir FIFO por
+                // lote/deposito para no perder la trazabilidad.
+                $this->consumirLotesProductoFIFO($productoId, $cantidad, $ordenId, $usuarioId);
+                continue;
             }
 
             $this->db->prepare("
@@ -1534,7 +1826,72 @@ $this->db->prepare("
         }
     }
 
-    public function confirmaravance(int $id_avance):bool{
+    /**
+     * Consume lotes de un producto componente en orden FIFO, registrando un
+     * movimiento por lote/deposito. Se usa para productos con usa_lote.
+     */
+    private function consumirLotesProductoFIFO(int $productoId, float $cantidad, int $ordenId, ?int $usuarioId): void
+    {
+        $stmt = $this->db->prepare("
+            SELECT l.id,
+                   SUM(CASE WHEN m.tipo IN ('ENTRADA','AJUSTE') THEN m.cantidad
+                            WHEN m.tipo = 'SALIDA' THEN -m.cantidad END) AS stock
+            FROM lotes l
+            JOIN movimientos_stock m ON m.lote_id = l.id AND m.producto_id = ?
+            WHERE l.producto_id = ? AND l.activo = 1
+            GROUP BY l.id
+            HAVING stock > 0.0005
+            ORDER BY l.fecha_vencimiento IS NULL, l.fecha_vencimiento, l.id
+        ");
+        $stmt->execute([$productoId, $productoId]);
+        $lotes = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+        $stmtDeposito = $this->db->prepare("
+            SELECT deposito_id,
+                   SUM(CASE WHEN tipo IN ('ENTRADA','AJUSTE') THEN cantidad
+                            WHEN tipo = 'SALIDA' THEN -cantidad END) AS stock
+            FROM movimientos_stock
+            WHERE producto_id = ? AND lote_id = ?
+            GROUP BY deposito_id
+            HAVING stock > 0.0005
+            ORDER BY deposito_id
+        ");
+        $insertar = $this->db->prepare("
+            INSERT INTO movimientos_stock
+            (tipo, origen, referencia_id, producto_id, cantidad, deposito_id, lote_id, observaciones, usuario_id)
+            VALUES ('SALIDA', 'OP', ?, ?, ?, ?, ?, ?, ?)
+        ");
+
+        $restante = $cantidad;
+        foreach ($lotes as $lote) {
+            if ($restante <= 0.0000001) break;
+
+            $stmtDeposito->execute([$productoId, $lote['id']]);
+            foreach ($stmtDeposito->fetchAll(PDO::FETCH_ASSOC) as $deposito) {
+                if ($restante <= 0.0000001) break;
+
+                $tomar = min((float)$deposito['stock'], $restante);
+                if ($tomar <= 0.0000001) continue;
+
+                $insertar->execute([
+                    $ordenId,
+                    $productoId,
+                    $tomar,
+                    $deposito['deposito_id'],
+                    $lote['id'],
+                    'Consumo de producto componente con lote por produccion OP ID: ' . $ordenId,
+                    $usuarioId,
+                ]);
+                $restante -= $tomar;
+            }
+        }
+
+        if ($restante > 0.0000001) {
+            throw new Exception('No hay lotes suficientes del producto componente #' . $productoId . ' para produccion.');
+        }
+    }
+
+    public function confirmaravance(int $id_avance, array $numerosSerie = [], ?string $codigoLote = null):bool{
         try {
             $this->db->beginTransaction();
 
@@ -1568,6 +1925,47 @@ $this->db->prepare("
                 $_SESSION['error'] = 'La orden de produccion no existe.';
                 return false;
             }
+
+            $productoId = !empty($orden['producto_id']) ? (int)$orden['producto_id'] : null;
+            $usaSerie = $productoId ? $this->productoUsaSerie($productoId) : false;
+            $usaLote = $productoId ? $this->productoUsaLote($productoId) : false;
+            $loteId = null;
+
+            if ($usaLote) {
+                $codigo = trim((string)$codigoLote);
+                if ($codigo === '') {
+                    throw new Exception('El producto terminado controla lote: indique el código de lote.');
+                }
+                $loteId = (new Lote())->findOrCreate([
+                    'codigo_lote' => $codigo,
+                    'producto_id' => $productoId,
+                ]) ?: null;
+            }
+
+            if ($usaSerie) {
+                if (abs($cantidadAvance - round($cantidadAvance)) > 0.0005) {
+                    throw new Exception('La cantidad del avance debe ser entera para un producto con N° de serie.');
+                }
+                $numerosSerie = array_values(array_filter(
+                    array_map(fn($n) => trim((string)$n), $numerosSerie),
+                    fn($n) => $n !== ''
+                ));
+                if (count($numerosSerie) !== (int)round($cantidadAvance)) {
+                    throw new Exception(
+                        'El producto terminado controla serie: debe ingresar exactamente '
+                        . (int)round($cantidadAvance) . ' número(s) de serie.'
+                    );
+                }
+                $serieModel = new Serie();
+                foreach ($numerosSerie as $numero) {
+                    if ($serieModel->existe($numero)) {
+                        throw new Exception('El número de serie ' . $numero . ' ya existe en el sistema.');
+                    }
+                }
+            }
+
+            $filaAvance['lote_id'] = $loteId;
+            $filaAvance['numeros_serie'] = $numerosSerie;
 
             $checkProductos = $this->validarStockProductosOP($ordenId, $cantidadAvance);
             if ($checkProductos['estado'] !== 'ok') {

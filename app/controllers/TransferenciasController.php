@@ -4,6 +4,7 @@ require_once BASE_PATH . '/app/models/Transferencia.php';
 require_once BASE_PATH . '/app/models/Deposito.php';
 require_once BASE_PATH . '/app/models/Producto.php';
 require_once BASE_PATH . '/app/models/Materiaprima.php';
+require_once BASE_PATH . '/app/models/Serie.php';
 
 class TransferenciasController extends Controller
 {
@@ -58,6 +59,7 @@ class TransferenciasController extends Controller
             $tipos = $_POST['tipo'] ?? [];
             $cantidades = $_POST['cantidad'] ?? [];
             $lotes = $_POST['lote_id'] ?? [];
+            $seriesPost = $_POST['series'] ?? [];
             $productoIds = $_POST['producto_id'] ?? [];
             $mpIds = $_POST['materia_prima_id'] ?? [];
 
@@ -69,7 +71,10 @@ class TransferenciasController extends Controller
                     'producto_id' => !empty($productoIds[$index]) ? (int)$productoIds[$index] : null,
                     'materia_prima_id' => !empty($mpIds[$index]) ? (int)$mpIds[$index] : null,
                     'cantidad' => (float)$cantidad,
-                    'lote_id' => !empty($lotes[$index]) ? (int)$lotes[$index] : null
+                    'lote_id' => !empty($lotes[$index]) ? (int)$lotes[$index] : null,
+                    'series' => !empty($seriesPost[$index]) && is_array($seriesPost[$index])
+                        ? array_values(array_filter(array_map('intval', $seriesPost[$index])))
+                        : []
                 ];
             }
 
@@ -170,16 +175,19 @@ class TransferenciasController extends Controller
             $stock = $this->model->stockPorDeposito($depositoId, null, $id);
             $stockTotal = $this->model->stockTotal(null, $id);
             $lotes = $this->model->lotesDisponibles($depositoId, null, $id);
+            $series = (new Serie())->disponibles($depositoId, null, $id);
         } else {
             $stock = $this->model->stockPorDeposito($depositoId, $id, null);
             $stockTotal = $this->model->stockTotal($id, null);
             $lotes = $this->model->lotesDisponibles($depositoId, $id, null);
+            $series = (new Serie())->disponibles($depositoId, $id, null);
         }
 
         echo json_encode([
             'stock' => $stock,
             'stock_total' => $stockTotal,
-            'lotes' => $lotes
+            'lotes' => $lotes,
+            'series' => $series
         ]);
     }
 }

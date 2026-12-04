@@ -34,7 +34,7 @@ class Producto extends Model
             }
         }
         $stmt = $this->db->prepare("
-            SELECT p.id, p.nombre, p.sku, p.precio_venta,
+            SELECT p.id, p.nombre, p.sku, p.precio_venta, p.usa_serie, p.usa_lote,
                 COALESCE(SUM(
                     CASE
                         WHEN ms.tipo IN ('ENTRADA','AJUSTE') THEN ms.cantidad
@@ -44,7 +44,7 @@ class Producto extends Model
             FROM productos p
             LEFT JOIN movimientos_stock ms{$depositoFilter}
             WHERE p.activo = 1
-            GROUP BY p.id, p.nombre, p.sku, p.precio_venta
+            GROUP BY p.id, p.nombre, p.sku, p.precio_venta, p.usa_serie, p.usa_lote
             ORDER BY p.nombre
         ");
         $stmt->execute($params);
@@ -71,7 +71,7 @@ class Producto extends Model
             }
         }
         $stmt = $this->db->prepare("
-            SELECT p.id, p.nombre, p.sku, p.precio_venta, p.usa_serie,
+            SELECT p.id, p.nombre, p.sku, p.precio_venta, p.usa_serie, p.usa_lote,
                 GROUP_CONCAT(DISTINCT pc.codigo SEPARATOR ', ') AS codigos_barra,
                 COALESCE(SUM(
                     CASE
@@ -84,7 +84,7 @@ class Producto extends Model
             LEFT JOIN producto_codigos pc ON pc.producto_id = p.id
             WHERE p.activo = 1
               AND (p.nombre LIKE :q OR p.sku LIKE :q2 OR pc.codigo LIKE :q3)
-            GROUP BY p.id, p.nombre, p.sku, p.precio_venta, p.usa_serie
+            GROUP BY p.id, p.nombre, p.sku, p.precio_venta, p.usa_serie, p.usa_lote
             ORDER BY CASE WHEN COALESCE(SUM(CASE WHEN ms.tipo IN ('ENTRADA','AJUSTE') THEN ms.cantidad WHEN ms.tipo = 'SALIDA' THEN -ms.cantidad END),0) > 0 THEN 0 ELSE 1 END, p.nombre
             LIMIT 20
         ");
@@ -149,8 +149,8 @@ class Producto extends Model
         try {
             $stmt = $this->db->prepare(
             "INSERT INTO productos
-            (nombre, sku, descripcion, precio_venta, imagen, user_create, last_user_updated, unidad_medida, usa_serie)
-            VALUES (:nombre, :sku, :descripcion, :precio, :imagen, :user_create, :last_user_updated, :unidad_medida, :usa_serie)"
+            (nombre, sku, descripcion, precio_venta, imagen, user_create, last_user_updated, unidad_medida, usa_serie, usa_lote)
+            VALUES (:nombre, :sku, :descripcion, :precio, :imagen, :user_create, :last_user_updated, :unidad_medida, :usa_serie, :usa_lote)"
             );
 
             $stmt->execute([
@@ -162,7 +162,8 @@ class Producto extends Model
                 'user_create' => $_SESSION['user_id'],
                 'last_user_updated' => $_SESSION['user_id'],
                 'unidad_medida' => $data['unidad_medida'],
-                'usa_serie' => !empty($data['usa_serie']) ? 1 : 0
+                'usa_serie' => !empty($data['usa_serie']) ? 1 : 0,
+                'usa_lote' => !empty($data['usa_lote']) ? 1 : 0
             ]);
             $_SESSION['success'] = "Producto creado correctamente.";
             error_log('Producto creado con ID '.$this->db->lastInsertId().' y data: '.print_r($data, true).' - '.__FILE__.':'.__LINE__);
@@ -273,9 +274,9 @@ class Producto extends Model
             $insert = $this->db->prepare(
                 "INSERT INTO productos
                  (nombre, sku, descripcion, precio_venta, imagen, user_create, last_user_updated,
-                  unidad_medida, usa_serie, tipo, producto_base_id)
+                  unidad_medida, usa_serie, usa_lote, tipo, producto_base_id)
                  VALUES (:nombre, :sku, :descripcion, :precio, :imagen, :user_create, :last_user_updated,
-                  :unidad_medida, :usa_serie, 'PRESENTACION', :producto_base_id)"
+                  :unidad_medida, :usa_serie, :usa_lote, 'PRESENTACION', :producto_base_id)"
             );
             $insert->execute([
                 'nombre'            => $base['nombre'],
@@ -287,6 +288,7 @@ class Producto extends Model
                 'last_user_updated' => $_SESSION['user_id'] ?? 0,
                 'unidad_medida'     => $base['unidad_medida'],
                 'usa_serie'         => $base['usa_serie'],
+                'usa_lote'          => $base['usa_lote'] ?? 0,
                 'producto_base_id'  => $base['producto_base_id'] ?: $base['id'],
             ]);
             return (int)$this->db->lastInsertId();
@@ -313,6 +315,7 @@ class Producto extends Model
                         precio_venta = :precio,
                         unidad_medida = :unidad_medida,
                         usa_serie = :usa_serie,
+                        usa_lote = :usa_lote,
                         last_user_updated = :user_update";
 
             $params = [
@@ -323,6 +326,7 @@ class Producto extends Model
                 'precio' => $data['precio_venta'],
                 'unidad_medida' => $data['unidad_medida'],
                 'usa_serie' => !empty($data['usa_serie']) ? 1 : 0,
+                'usa_lote' => !empty($data['usa_lote']) ? 1 : 0,
                 'user_update' => $_SESSION['user_id']
             ];
 
@@ -672,7 +676,26 @@ class Producto extends Model
     public function search(string $q): array
     {
         $sql = "
-            SELECT p.id, p.nombre, p.sku, p.precio_venta, um.nombre AS nombre_medida
+            SELECT p.id, p.nombre, p.sku, p.precio_venta, p.usa_serie, p.usa_lote,
+                   um.nombre AS nombre_medida,
+                   (SELECT ocd.precio_unitario
+                    FROM ordenes_compra_detalle ocd
+                    JOIN ordenes_compra oc ON oc.id = ocd.orden_compra_id
+                    WHERE ocd.producto_id = p.id
+                      AND oc.estado IN ('APROBADA','RECIBIDA','PARCIAL')
+                    ORDER BY oc.created_at DESC, ocd.id DESC
+                    LIMIT 1) AS ultimo_precio_compra,
+                   (SELECT ocd.moneda
+                    FROM ordenes_compra_detalle ocd
+                    JOIN ordenes_compra oc ON oc.id = ocd.orden_compra_id
+                    WHERE ocd.producto_id = p.id
+                      AND oc.estado IN ('APROBADA','RECIBIDA','PARCIAL')
+                    ORDER BY oc.created_at DESC, ocd.id DESC
+                    LIMIT 1) AS ultimo_precio_moneda,
+                   (SELECT pc.precio_compra
+                    FROM productos_costos pc
+                    WHERE pc.producto_id = p.id
+                    LIMIT 1) AS costo_compra
             FROM productos p
             LEFT JOIN unidad_medida um ON um.id_medida = p.unidad_medida
             WHERE p.activo = 1

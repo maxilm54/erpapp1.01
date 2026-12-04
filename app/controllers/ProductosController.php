@@ -166,7 +166,8 @@ public function index(): void
                 'imagen' => $imagen,
                 'user_create' => $_SESSION['user_id'],
                 'unidad_medida' => (int)$_POST['unidad_medida'],
-                'usa_serie' => !empty($_POST['usa_serie']) ? 1 : 0
+                'usa_serie' => !empty($_POST['usa_serie']) ? 1 : 0,
+                'usa_lote' => !empty($_POST['usa_lote']) ? 1 : 0
             ], $imagen);
 
             foreach ($_POST['codigos'] as $i => $codigo) {

@@ -12,6 +12,11 @@
         <a href="<?= BASE_URL ?>/materiasprimas/import" class="btn btn-success">
             <i class="bi bi-upload"></i> Importar
         </a>
+        <?php if (Access::puede('materiasprimas.exportar')): ?>
+        <a href="<?= BASE_URL ?>/materiasprimas/exportar<?= !empty($inactivos) ? '?estado=inactivos' : '' ?>" class="btn btn-outline-success">
+            <i class="bi bi-file-earmark-excel"></i> Exportar XLSX
+        </a>
+        <?php endif; ?>
         <?php if (!empty($inactivos)): ?>
             <a href="<?= BASE_URL ?>/materiasprimas" class="btn btn-outline-primary">
                 <i class="bi bi-arrow-left"></i> Ver activas

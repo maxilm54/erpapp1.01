@@ -22,19 +22,25 @@ class StockController extends Controller
     public function productos()
     {
         $depositoId = !empty($_GET['deposito_id']) ? (int)$_GET['deposito_id'] : null;
-        $stock = $this->model->stockProductos($depositoId);
+        $buscar = trim((string)($_GET['q'] ?? ''));
+        $verTodos = ($_GET['ver_todos'] ?? '') === '1';
+        $stock = $this->model->stockProductos($depositoId, $buscar, $verTodos);
 
         $this->view('stock/productos', [
             'stock' => $stock,
             'depositos' => (new Deposito())->all(),
-            'deposito_id' => $depositoId
+            'deposito_id' => $depositoId,
+            'buscar' => $buscar,
+            'ver_todos' => $verTodos
         ]);
     }
 
     public function materiasprimas()
     {
         $depositoId = !empty($_GET['deposito_id']) ? (int)$_GET['deposito_id'] : null;
-        $stock = $this->model->stockMateriasPrimas($depositoId);
+        $buscar = trim((string)($_GET['q'] ?? ''));
+        $verTodos = ($_GET['ver_todos'] ?? '') === '1';
+        $stock = $this->model->stockMateriasPrimas($depositoId, $buscar, $verTodos);
         $depositoModel = new Deposito();
         $deposito = $depositoId ? $depositoModel->find($depositoId) : null;
 
@@ -42,7 +48,9 @@ class StockController extends Controller
             'stock' => $stock,
             'depositos' => $depositoModel->all(),
             'deposito_id' => $depositoId,
-            'deposito' => $deposito
+            'deposito' => $deposito,
+            'buscar' => $buscar,
+            'ver_todos' => $verTodos
         ]);
     }
 }

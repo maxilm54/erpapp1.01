@@ -336,25 +336,75 @@ function renderProductos(detalle) {
         const yaDevuelto = parseFloat(item.ya_devuelto || 0);
         const pendiente = parseFloat(item.pendiente_devolver || cantRemitida);
         const productoId = parseInt(item.producto_id, 10) || '';
+        const usaSerie = item.usa_serie == 1;
+        const usaLote = item.usa_lote == 1;
         const tr = document.createElement('tr');
+
+        let cantCell = '';
+        let descartaCell = '';
+        if (usaSerie) {
+            const seriesDisp = item.series || [];
+            let opciones = '';
+            seriesDisp.forEach(s => {
+                opciones += `<option value="${s.id}">${escapeHtml(s.numero_serie)}</option>`;
+            });
+            cantCell = `
+                <select multiple size="3" class="form-select form-select-sm series-select"
+                        data-producto="${productoId}" data-precio="${precio}"
+                        ${seriesDisp.length ? '' : 'disabled'}>
+                    ${opciones}
+                </select>
+                <input type="hidden" name="items[${productoId}][cantidad]"
+                       class="cantidad-input" value="0"
+                       data-precio="${precio}" data-producto="${productoId}">
+                <small class="text-muted">${seriesDisp.length ? 'Seleccione las series devueltas' : 'Sin series disponibles'}</small>
+            `;
+            descartaCell = `
+                <input type="number" class="form-control form-control-sm" value="0" readonly disabled>
+                <small class="text-muted">No aplica a artículos con serie</small>
+            `;
+        } else {
+            let loteSelect = '';
+            if (usaLote) {
+                let opcionesLote = '<option value="">Seleccione lote</option>';
+                (item.lotes || []).forEach(l => {
+                    opcionesLote += `<option value="${l.id}">${escapeHtml(l.codigo_lote)}`
+                        + (l.fecha_vencimiento ? ` - Venc. ${escapeHtml(l.fecha_vencimiento)}` : '')
+                        + `</option>`;
+                });
+                loteSelect = `<select name="items[${productoId}][lote_id]" class="form-select form-select-sm mb-1">
+                        ${opcionesLote}
+                    </select>`;
+            }
+            cantCell = `
+                ${loteSelect}
+                <input type="number" name="items[${productoId}][cantidad]"
+                       class="form-control form-control-sm cantidad-input"
+                       min="0" max="${pendiente}" step="0.01" value="0"
+                       data-precio="${precio}" data-producto="${productoId}"
+                       ${pendiente <= 0 ? 'disabled' : ''}>
+            `;
+            descartaCell = `
+                <input type="number" name="items[${productoId}][descarta]"
+                       class="form-control form-control-sm descarta-input"
+                       min="0" step="0.01" value="0" data-producto="${productoId}">
+            `;
+        }
+
         tr.innerHTML = `
             <td>
                 <input type="hidden" name="items[${productoId}][precio]" value="${precio}">
                 <input type="hidden" name="items[${productoId}][producto_id]" value="${productoId}">
                 ${escapeHtml(item.producto_nombre)}
                 <small class="text-muted">(Stock: ${stock})</small>
+                ${usaSerie ? ' <span class="badge bg-danger">SERIE</span>' : ''}
+                ${usaLote ? ' <span class="badge bg-info text-dark">LOTE</span>' : ''}
             </td>
             <td class="text-center">
                 ${cantRemitida.toFixed(2)}
                 ${yaDevuelto > 0 ? '<br><small class="text-danger">Ya devuelto: ' + yaDevuelto.toFixed(2) + '</small>' : ''}
             </td>
-            <td>
-                <input type="number" name="items[${productoId}][cantidad]"
-                       class="form-control form-control-sm cantidad-input"
-                       min="0" max="${pendiente}" step="0.01" value="0"
-                       data-precio="${precio}" data-producto="${productoId}"
-                       ${pendiente <= 0 ? 'disabled' : ''}>
-            </td>
+            <td>${cantCell}</td>
             <td>
                 <select name="items[${productoId}][condicion]" class="form-select form-select-sm condicion-input">
                     <option value="BUEN_ESTADO">Buen Estado</option>
@@ -369,11 +419,7 @@ function renderProductos(detalle) {
                        class="form-control form-control-sm reingresa-input"
                        min="0" step="0.01" value="0" data-producto="${productoId}" readonly>
             </td>
-            <td>
-                <input type="number" name="items[${productoId}][descarta]"
-                       class="form-control form-control-sm descarta-input"
-                       min="0" step="0.01" value="0" data-producto="${productoId}">
-            </td>
+            <td>${descartaCell}</td>
             <td class="text-end">$ ${precio.toFixed(2)}</td>
             <td class="text-end subtotal-cell" data-producto="${productoId}">$ 0,00</td>
         `;
@@ -393,6 +439,18 @@ function renderProductos(detalle) {
         });
     });
 
+    document.querySelectorAll('.series-select').forEach(select => {
+        select.addEventListener('change', function() {
+            const prod = this.dataset.producto;
+            const count = this.selectedOptions.length;
+            const qty = document.querySelector(`.cantidad-input[data-producto="${prod}"]`);
+            if (qty) qty.value = count;
+            const reingresa = document.querySelector(`.reingresa-input[data-producto="${prod}"]`);
+            if (reingresa) reingresa.value = count;
+            actualizarReembolso();
+        });
+    });
+
     document.querySelectorAll('.descarta-input').forEach(input => {
         input.addEventListener('input', function() {
             const prod = this.dataset.producto;
@@ -408,9 +466,11 @@ function renderProductos(detalle) {
             const cant = parseFloat(tr.querySelector('.cantidad-input').value) || 0;
             tr.querySelector('.reingresa-input').value = cant;
             const descartaEl = tr.querySelector('.descarta-input');
-            descartaEl.value = ['DANADO', 'INSERVIBLE'].includes(this.value) ? cant : 0;
-            descartaEl.setAttribute('max', cant);
-            descartaEl.classList.remove('is-invalid');
+            if (descartaEl) {
+                descartaEl.value = ['DANADO', 'INSERVIBLE'].includes(this.value) ? cant : 0;
+                descartaEl.setAttribute('max', cant);
+                descartaEl.classList.remove('is-invalid');
+            }
         });
     });
 }

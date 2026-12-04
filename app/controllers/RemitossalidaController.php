@@ -127,7 +127,31 @@ class RemitosSalidaController extends Controller
         $series = $serieModel->disponibles($depositoId, $productoId, $mpId);
         echo json_encode($series);
     }
-        public function pdf($id) // funcion para descargar los pdf remitados
+
+    /**
+     * AJAX: devuelve los lotes con stock en un deposito para un producto o MP.
+     */
+    public function lotesDisponibles(): void
+    {
+        header('Content-Type: application/json');
+        $depositoId = (int)($_GET['deposito_id'] ?? 0);
+        $productoId = !empty($_GET['producto_id']) ? (int)$_GET['producto_id'] : null;
+        $mpId = !empty($_GET['materia_prima_id']) ? (int)$_GET['materia_prima_id'] : null;
+
+        if ($depositoId <= 0 || ($productoId === null && $mpId === null)) {
+            echo json_encode([]);
+            return;
+        }
+
+        require_once BASE_PATH . '/app/models/Lote.php';
+        $loteModel = new Lote();
+        $lotes = $productoId !== null
+            ? $loteModel->disponiblesProducto($productoId, $depositoId)
+            : $loteModel->disponiblesMateriaPrima((int)$mpId, $depositoId);
+        echo json_encode($lotes);
+    }
+
+    public function pdf($id) // funcion para descargar los pdf remitados
     {
         validarId($id, BASE_URL . '/remitossalida');
         $remito = $this->model->find($id);
@@ -189,13 +213,20 @@ class RemitosSalidaController extends Controller
             error_log('POST recibido para crear Remito de Salida');
             try {
                 $hayProductos = !empty($_POST['items']);
+                $hayMateriasPrimas = false;
+                foreach (($_POST['items_mp'] ?? []) as $mpDatos) {
+                    if (is_array($mpDatos) && (($mpDatos['cantidad'] ?? 0) > 0 || !empty($mpDatos['series']))) {
+                        $hayMateriasPrimas = true;
+                        break;
+                    }
+                }
                 $hayLibres = false;
                 foreach (($_POST['items_manual'] ?? []) as $v) {
                     $cant = is_array($v) ? (float)($v['cantidad'] ?? 0) : (float)$v;
                     if ($cant > 0) { $hayLibres = true; break; }
                 }
-                if (!$hayProductos && !$hayLibres) { //si no hay items no puedo generar el remito
-                    throw new Exception('No hay productos para remitar');
+                if (!$hayProductos && !$hayMateriasPrimas && !$hayLibres) { //si no hay items no puedo generar el remito
+                    throw new Exception('No hay productos ni materias primas para remitar');
                 }
                 error_log('Creando Remito de Salida '.print_r($_POST['items'] ?? [], true).'-'.__FILE__.'-'.__LINE__); //se ascienta un log de los items a remitir
 
@@ -233,12 +264,40 @@ class RemitosSalidaController extends Controller
                     }
                 }
 
+                // Lineas de materias primas (config usar_venta_mp)
+                $itemsMpNormalizados = [];
+                foreach (($_POST['items_mp'] ?? []) as $mpId => $datos) {
+                    $itemNorm = [
+                        'cantidad' => 0.0,
+                        'deposito_id' => null,
+                        'lote_id' => null,
+                        'precio' => 0.0,
+                    ];
+                    if (is_array($datos)) {
+                        $itemNorm['cantidad'] = (float)($datos['cantidad'] ?? 0);
+                        $itemNorm['deposito_id'] = !empty($datos['deposito_id']) ? (int)$datos['deposito_id'] : null;
+                        $itemNorm['lote_id'] = !empty($datos['lote_id']) ? (int)$datos['lote_id'] : null;
+                        $itemNorm['precio'] = (float)($datos['precio'] ?? 0);
+                        if (!empty($datos['series']) && is_array($datos['series'])) {
+                            $series = array_values(array_unique(array_filter(array_map('intval', $datos['series']))));
+                            $itemNorm['series'] = $series;
+                            $itemNorm['cantidad'] = count($series);
+                        }
+                    } else {
+                        $itemNorm['cantidad'] = (float)$datos;
+                    }
+                    if ($itemNorm['cantidad'] > 0) {
+                        $itemsMpNormalizados[(int)$mpId] = $itemNorm;
+                    }
+                }
+
                 $id = $this->model->create(
                     (int)$notaPedidoId,
                     (int)$_SESSION['user_id'],
                     $itemsNormalizados,
                     $_POST['observaciones'] ?? null,
-                    $itemsManuales
+                    $itemsManuales,
+                    $itemsMpNormalizados
                 );
                 error_log('Remito de Salida creado con ID: ' . $id . ' - ' . __FILE__ . ':' . __LINE__);
 
@@ -372,10 +431,12 @@ class RemitosSalidaController extends Controller
     {
         $clientes = $this->cli->allactive();
         $productos = $this->getProductos();
+        $usarVentaMp = (new Configuracion())->activa('usar_venta_mp', false);
 
         $this->view('remitos_salida/form_manual', array_merge([
             'clientes' => $clientes,
             'productos' => $productos,
+            'usarVentaMp' => $usarVentaMp,
             'depositos' => (new Deposito())->allSeleccionables(false)
         ], (new ListaPrecio())->contextoFormulario()));
     }
@@ -425,8 +486,15 @@ class RemitosSalidaController extends Controller
                 }
             }
             $tieneManuales = !empty($itemsManuales) && count(array_filter($itemsManuales, fn($m) => $m && $this->decodeManualItem($m)['cantidad'] > 0)) > 0;
+            $tieneMateriasPrimas = false;
+            foreach (($_POST['items_mp'] ?? []) as $mpDatos) {
+                if (is_array($mpDatos) && (($mpDatos['cantidad'] ?? 0) > 0 || !empty($mpDatos['series']))) {
+                    $tieneMateriasPrimas = true;
+                    break;
+                }
+            }
 
-            if (!$tieneProductos && !$tieneManuales) {
+            if (!$tieneProductos && !$tieneMateriasPrimas && !$tieneManuales) {
                 throw new Exception('No hay items para remitar');
             }
 
@@ -439,6 +507,7 @@ class RemitosSalidaController extends Controller
                             'cantidad' => (float)($datos['cantidad'] ?? 0),
                             'precio' => (float)($datos['precio'] ?? 0),
                             'deposito_id' => !empty($datos['deposito_id']) ? (int)$datos['deposito_id'] : null,
+                            'lote_id' => !empty($datos['lote_id']) ? (int)$datos['lote_id'] : null,
                         ];
                         // Series seleccionadas (para productos con usa_serie)
                         if (!empty($datos['series']) && is_array($datos['series'])) {
@@ -458,6 +527,26 @@ class RemitosSalidaController extends Controller
                 $decoded = $this->decodeManualItem($item);
                 if ($decoded && $decoded['cantidad'] > 0) {
                     $itemsManualesDecodificados[] = $decoded;
+                }
+            }
+
+            // Lineas de materias primas (config usar_venta_mp)
+            $itemsMpNormalizados = [];
+            foreach (($_POST['items_mp'] ?? []) as $mpId => $datos) {
+                if (!is_array($datos)) continue;
+                $itemNorm = [
+                    'cantidad' => (float)($datos['cantidad'] ?? 0),
+                    'precio' => (float)($datos['precio'] ?? 0),
+                    'deposito_id' => !empty($datos['deposito_id']) ? (int)$datos['deposito_id'] : null,
+                    'lote_id' => !empty($datos['lote_id']) ? (int)$datos['lote_id'] : null,
+                ];
+                if (!empty($datos['series']) && is_array($datos['series'])) {
+                    $series = array_values(array_unique(array_filter(array_map('intval', $datos['series']))));
+                    $itemNorm['series'] = $series;
+                    $itemNorm['cantidad'] = count($series);
+                }
+                if ($itemNorm['cantidad'] > 0) {
+                    $itemsMpNormalizados[(int)$mpId] = $itemNorm;
                 }
             }
 
@@ -490,7 +579,8 @@ class RemitosSalidaController extends Controller
                 $itemsManualesDecodificados,
                 $clienteData,
                 $_POST['observaciones'] ?? null,
-                $this->listaPrecioManualDesdePost()
+                $this->listaPrecioManualDesdePost(),
+                $itemsMpNormalizados
             );
 
             $this->model->generarYGuardarPdf($id);
@@ -574,10 +664,24 @@ class RemitosSalidaController extends Controller
         header('Content-Type: application/json');
 
         $productoId = (int)($_GET['producto_id'] ?? 0);
+        $mpId = (int)($_GET['materia_prima_id'] ?? 0);
         $depositoId = (int)($_GET['deposito_id'] ?? 0);
 
-        if ($productoId <= 0) {
+        if ($productoId <= 0 && $mpId <= 0) {
             echo json_encode(['stock' => 0, 'stock_total' => 0]);
+            return;
+        }
+
+        if ($mpId > 0) {
+            if ($depositoId <= 0) {
+                $stock = $this->model->stockDisponibleMateriaPrima($mpId);
+                echo json_encode(['stock' => $stock, 'stock_total' => $stock]);
+                return;
+            }
+
+            $stock = $this->model->stockDisponibleMateriaPrimaPorDeposito($mpId, $depositoId);
+            $stockTotal = $this->model->stockDisponibleMateriaPrima($mpId);
+            echo json_encode(['stock' => $stock, 'stock_total' => $stockTotal]);
             return;
         }
 

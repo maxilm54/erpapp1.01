@@ -141,6 +141,7 @@ class IngresoMercaderia extends Model
                 ]);
 
                 // Si controla serie, crear registro individual en tabla series
+                $serieId = null;
                 if (!empty($item['usa_serie']) && !empty($item['numero_serie'])) {
                     require_once BASE_PATH . '/app/models/Serie.php';
                     $serieModel = new Serie();
@@ -148,7 +149,7 @@ class IngresoMercaderia extends Model
                     if ($serieModel->existe($item['numero_serie'])) {
                         throw new Exception('El número de serie '.$item['numero_serie'].' ya existe en el sistema.');
                     }
-                    $serieModel->create([
+                    $serieId = $serieModel->create([
                         'producto_id' => $prodId,
                         'materia_prima_id' => $mpId,
                         'numero_serie' => $item['numero_serie'],
@@ -162,14 +163,15 @@ class IngresoMercaderia extends Model
                 // Insertar movimiento de stock
                 $this->db->prepare(
                     "INSERT INTO movimientos_stock
-                     (tipo, origen, referencia_id, materia_prima_id, producto_id, deposito_id, lote_id, cantidad, motivo, usuario_id, observaciones)
-                     VALUES ('ENTRADA', 'OC', ?, ?, ?, ?, ?, ?, 'Ingreso mercadería', ?, 'Ingreso mercadería')"
+                     (tipo, origen, referencia_id, materia_prima_id, producto_id, deposito_id, lote_id, serie_id, cantidad, motivo, usuario_id, observaciones)
+                     VALUES ('ENTRADA', 'OC', ?, ?, ?, ?, ?, ?, ?, 'Ingreso mercadería', ?, 'Ingreso mercadería')"
                 )->execute([
                     $ingreso_id,
                     $mpId,
                     $prodId,
                     $item['deposito_id'] ?? null,
                     $item['lote_id'] ?? null,
+                    $serieId,
                     $cantidadStock,
                     $usuario_id
                 ]);

@@ -3,6 +3,8 @@ require_once BASE_PATH . '/app/core/Model.php';
 require_once BASE_PATH . '/app/models/Numerador.php';
 require_once BASE_PATH . '/app/models/Cuentacorrientecliente.php';
 require_once BASE_PATH . '/app/models/CajaBanco.php';
+require_once BASE_PATH . '/app/models/Lote.php';
+require_once BASE_PATH . '/app/models/Serie.php';
 require_once BASE_PATH . '/app/helpers/AsientoAutomatico.php';
 
 class Devolucion extends Model
@@ -83,6 +85,7 @@ class Devolucion extends Model
 
         $stmt = $this->db->prepare("
             SELECT rsd.*, rsd.cantidad AS CantRem, p.nombre AS producto_nombre,
+                   p.usa_serie, p.usa_lote,
                    (SELECT COALESCE(SUM(
                        CASE
                            WHEN tipo IN ('ENTRADA','AJUSTE') THEN cantidad
@@ -109,10 +112,37 @@ class Devolucion extends Model
             $devueltoMap[(int)$row['producto_id']] = (float)$row['ya_devuelto'];
         }
 
+        $stmtSeries = $this->db->prepare("
+            SELECT id, numero_serie, lote_id
+            FROM series
+            WHERE remito_salida_id = ? AND producto_id = ?
+              AND estado = 'REMITIDO' AND activo = 1
+            ORDER BY id
+        ");
+        $stmtLotes = $this->db->prepare("
+            SELECT DISTINCT l.id, l.codigo_lote, l.fecha_vencimiento
+            FROM movimientos_stock m
+            JOIN lotes l ON l.id = m.lote_id
+            WHERE m.origen = 'REMITO_SALIDA' AND m.referencia_id = ?
+              AND m.producto_id = ? AND m.tipo = 'SALIDA'
+            ORDER BY l.fecha_vencimiento, l.codigo_lote
+        ");
         foreach ($remito['detalle'] as &$item) {
             $pid = (int)$item['producto_id'];
             $item['ya_devuelto'] = $devueltoMap[$pid] ?? 0;
             $item['pendiente_devolver'] = (float)$item['CantRem'] - ($devueltoMap[$pid] ?? 0);
+
+            $item['series'] = [];
+            if (!empty($item['usa_serie'])) {
+                $stmtSeries->execute([$remitoId, $pid]);
+                $item['series'] = $stmtSeries->fetchAll(PDO::FETCH_ASSOC);
+            }
+
+            $item['lotes'] = [];
+            if (!empty($item['usa_lote']) && empty($item['usa_serie'])) {
+                $stmtLotes->execute([$remitoId, $pid]);
+                $item['lotes'] = $stmtLotes->fetchAll(PDO::FETCH_ASSOC);
+            }
         }
         unset($item);
 
@@ -204,6 +234,56 @@ class Devolucion extends Model
                     throw new Exception("La cantidad descarta no puede superar la cantidad reingresa para el producto #{$productoId}");
                 }
 
+                $stmtFlags = $this->db->prepare("SELECT usa_serie, usa_lote FROM productos WHERE id = ?");
+                $stmtFlags->execute([$productoId]);
+                $flagsProducto = $stmtFlags->fetch(PDO::FETCH_ASSOC) ?: [];
+                $usaSerie = !empty($flagsProducto['usa_serie']);
+                $usaLote = !empty($flagsProducto['usa_lote']);
+                $seriesItem = !empty($item['series']) && is_array($item['series'])
+                    ? array_values(array_unique(array_map('intval', $item['series'])))
+                    : [];
+
+                if ($usaSerie) {
+                    if ($cantidadDescarta > 0) {
+                        throw new Exception("Los artículos con N° de serie no admiten descarte en esta devolución: usá un ajuste posterior.");
+                    }
+                    if (count($seriesItem) !== (int)round($cantidadTotal)) {
+                        throw new Exception(
+                            "El producto #{$productoId} controla serie: seleccioná exactamente "
+                            . (int)round($cantidadTotal) . ' número(s) de serie.'
+                        );
+                    }
+
+                    $serieModel = new Serie();
+                    $loteSerie = null;
+                    $seriesData = [];
+                    foreach ($seriesItem as $serieId) {
+                        $serie = $serieModel->find((int)$serieId);
+                        if (!$serie
+                            || (int)$serie['producto_id'] !== $productoId
+                            || (int)$serie['remito_salida_id'] !== $remitoId
+                            || ($serie['estado'] ?? '') !== 'REMITIDO'
+                            || (int)($serie['activo'] ?? 0) !== 1) {
+                            throw new Exception("La serie #$serieId no pertenece al remito o no está disponible para devolución.");
+                        }
+                        if ($loteSerie === null && !empty($serie['lote_id'])) {
+                            $loteSerie = (int)$serie['lote_id'];
+                        }
+                        $seriesData[(int)$serieId] = $serie;
+                    }
+                    if ($loteSerie !== null) {
+                        $item['lote_id'] = $loteSerie;
+                    }
+                } elseif ($usaLote) {
+                    if (empty($item['lote_id'])) {
+                        throw new Exception("El producto #{$productoId} controla lote: seleccioná el lote devuelto.");
+                    }
+                    $lote = (new Lote())->find((int)$item['lote_id']);
+                    if (!$lote || (int)$lote['producto_id'] !== $productoId || (int)($lote['activo'] ?? 1) !== 1) {
+                        throw new Exception("El lote seleccionado no pertenece al producto #{$productoId}.");
+                    }
+                }
+
                 $this->db->prepare("
                     INSERT INTO devoluciones_detalle
                     (devolucion_id, producto_id, cantidad_total, cantidad_reingresa, cantidad_descarta, condicion, precio_unitario, observaciones)
@@ -218,17 +298,37 @@ class Devolucion extends Model
                 $totalDevolucion += $subtotal;
 
 if ($cantidadReingresa > 0) {
-                    $this->db->prepare("
-                        INSERT INTO movimientos_stock
-                        (tipo, origen, referencia_id, producto_id, cantidad, deposito_id, lote_id, motivo, observaciones, usuario_id)
-                        VALUES ('ENTRADA', 'DEVOLUCION', ?, ?, ?, ?, ?, 'Reingreso por devolución', ?, ?)
-                    ")->execute([
-                        $devolucionId, $productoId, $cantidadReingresa,
-                        $item['deposito_id'] ?? null,
-                        $item['lote_id'] ?? null,
-                        'Devolución #DEV-' . str_pad($numero, 6, '0', STR_PAD_LEFT),
-                        $usuarioId
-                    ]);
+                    if ($usaSerie && !empty($seriesData)) {
+                        // Un movimiento por serie para que el historial
+                        // muestre el numero propio en cada fila.
+                        $stmtMovSerie = $this->db->prepare("
+                            INSERT INTO movimientos_stock
+                            (tipo, origen, referencia_id, producto_id, cantidad, deposito_id, lote_id, serie_id, motivo, observaciones, usuario_id)
+                            VALUES ('ENTRADA', 'DEVOLUCION', ?, ?, 1, ?, ?, ?, 'Reingreso por devolución', ?, ?)
+                        ");
+                        foreach ($seriesData as $serieId => $serie) {
+                            $stmtMovSerie->execute([
+                                $devolucionId, $productoId,
+                                $item['deposito_id'] ?? null,
+                                $serie['lote_id'] ?? null,
+                                (int)$serieId,
+                                'Devolución #DEV-' . str_pad($numero, 6, '0', STR_PAD_LEFT),
+                                $usuarioId
+                            ]);
+                        }
+                    } else {
+                        $this->db->prepare("
+                            INSERT INTO movimientos_stock
+                            (tipo, origen, referencia_id, producto_id, cantidad, deposito_id, lote_id, motivo, observaciones, usuario_id)
+                            VALUES ('ENTRADA', 'DEVOLUCION', ?, ?, ?, ?, ?, 'Reingreso por devolución', ?, ?)
+                        ")->execute([
+                            $devolucionId, $productoId, $cantidadReingresa,
+                            $item['deposito_id'] ?? null,
+                            $item['lote_id'] ?? null,
+                            'Devolución #DEV-' . str_pad($numero, 6, '0', STR_PAD_LEFT),
+                            $usuarioId
+                        ]);
+                    }
                 }
 
                 if ($cantidadDescarta > 0) {
@@ -255,6 +355,14 @@ if ($cantidadReingresa > 0) {
                         'Descarte devolución #DEV-' . str_pad($numero, 6, '0', STR_PAD_LEFT),
                         $usuarioId
                     ]);
+                }
+
+                if ($usaSerie && !empty($seriesItem)) {
+                    $serieModel = new Serie();
+                    foreach ($seriesItem as $serieId) {
+                        $serieModel->marcarEnDevolucion((int)$serieId, $devolucionId);
+                        $serieModel->marcarDisponible((int)$serieId, $item['deposito_id'] ?? null);
+                    }
                 }
 
                 $cc->registrarCredito(
@@ -388,6 +496,17 @@ $this->db->prepare("
                     'Anulación devolución #DEV-' . str_pad($devolucion['numero'], 6, '0', STR_PAD_LEFT),
                     $clienteNombre
                 );
+            }
+
+            // Las series devueltas vuelven al estado REMITIDO del remito original.
+            $stmtSeriesDev = $this->db->prepare("SELECT id FROM series WHERE devolucion_id = ?");
+            $stmtSeriesDev->execute([$id]);
+            foreach ($stmtSeriesDev->fetchAll(PDO::FETCH_COLUMN) as $serieId) {
+                $this->db->prepare("
+                    UPDATE series
+                    SET estado = 'REMITIDO', activo = 1, deposito_id = NULL, updated_at = NOW()
+                    WHERE id = ?
+                ")->execute([(int)$serieId]);
             }
 
             foreach ($devolucion['reembolsos'] as $reembolso) {

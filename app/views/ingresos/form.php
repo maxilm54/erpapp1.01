@@ -52,6 +52,7 @@
             <?php $index = 0; foreach ($detalle as $item): ?>
             <?php
                 $esSerie = !empty($item['usa_serie']);
+                $esLote = !empty($item['usa_lote']);
                 $faltante = (float)$item['faltante'];
             ?>
             <?php if ($esSerie && $faltante > 0): ?>
@@ -63,6 +64,7 @@
                         <?= ($item['tipo'] ?? 'materia_prima') === 'producto' ? 'Producto' : 'M.Prima' ?>
                     </span>
                     <span class="badge bg-danger">SERIE</span>
+                    <?php if ($esLote): ?><span class="badge bg-info text-dark">LOTE</span><?php endif; ?>
                 </td>
                 <td><?= htmlspecialchars($item['nombre']) ?></td>
                 <td><?= htmlspecialchars($item['nombre_medida'] ?? '') ?></td>
@@ -75,10 +77,12 @@
                     <input type="hidden" name="producto_id[<?= (int)$index ?>]" value="<?= !empty($item['producto_id']) ? (int)$item['producto_id'] : '' ?>">
                     <input type="hidden" name="items[<?= e($index) ?>]" value="1">
                     <input type="hidden" name="usa_serie[<?= e($index) ?>]" value="1">
+                    <?php if ($esLote): ?><input type="hidden" name="usa_lote[<?= e($index) ?>]" value="1"><?php endif; ?>
                     <span class="badge bg-secondary">1 unidad</span>
                 </td>
                 <td>
-                    <input type="text" name="codigo_lote[<?= e($index) ?>]" class="form-control form-control-sm" placeholder="Lote (opcional)">
+                    <input type="text" name="codigo_lote[<?= e($index) ?>]" class="form-control form-control-sm"
+                           placeholder="<?= $esLote ? 'Lote obligatorio' : 'Lote (opcional)' ?>" <?= $esLote ? 'required' : '' ?>>
                 </td>
                 <td>
                     <input type="text" name="numero_serie[<?= e($index) ?>]" class="form-control form-control-sm"
@@ -96,6 +100,7 @@
                     <span class="badge bg-<?= ($item['tipo'] ?? 'materia_prima') === 'producto' ? 'info' : 'warning' ?>">
                         <?= ($item['tipo'] ?? 'materia_prima') === 'producto' ? 'Producto' : 'M.Prima' ?>
                     </span>
+                    <?php if ($esLote): ?><span class="badge bg-info text-dark">LOTE</span><?php endif; ?>
                 </td>
                 <td><?= htmlspecialchars($item['nombre']) ?></td>
                 <td><?= htmlspecialchars($item['nombre_medida'] ?? '') ?></td>
@@ -107,6 +112,7 @@
                         <input type="hidden" name="tipo[<?= (int)$index ?>]" value="<?= e($item['tipo'] ?? 'materia_prima') ?>">
                         <input type="hidden" name="materia_prima_id[<?= (int)$index ?>]" value="<?= !empty($item['materia_prima_id']) ? (int)$item['materia_prima_id'] : '' ?>">
                         <input type="hidden" name="producto_id[<?= (int)$index ?>]" value="<?= !empty($item['producto_id']) ? (int)$item['producto_id'] : '' ?>">
+                        <?php if ($esLote): ?><input type="hidden" name="usa_lote[<?= e($index) ?>]" value="1"><?php endif; ?>
                         <input type="number" name="items[<?= (int)$index ?>]" class="form-control" step="0.01" min="0"
                             max="<?= (float)$faltante ?>" value="<?= (float)$faltante ?>">
                     <?php else: ?>
@@ -115,7 +121,8 @@
                 </td>
                 <td>
                     <?php if ($faltante > 0): ?>
-                    <input type="text" name="codigo_lote[<?= e($index) ?>]" class="form-control" placeholder="Lote">
+                    <input type="text" name="codigo_lote[<?= e($index) ?>]" class="form-control"
+                           placeholder="<?= $esLote ? 'Lote obligatorio' : 'Lote (opcional)' ?>" <?= $esLote ? 'required' : '' ?>>
                     <?php endif; ?>
                 </td>
                 <td>

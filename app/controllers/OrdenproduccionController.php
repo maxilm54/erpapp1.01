@@ -83,8 +83,22 @@ class OrdenproduccionController extends Controller
             header('Location: ' . BASE_URL . '/ordenproduccion/show/' . $ordenId);
             exit;
         } catch (Exception $e) {
-            $_SESSION['error'] = $e->getMessage();
-            error_log('[Produccion NP pendiente] ' . $e->getMessage());
+            $mensaje = $e->getMessage();
+            error_log('[Produccion NP pendiente] ' . $mensaje);
+
+            // Si la receta usa lote/serie, la OP se crea desde el formulario
+            // manual para poder seleccionar las fuentes.
+            if (preg_match('/controla (serie|lote)|seleccioná exactamente|seleccioná un lote/i', $mensaje)) {
+                $_SESSION['warning'] = 'La receta controla lote o N° de serie: completá la OP para seleccionar las series/lotes. ' . $mensaje;
+                $destino = BASE_URL . '/ordenproduccion/create?nota_pedido_id=' . (int)$id;
+                if ($recetaId > 0) {
+                    $destino .= '&receta_id=' . (int)$recetaId;
+                }
+                header('Location: ' . $destino);
+                exit;
+            }
+
+            $_SESSION['error'] = $mensaje;
             header('Location: ' . BASE_URL . '/ordenproduccion/np-pendientes');
             exit;
         }
@@ -108,7 +122,10 @@ class OrdenproduccionController extends Controller
                     'f_entrega'   => $_POST['fecha_entrega'],
                     'observaciones' => $_POST['observaciones'],
                     'usuario_id'  => $_SESSION['user_id'],
-                    'deposito_items' => $_POST['deposito_items'] ?? []
+                    'deposito_items' => $_POST['deposito_items'] ?? [],
+                    'lote_items' => $_POST['lote_items'] ?? [],
+                    'series_items' => $_POST['series_items'] ?? [],
+                    'nota_pedido_id' => !empty($_POST['nota_pedido_id']) ? (int)$_POST['nota_pedido_id'] : null
                 ]);
 
                 $_SESSION['success'] = 'Orden de producción creada';
@@ -125,7 +142,9 @@ class OrdenproduccionController extends Controller
         
         $this->view('produccion/create', [ //muestro la generacion de la orden el form y las recetas elijo receta, cantidad, fecha y observaciones. Visualiza la alerta de stock o no dependiendo si hay stock o no y al faltante da la opcion de generar una oc.
             'recetas' => (new Receta())->all(), //metodo que trae todas las recetas
-            'productos' => (new Producto())->all() // metodo que trae los productos en la vista con ajax llama a check stock.
+            'productos' => (new Producto())->all(), // metodo que trae los productos en la vista con ajax llama a check stock.
+            'receta_preseleccionada' => (int)($_GET['receta_id'] ?? 0),
+            'nota_pedido_id' => (int)($_GET['nota_pedido_id'] ?? 0)
         ]);
     }
     public function addavance(int $id_avance){ //confirmo el avace de produccion, check en vista avance de produccuin, aqui es donde confirmo el stock en todos lados
@@ -137,7 +156,17 @@ class OrdenproduccionController extends Controller
             exit;
         }
 
-        $registro=$this->model->confirmaravance($id_avance); //id avance es el id en la tabla orden_produccion_detalle
+        $codigoLote = trim((string)($_POST['codigo_lote'] ?? ''));
+        $numerosSerie = [];
+        $rawSeries = trim((string)($_POST['numeros_serie'] ?? ''));
+        if ($rawSeries !== '') {
+            $numerosSerie = array_values(array_filter(array_map(
+                'trim',
+                preg_split('/\r\n|\r|\n|,/', $rawSeries)
+            ), fn($n) => $n !== ''));
+        }
+
+        $registro=$this->model->confirmaravance($id_avance, $numerosSerie, $codigoLote); //id avance es el id en la tabla orden_produccion_detalle
         if($registro===true){
             $_SESSION['success']="Registro de avance confirmado!";
             error_log("Confirmacion del registro de avance $id_avance. ".__FILE__.':'.__LINE__);
@@ -355,13 +384,24 @@ class OrdenproduccionController extends Controller
         $procesoId = (int)($_POST['proceso_id'] ?? 0);
         $cantidad = (float)str_replace(',', '.', (string)($_POST['cantidad'] ?? '0'));
         $observaciones = trim((string)($_POST['observaciones'] ?? ''));
+        $codigoLote = trim((string)($_POST['codigo_lote'] ?? ''));
+        $numerosSerie = [];
+        $rawSeries = trim((string)($_POST['numeros_serie'] ?? ''));
+        if ($rawSeries !== '') {
+            $numerosSerie = array_values(array_filter(array_map(
+                'trim',
+                preg_split('/\r\n|\r|\n|,/', $rawSeries)
+            ), fn($n) => $n !== ''));
+        }
 
         $ok = $this->model->finalizarPiezasProceso(
             (int)$id,
             $procesoId,
             $cantidad,
             (int)($_SESSION['user_id'] ?? 0),
-            $observaciones
+            $observaciones,
+            $numerosSerie,
+            $codigoLote
         );
         if ($ok) {
             $_SESSION['success'] = 'Piezas finalizadas y sumadas al stock de producto terminado.';
@@ -411,20 +451,49 @@ class OrdenproduccionController extends Controller
 
     public function checkStock() //este controlador se usa para el chequeo de stock via ajax y poder mostrar si hay stock para las distintas cantidads que se vayan eligiendo a producir
     {
-        header('Content-Type: application/json');
+        header('Content-Type: application/json; charset=utf-8');
+
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+            http_response_code(405);
+            echo json_encode(['estado' => 'error', 'mensaje' => 'Método no permitido.']);
+            return;
+        }
+
+        $token = $_POST['csrf_token'] ?? $_SERVER['HTTP_X_CSRF_TOKEN'] ?? '';
+        if (!Csrf::validate($token)) {
+            http_response_code(419);
+            echo json_encode(['estado' => 'error', 'mensaje' => 'Token CSRF inválido o vencido. Recargá la página.']);
+            return;
+        }
 
         $recetaId  = (int)($_POST['receta_id'] ?? 0);
         $cantidad  = (float)($_POST['cantidad'] ?? 0);
 
         if ($recetaId <= 0 || $cantidad <= 0) {
-            echo json_encode(['status' => 'none']);
+            echo json_encode([
+                'estado'    => 'none',
+                'faltantes' => [],
+                'items'     => [],
+                'productos' => [],
+            ]);
             return;
         }
 
-        $model = new OrdenProduccion();
-        $resultado = $model->chequearStockReceta($recetaId, $cantidad); // desde el modelo consulta la receta y calcula el stock de materias primas para el producto
-
-        echo json_encode($resultado);
+        try {
+            $model = new OrdenProduccion();
+            $resultado = $model->chequearStockReceta($recetaId, $cantidad); // desde el modelo consulta la receta y calcula el stock de materias primas para el producto
+            echo json_encode($resultado);
+        } catch (Throwable $e) {
+            error_log('[Produccion checkStock] ' . $e->getMessage());
+            http_response_code(500);
+            echo json_encode([
+                'estado'    => 'error',
+                'mensaje'   => 'No se pudo verificar el stock: ' . $e->getMessage(),
+                'faltantes' => [],
+                'items'     => [],
+                'productos' => [],
+            ]);
+        }
     }
     // realizar la metodologia del consumo o devolucion de mp en reservas
     

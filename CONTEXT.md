@@ -172,7 +172,7 @@ public function delete(int $id): bool {
 
 ## Mapa de Módulos
 
-### Controladores (32)
+### Controladores (42)
 
 | Controlador | Módulo | Descripción |
 |------------|--------|------------|
@@ -180,6 +180,8 @@ public function delete(int $id): bool {
 | HomeController | Home | Dashboard principal del tenant |
 | AdminController | Admin | Gestión global de tenants, usuarios, migraciones |
 | UsersController | Admin | CRUD de usuarios |
+| RolesController | Admin | Roles y permisos dinámicos por empresa |
+| ConfiguracionesController | Admin | Configuraciones de la empresa (venta de MP, recetas libres, listas, etc.) |
 | EmpresaController | Empresa | Info y configuración de la empresa (tenant) |
 | ClientesController | ABM | ABM de clientes |
 | ProveedoresController | ABM | ABM de proveedores |
@@ -189,10 +191,12 @@ public function delete(int $id): bool {
 | UnidadmedidaController | ABM | Unidades de medida |
 | NumeradoresController | Admin | Numeradores (número de remitos, etc.) |
 | PresupuestosController | Ventas | Presupuestos/cotizaciones |
-| NotaspedidoController | Ventas | Notas de pedido (ventas) |
+| ListaspreciosController | Ventas | Listas de precios de venta |
+| NotaspedidoController | Ventas | Notas de pedido (ventas), incluye edición en BORRADOR |
 | RemitossalidaController | Ventas | Remitos de salida (manuales y desde NP) |
 | DevolucionesController | Ventas | Devoluciones de remitos (stock, ctacte, caja, asientos, PDF, email) |
 | CobrosController | Finanzas | Cobros a clientes |
+| ChequesController | Finanzas | Cartera de cheques de terceros y vencimientos |
 | CtacteController | Finanzas | Cuenta corriente de clientes |
 | CuentacorrienteempresaController | Finanzas | Cuenta corriente de la empresa (ingresos/gastos + deuda por proveedor) |
 | PerfilController | Perfil | "Mi Perfil": ver/editar nombre, email y contraseña del usuario logueado |
@@ -207,39 +211,52 @@ public function delete(int $id): bool {
 | DepositosController | Stock | CRUD de depósitos (gestión de ubicaciones físicas) |
 | TransferenciasController | Stock | Transferencias de stock entre depósitos (salida→tránsito→recepción) |
 | LotesController | Stock | Listado central de lotes vencidos y próximos a vencer |
-| Producción | Producción | Órdenes de producción |
 | OrdenproduccionController | Producción | Órdenes de producción |
 | RecetasController | Producción | Recetas (BOM) de producción |
 | ContabilidadController | Contabilidad | Contabilidad (asientos, plan de cuentas, etc.) |
 | ImpuestosController | Impuestos | Impuestos (IVA) |
 | SdcompController | SDCOMP | Comprobantes internos (movimientos sin comprobante fiscal) |
+| AdjuntosController | Adjuntos | Descarga y gestión de adjuntos de documentos |
 | EmailController | Email | Envío de emails |
 
-### Modelos (41)
+### Modelos (56)
 
 | Modelo | Tabla | Conexión |
 |--------|-------|----------|
 | User | users | Master DB |
 | Tenant | tenants | Master DB |
 | AuditLog | audit_log | Master DB |
+| LoginAttempt | login_attempts | Master DB |
+| Tarea | tareas | Master DB |
+| Ctactetenant | ctacte_tenant | Master DB |
+| Notificacion | notificaciones | Master DB |
 | Cliente | clientes | Tenant |
 | Proveedor | proveedores | Tenant |
 | Producto | productos | Tenant |
 | Productocodigo | producto_codigos | Tenant |
 | Productocostos | productocostos | Tenant |
 | Materiaprima | materias_primas | Tenant |
+| Materiaprimaespecificacion | materias_primas_especificaciones | Tenant |
+| Adjunto | documentos_adjuntos | Tenant |
+| Campopersonalizado | campos_personalizados | Tenant |
+| Configuracion | configuraciones | Tenant |
 | Receta | recetas | Tenant |
 | Ordenproduccion | ordenes_produccion | Tenant |
 | Reservamateriaprima | reservas_materia_prima | Tenant |
+| Reservaproductonp | reservas_producto_np | Tenant |
 | Presupuesto | presupuestos | Tenant |
+| ListaPrecio | listas_precios | Tenant |
 | Notapedido | notas_pedido | Tenant |
 | Remitosalida | remitos_salida | Tenant |
 | Ordencompra | ordenes_compra | Tenant |
 | Ingresomercaderia | ingresos_mercaderia | Tenant |
+| Facturacompra | facturas_compra | Tenant |
+| Ordenpago | ordenes_pago | Tenant |
 | Stock | movimientos_stock | Tenant |
 | Ajustestock | ajustes_stock | Tenant |
 | Devolucion | devoluciones | Tenant |
 | Cobro | cobros | Tenant |
+| Cheque | cheques | Tenant |
 | Cuentacorrientecliente | cuentas_corriente_clientes | Tenant |
 | Cuentacorrienteempresa | cuentas_corrientes_empresa | Tenant |
 | Pago | pagos | Tenant |
@@ -252,6 +269,7 @@ public function delete(int $id): bool {
 | Sdcomp | movimientos_no_declarados | Tenant |
 | CreditoBancario | creditos_bancarios | Tenant |
 | Numerador | numeradores | Tenant |
+| Rol | roles | Tenant |
 | Categoriamaterial | categorias_mp | Tenant |
 | Unidadmedida | unidad_medida | Tenant |
 | EmailTemplate | email_templates | Tenant |
@@ -261,7 +279,6 @@ public function delete(int $id): bool {
 | **Lote** | **lotes** | **Tenant** |
 | **Transferencia** | **transferencias_depositos** | **Tenant** |
 | **Serie** | **series** | **Tenant** |
-| **Materiaprimaespecificacion** | **materias_primas_especificaciones** | **Tenant** |
 
 ## Flujo de Datos Clave
 
@@ -329,6 +346,7 @@ Receta (BOM) → Orden de Producción → Avances → Confirmación
 - Una **Nota de Pedido aprobada** se puede convertir en OP desde su vista (`notaspedido/generar-produccion`), solo si la empresa activa *Configuraciones → Producción desde Notas de Pedido* (`np_generar_produccion`, migración 044). Requiere que la NP tenga **un único producto activo** y que ese producto tenga **exactamente una receta activa**; si no, se muestra el motivo y no se genera. La OP queda vinculada con `ordenes_produccion.nota_pedido_id` (unique) y usa la misma reserva de MP de `OrdenProduccion::crear()`.
 - Al **aprobar una NP** se elige el camino: normal (remitado) o **procesar mediante receta en producción**. La elección se guarda en `notas_pedido.produccion_pendiente` (migración 046). Las NPs con producción pendiente aparecen en **Producción → NP pendientes de producir** (`/ordenproduccion/np-pendientes`), que crea la OP con `NotaPedido::crearOrdenProduccionDesdeNota($npId, $usuarioId, $recetaId)`. Si el producto tiene una sola receta activa se usa directo; si tiene varias se elige; si no tiene, se puede elegir una receta existente de otro producto (se usa **solo para esa OP**, no se reasigna) o crear una nueva con el producto preseleccionado (`/recetas/create?producto_id=X&volver=np-pendientes`). La cantidad de la OP es el **pendiente de remitir** de la NP. Al crear la OP se limpia `produccion_pendiente`.
 - El producto terminado de una OP con `nota_pedido_id` se guarda en el depósito **"Deposito Productos Reservados (NP)"** (`depositos.es_reservado_np = 1`, migración 045) y crea una reserva lógica en `reservas_producto_np` (origen `PRODUCCION`). Una NP aprobada también puede reservar stock manualmente desde su vista (`/notaspedido/reservar-productos`, origen `MANUAL`, movimientos `RESERVA_NP`). Al remitar la NP se consume **primero** la reserva (`Reservaproductonp::consumir`, `SALIDA` desde el depósito reservado) y la diferencia sale del depósito elegido/principal. `notaspedido/liberar-reservas` y la anulación de la NP devuelven el stock a su origen (movimientos `LIBERACION_NP`). El depósito reservado se oculta de `Deposito::allSeleccionables()` (ajustes, ingresos, transferencias y remitos manuales) y se crea/reactiva solo con `Deposito::ensureReservadoNp()`.
+- **Lote y N° de serie en producción (migraciones 055-059)**: si una MP de la receta tiene `usa_serie`, el alta de la OP exige seleccionar exactamente los N° de serie a reservar (`series_items[mpId][depositoId][]`); si tiene `usa_lote`, exige un lote por depósito de origen (`lote_items[mpId][depositoId]`). La reserva y los movimientos guardan `lote_id`/`serie_id`. Al finalizar piezas, el producto terminado con `usa_serie`/`usa_lote` pide los N° de serie o el código de lote y crea las series/lote correspondientes. El endpoint AJAX `POST /ordenproduccion/checkStock` (permiso `ordenproduccion.ver`, CSRF obligatorio) devuelve `estado`, faltantes de MP/productos y los depósitos con series/lotes disponibles para alimentar la vista.
 
 ### Stock (Event-sourcing)
 
@@ -339,7 +357,9 @@ Stock = SUM(CASE WHEN tipo IN ('ENTRADA','AJUSTE') THEN cantidad
 
 Orígenes: REMITO_SALIDA, NOTA_PEDIDO, ORDEN_COMPRA, INGRESO_MERCADERIA, AJUSTE, PRODUCCION, DEVOLUCION, TRANSFERENCIA, etc.
 
-Desde migración 016, cada movimiento puede asociarse a un **depósito** (`deposito_id`) y a un **lote** (`lote_id`) con vencimiento, permitiendo stock desglosado por ubicación física y trazabilidad por lote.
+Desde migración 016, cada movimiento puede asociarse a un **depósito** (`deposito_id`) y a un **lote** (`lote_id`) con vencimiento, permitiendo stock desglosado por ubicación física y trazabilidad por lote. La 059 agregó `movimientos_stock.serie_id` para identificar la serie puntual en el historial.
+
+**Vistas de stock** (`/stock/productos` y `/stock/materiasprimas`): `StockController` recibe `deposito_id`, `q` y `ver_todos`; `Stock::stockProductos($depositoId, $buscar, $verTodos)` y `Stock::stockMateriasPrimas(...)` filtran por SKU/nombre y, por defecto, solo devuelven ítems con stock (`stock > 0` en productos; `stock + stockreserva > 0` en MP). El filtro **Ver todos** (`?ver_todos=1`) incluye los que están en cero. El criterio y la búsqueda se conservan al cambiar de depósito.
 
 ### Transferencias entre Depósitos
 
@@ -458,6 +478,21 @@ La anulación revierte según el estado: si está en tránsito devuelve al orige
     - **Stock al inactivar**: si hay stock y no se confirmó, devuelve `requiere_confirmacion` y **no toca nada**. Al confirmar, por cada `(deposito_id, lote_id)` con saldo distinto de 0 inserta un movimiento que lo lleva a 0 (`SALIDA` si el saldo es positivo, `ENTRADA` si es negativo) con `origen = AJUSTE_STOCK` y `motivo` obligatorio, y pasa las `series` en estado `DISPONIBLE` a `BAJA`. Los movimientos con `deposito_id NULL` se liquidan imputándolos al depósito principal, así el total queda en 0.
     - **Buscadores del ABM** (`Producto::listadoAbm()` / `MateriaPrima::listadoAbm()` con `?q=` y form GET con `action` explícito): buscan por nombre, SKU, descripción (en MP: categoría u observaciones de la ficha técnica), precio (`CAST(... AS CHAR) LIKE`, tolera `1.500,50`) y códigos de barra. `all()` sigue devolviendo solo activos y la usan los formularios de presupuestos/NP/remitos/OC, así que un producto inactivo no se puede elegir en documentos nuevos.
     - **Listado de inactivos y reactivación**: el botón "Inactivos" (`?estado=inactivos`, que se conserva al buscar con un hidden `estado`) lista las bajas con `listadoAbm($q, true)` y muestra el botón Reactivar (`/productos/reactivar/{id}`, `/materiasprimas/reactivar/{id}`, POST + CSRF). `reactivar()` solo vuelve `activo = 1`: **no repone stock** (el ajuste a 0 ya se registró) ni reactiva las series pasadas a `BAJA`.
+
+27. **Venta de materias primas (migración 060)**: se activa desde **Configuraciones → Venta de materias primas** con `usar_venta_mp` (default `0`) y `venta_mp_ganancia_pct` (default `0`). Con la clave activa, presupuestos, notas de pedido y remitos aceptan materias primas además de productos.
+    - La migración agrega `materia_prima_id` nullable + índice + FK (`ON DELETE SET NULL`) en `presupuestos_detalle`, `notas_pedido_detalle` y `remitos_salida_detalle`. Cada línea apunta a un producto **o** a una MP; las líneas libres siguen usando `producto_id NULL` + `descripcion`.
+    - `MateriaPrima::allParaVenta()` alimenta los selectores y `MateriaPrima::search()` devuelve `ultimo_precio_compra` (convertido a unidad de stock) y `ultimo_precio_moneda`. El precio sugerido es `último_precio_compra × (1 + venta_mp_ganancia_pct/100)`; si no hay compras registradas usa `precio_actual`.
+    - La aprobación de un presupuesto copia las líneas de MP a la NP automática (`materia_prima_id` incluido). La NP manual y el remito manual permiten buscar/agregar MP; el remito descuenta stock con `movimientos_stock.materia_prima_id` respetando lote/serie, y las líneas libres no descuentan stock. Los modelos rechazan `items_mp` si la configuración está apagada.
+    - Al seleccionar un producto o MP en una **OC** se autocompleta el precio y la moneda de la última compra registrada; el usuario puede modificarlos.
+
+28. **Edición de Notas de Pedido en BORRADOR**: `NotaspedidoController::edit/update` y `NotaPedido::update()` permiten editar una NP **solo** mientras `estado = 'BORRADOR'`, tanto si es manual como si viene de la aprobación de un presupuesto. Los botones **Editar NP** aparecen en el listado y en la vista de la NP.
+    - Se reutiliza `notas_pedido/form.php` con los datos precargados (cliente, fecha, observaciones, productos, MP, líneas libres, campos personalizados y adjuntos). `update()` reemplaza el detalle dentro de una transacción y vuelve a resolver nomenclador/productos libres.
+    - Si la NP viene de un presupuesto se conserva `presupuesto_id` y la `lista_precio_id` heredada, y el cliente queda bloqueado para no romper el vínculo. En una NP manual se mantiene el selector de lista de precios.
+    - Al guardar se regeneran el PDF y los campos personalizados; no se toca `estado`, `produccion_pendiente` ni las reservas (una NP en borrador todavía no las tiene).
+
+29. **Buscador y filtro de stock**: `/stock/productos` y `/stock/materiasprimas` reciben `deposito_id`, `q` y `ver_todos`. `Stock::stockProductos($depositoId, $buscar, $verTodos)` y `Stock::stockMateriasPrimas(...)` filtran por SKU/nombre y por defecto muestran **solo ítems con stock** (productos: `stock > 0`; MP: `stock + stockreserva > 0`). El filtro **Ver todos** (`?ver_todos=1`) incluye los que están en cero. El formulario GET lleva `action` explícito para no perder `q`/`ver_todos` al cambiar de depósito.
+
+30. **Trazabilidad de lote y N° de serie (migraciones 055-059)**: `productos.usa_lote` y `materias_primas.usa_lote` habilitan el manejo por lote; `usa_serie` se mantiene para unidad individual. Las compras crean lote/serie; remitos y devoluciones validan la serie/lote; ajustes resuelven el lote y bloquean artículos con serie; transferencias mueven las series con `series.transferencia_id`; producción reserva/consume MP por `lote_id`/`serie_id` y crea las series del producto terminado al finalizar piezas; `movimientos_stock.serie_id` permite mostrar la serie puntual en el historial. Consultar `AGENTS.md` para el detalle por flujo.
 
 ## Cómo Agregar un Módulo Nuevo
 

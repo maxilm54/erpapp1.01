@@ -134,6 +134,64 @@ class Lote extends Model
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
     }
 
+    /**
+     * Lotes de un producto con stock disponible en un deposito.
+     */
+    public function disponiblesProducto(int $productoId, int $depositoId): array
+    {
+        return array_values(array_filter(
+            $this->searchByProducto($productoId, $depositoId),
+            fn($l) => (float)($l['stock_actual'] ?? 0) > 0.0005
+        ));
+    }
+
+    /**
+     * Lotes de una materia prima con stock disponible en un deposito.
+     */
+    public function disponiblesMateriaPrima(int $materiaPrimaId, int $depositoId): array
+    {
+        return array_values(array_filter(
+            $this->searchByMateriaPrima($materiaPrimaId, $depositoId),
+            fn($l) => (float)($l['stock_actual'] ?? 0) > 0.0005
+        ));
+    }
+
+    /**
+     * Stock de un producto en un lote y deposito concretos.
+     */
+    public function stockProductoPorLote(int $productoId, int $loteId, int $depositoId): float
+    {
+        $stmt = $this->db->prepare("
+            SELECT COALESCE(SUM(
+                CASE WHEN tipo IN ('ENTRADA','AJUSTE') THEN cantidad
+                     WHEN tipo = 'SALIDA' THEN -cantidad END
+            ), 0)
+            FROM movimientos_stock
+            WHERE producto_id = ? AND lote_id = ?
+              AND (deposito_id = ? OR deposito_id IS NULL)
+        ");
+        $stmt->execute([$productoId, $loteId, $depositoId]);
+        return (float)$stmt->fetchColumn();
+    }
+
+    /**
+     * Stock de una materia prima en un lote y deposito concretos.
+     */
+    public function stockMateriaPrimaPorLote(int $materiaPrimaId, int $loteId, int $depositoId): float
+    {
+        $stmt = $this->db->prepare("
+            SELECT COALESCE(SUM(
+                CASE WHEN tipo IN ('ENTRADA','AJUSTE') THEN cantidad
+                     WHEN tipo = 'SALIDA' THEN -cantidad END
+            ), 0)
+            FROM movimientos_stock
+            WHERE materia_prima_id = ? AND lote_id = ?
+              AND (deposito_id = ? OR deposito_id IS NULL)
+        ");
+        $stmt->execute([$materiaPrimaId, $loteId, $depositoId]);
+        return (float)$stmt->fetchColumn();
+    }
+
     public function buscar(string $q): array
     {
         if (strlen($q) < 2) return [];

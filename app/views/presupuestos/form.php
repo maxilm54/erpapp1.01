@@ -95,6 +95,27 @@ $action = $isEdit
             </div>
         </div>
 
+        <?php if (!empty($usarVentaMp)): ?>
+        <div class="row g-2 align-items-end mt-2">
+            <div class="col-md-10">
+                <label class="form-label">Materia prima</label>
+                <input
+                    type="text"
+                    id="mp_buscar"
+                    class="form-control"
+                    placeholder="Buscar materia prima..."
+                    autocomplete="off"
+                >
+                <div id="resultado_mps" class="list-group position-absolute w-100 d-none" style="z-index: 1000;"></div>
+            </div>
+            <div class="col-md-2">
+                <button type="button" id="btn_agregar_mp" class="btn btn-outline-success w-100" disabled>
+                    +
+                </button>
+            </div>
+        </div>
+        <?php endif; ?>
+
         <!-- Producto libre (no existe en la base) -->
         <div class="card border-info mt-3">
             <div class="card-header bg-info-subtle py-2">
@@ -164,11 +185,14 @@ $action = $isEdit
                         <?php 
                             $stepCantidad = esUnidadEntera($item['nombre_medida']) ? '1' : '0.01';
                         ?>
-                        <tr>
+                        <tr id="<?= !empty($item['materia_prima_id']) ? 'mp-' . (int)$item['materia_prima_id'] : '' ?>">
                             <td>
                                 <?= htmlspecialchars($item['nombre']) ?>
                                 <?php if (!empty($item['producto_id'])): ?>
                                     <input type="hidden" name="items[<?= e($idx) ?>][producto_id]" value="<?= (int)$item['producto_id'] ?>">
+                                <?php elseif (!empty($item['materia_prima_id'])): ?>
+                                    <span class="badge bg-info text-dark">Materia prima</span>
+                                    <input type="hidden" name="items_mp[<?= (int)$item['materia_prima_id'] ?>][materia_prima_id]" value="<?= (int)$item['materia_prima_id'] ?>">
                                 <?php else: ?>
                                     <span class="badge bg-info">Libre</span>
                                     <?php if (!empty($item['receta_id'])): ?>
@@ -182,10 +206,11 @@ $action = $isEdit
                                 <?php endif; ?>
                             </td>
                             <td>
-                                <input type="number" step="<?= e($stepCantidad) ?>" min="<?= e($stepCantidad) ?>" name="items[<?= e($idx) ?>][cantidad]" value="<?= (float)$item['cantidad'] ?>" class="form-control" required>
+                                <?php $prefijoItem = !empty($item['materia_prima_id']) ? 'items_mp[' . (int)$item['materia_prima_id'] . ']' : 'items[' . e($idx) . ']'; ?>
+                                <input type="number" step="<?= e($stepCantidad) ?>" min="<?= e($stepCantidad) ?>" name="<?= e($prefijoItem) ?>[cantidad]" value="<?= (float)$item['cantidad'] ?>" class="form-control" required>
                             </td>
                             <td>
-                                <input type="number" step="0.01" name="items[<?= e($idx) ?>][precio]" value="<?= (float)$item['precio'] ?>" class="form-control" required
+                                <input type="number" step="0.01" name="<?= e($prefijoItem) ?>[precio]" value="<?= (float)$item['precio'] ?>" class="form-control" required
                                        <?= !empty($item['producto_id']) ? 'data-producto-id="' . (int)$item['producto_id'] . '"' : '' ?>>
                             </td>
                             <td class="text-center">
@@ -236,6 +261,7 @@ const NOMENCLADORES = <?= json_encode(
 , JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
 const USAR_NOMENCLADOR = <?= json_encode($usarNomenclador ?? true) ?>;
 const PRECIOS_LISTAS = <?= json_encode($preciosPorLista ?? [], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+const MATERIAS_PRIMAS = <?= json_encode($materiasPrimas ?? [], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
 </script>
 <script>
 let productoSeleccionado = null;
@@ -456,4 +482,95 @@ document.getElementById('btn_agregar_libre').addEventListener('click', function 
     document.getElementById('libre_nomenclador').checked = false;
     document.getElementById('libre_nomenclador').disabled = !nomencladorCliente();
 });
+
+// 🧱 Materias primas (config usar_venta_mp)
+let mpSeleccionada = null;
+const inputBuscarMp = document.getElementById('mp_buscar');
+const resultadosMp = document.getElementById('resultado_mps');
+const btnAgregarMp = document.getElementById('btn_agregar_mp');
+
+if (inputBuscarMp) {
+    inputBuscarMp.addEventListener('input', function () {
+        const q = this.value.toLowerCase().trim();
+        resultadosMp.innerHTML = '';
+        mpSeleccionada = null;
+        btnAgregarMp.disabled = true;
+
+        if (q.length < 2) {
+            resultadosMp.classList.add('d-none');
+            return;
+        }
+
+        const filtradas = MATERIAS_PRIMAS.filter(function (mp) {
+            return (mp.nombre || '').toLowerCase().includes(q)
+                || (mp.sku || '').toLowerCase().includes(q);
+        }).slice(0, 20);
+
+        if (!filtradas.length) {
+            resultadosMp.classList.add('d-none');
+            return;
+        }
+
+        filtradas.forEach(function (mp) {
+            const item = document.createElement('button');
+            item.type = 'button';
+            item.className = 'list-group-item list-group-item-action';
+            item.textContent = mp.nombre + (mp.sku ? ' (SKU: ' + mp.sku + ')' : '')
+                + ' — Stock: ' + (parseFloat(mp.stock || 0)).toFixed(2);
+            item.onclick = function () {
+                inputBuscarMp.value = mp.nombre;
+                mpSeleccionada = mp;
+                resultadosMp.classList.add('d-none');
+                btnAgregarMp.disabled = false;
+            };
+            resultadosMp.appendChild(item);
+        });
+
+        resultadosMp.classList.remove('d-none');
+    });
+
+    btnAgregarMp.addEventListener('click', function () {
+        if (!mpSeleccionada) return;
+        agregarLineaMp(mpSeleccionada);
+        mpSeleccionada = null;
+        inputBuscarMp.value = '';
+        btnAgregarMp.disabled = true;
+    });
+}
+
+function agregarLineaMp(mp) {
+    const id = parseInt(mp.id, 10) || 0;
+    if (id <= 0) return;
+    if (document.getElementById('mp-' + id)) {
+        Swal.fire('Materia prima ya agregada', 'La materia prima ya está en el detalle.', 'info');
+        return;
+    }
+
+    const unidad = (mp.nombre_unidad || mp.nombre_medida || '').toLowerCase();
+    const esUnidadEntera = ['u', 'un', 'unidad', 'unidades'].includes(unidad);
+    const step = esUnidadEntera ? '1' : '0.01';
+    const precio = parseFloat(mp.precio_venta_mp ?? mp.precio_actual ?? 0) || 0;
+
+    const tbody = tablaDetalle;
+    if (!tbody) return;
+    const tr = document.createElement('tr');
+    tr.id = 'mp-' + id;
+    tr.innerHTML = `
+        <td>
+            ${escapeHtml(mp.nombre)} <span class="badge bg-info text-dark">Materia prima</span>
+            <input type="hidden" name="items_mp[${id}][materia_prima_id]" value="${id}">
+        </td>
+        <td>
+            <input type="number" step="${step}" min="${step}" name="items_mp[${id}][cantidad]" class="form-control" required>
+        </td>
+        <td>
+            <input type="number" step="0.01" min="0" name="items_mp[${id}][precio]" value="${precio}" class="form-control" required>
+        </td>
+        <td class="text-center">
+            <button type="button" class="btn btn-danger btn-sm">&times;</button>
+        </td>
+    `;
+    tr.querySelector('button').onclick = function () { tr.remove(); };
+    tbody.appendChild(tr);
+}
 </script>

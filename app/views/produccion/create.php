@@ -2,6 +2,7 @@
 
 <form method="post" id="formOrdenProduccion">
     <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(Csrf::generate()) ?>">
+    <input type="hidden" name="nota_pedido_id" value="<?= (int)($nota_pedido_id ?? 0) ?>">
     <label class="mt-3">Receta</label>
     <div class="d-flex align-items-center gap-2 w-50">
         <select id="receta_id" name="receta_id" class="form-control" required>
@@ -11,6 +12,7 @@
                     data-producto="<?= htmlspecialchars($r['producto']) ?>"
                     data-producto-id="<?= (int)$r['producto_id'] ?>"
                     data-obs="<?= htmlspecialchars($r['proceso_fabrica']) ?>"
+                    <?= ((int)($receta_preseleccionada ?? 0) === (int)$r['id']) ? 'selected' : '' ?>
                 >
                     Receta #<?= (int)$r['id'] ?> - <?= htmlspecialchars($r['producto']) ?> (<?= htmlspecialchars($r['nombre']) ?>)
                 </option>
@@ -190,16 +192,55 @@ function renderDepositos(items) {
             const stock = parseFloat(d.stock) || 0;
             const sugerido = parseFloat(d.sugerido) || 0;
             const badgeSobrante = d.es_sobrante ? ' <span class="badge bg-info text-dark">sobrante</span>' : '';
+
+            let control = '';
+            if (it.usa_serie) {
+                const series = d.series || [];
+                let opciones = '';
+                series.forEach(function (s) {
+                    opciones += '<option value="' + s.id + '">'
+                        + escaparHtml(s.numero_serie)
+                        + (s.codigo_lote ? ' (Lote: ' + escaparHtml(s.codigo_lote) + ')' : '')
+                        + '</option>';
+                });
+                control = '<small class="text-muted d-block">N° de serie a consumir</small>'
+                    + '<select multiple size="3" class="form-select form-select-sm series-select-mp" '
+                    + 'name="series_items[' + mpId + '][' + d.id + '][]" '
+                    + 'data-mp="' + mpId + '" data-dep="' + d.id + '" style="min-width:190px;">'
+                    + opciones + '</select>'
+                    + '<input type="number" step="0.001" min="0" readonly class="form-control form-control-sm fuente-input mt-1"'
+                    + ' name="deposito_items[' + mpId + '][' + d.id + ']" value="0"'
+                    + ' data-mp="' + mpId + '" data-necesario="' + neces + '"'
+                    + ' data-stock="' + stock + '" data-unidad="' + unidad + '">';
+            } else if (it.usa_lote) {
+                const lotes = d.lotes || [];
+                let opcionesLote = '<option value="">Seleccione lote</option>';
+                lotes.forEach(function (l) {
+                    opcionesLote += '<option value="' + l.id + '">'
+                        + escaparHtml(l.codigo_lote)
+                        + (l.fecha_vencimiento ? ' - Venc. ' + escaparHtml(l.fecha_vencimiento) : '')
+                        + ' (Stock: ' + formatearCantidad(l.stock_actual) + ')</option>';
+                });
+                control = '<small class="text-muted d-block">Lote a consumir</small>'
+                    + '<select name="lote_items[' + mpId + '][' + d.id + ']" class="form-select form-select-sm mb-1">'
+                    + opcionesLote + '</select>'
+                    + '<input type="number" step="0.001" min="0" class="form-control form-control-sm fuente-input"'
+                    + ' name="deposito_items[' + mpId + '][' + d.id + ']"'
+                    + ' value="' + (sugerido > 0 ? sugerido : '') + '"'
+                    + ' data-mp="' + mpId + '" data-necesario="' + neces + '"'
+                    + ' data-stock="' + stock + '" data-unidad="' + unidad + '">';
+            } else {
+                control = '<input type="number" step="0.001" min="0" class="form-control form-control-sm fuente-input"'
+                    + ' name="deposito_items[' + mpId + '][' + d.id + ']"'
+                    + ' value="' + (sugerido > 0 ? sugerido : '') + '"'
+                    + ' data-mp="' + mpId + '" data-necesario="' + neces + '"'
+                    + ' data-stock="' + stock + '" data-unidad="' + unidad + '">';
+            }
+
             return '<tr>'
                 + '<td>' + escaparHtml(d.nombre) + badgeSobrante + '</td>'
                 + '<td class="text-end">' + formatearCantidad(stock) + ' ' + unidad + '</td>'
-                + '<td style="width:150px;">'
-                + '<input type="number" step="0.001" min="0" class="form-control form-control-sm fuente-input"'
-                + ' name="deposito_items[' + mpId + '][' + d.id + ']"'
-                + ' value="' + (sugerido > 0 ? sugerido : '') + '"'
-                + ' data-mp="' + mpId + '" data-necesario="' + neces + '"'
-                + ' data-stock="' + stock + '" data-unidad="' + unidad + '">'
-                + '</td>'
+                + '<td style="width:210px;">' + control + '</td>'
                 + '</tr>';
         }).join('');
 
@@ -222,6 +263,14 @@ function renderDepositos(items) {
 
     cont.querySelectorAll('.fuente-input').forEach(function (inp) {
         inp.addEventListener('input', actualizarTotalesFuentes);
+    });
+    cont.querySelectorAll('.series-select-mp').forEach(function (sel) {
+        sel.addEventListener('change', function () {
+            const fila = sel.closest('tr');
+            const qty = fila ? fila.querySelector('.fuente-input') : null;
+            if (qty) qty.value = sel.selectedOptions.length;
+            actualizarTotalesFuentes();
+        });
     });
     actualizarTotalesFuentes();
 }
@@ -275,14 +324,37 @@ function chequearStock() {
         return;
     }
 
+    const csrfToken = document.querySelector('input[name="csrf_token"]')?.value || '';
+
     fetch("<?= BASE_URL ?>/ordenproduccion/checkStock", {
         method: 'POST',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: `receta_id=${recetaId}&cantidad=${cantidad}`
+        headers: {
+            'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
+            'X-CSRF-Token': csrfToken,
+            'Accept': 'application/json',
+            'X-Requested-With': 'fetch'
+        },
+        body: new URLSearchParams({
+            receta_id: recetaId,
+            cantidad: cantidad,
+            csrf_token: csrfToken
+        }).toString()
     })
-    .then(r => r.json())
+    .then(r => {
+        if (!r.ok) {
+            return r.json().catch(() => ({})).then(data => {
+                throw new Error(data.mensaje || ('Error HTTP ' + r.status));
+            });
+        }
+        return r.json();
+    })
     .then(data => {
         indicador.className = 'badge';
+
+        if (data.estado === 'none' || !data.estado) {
+            indicador.className = 'badge bg-secondary';
+            indicador.textContent = 'Stock pendiente';
+        }
 
         if (data.estado === 'ok') { // si el ajax devuelve ok esta en verde.
             indicador.classList.add('bg-success');
@@ -308,6 +380,15 @@ function chequearStock() {
         indicador.dataset.detalleProductos = JSON.stringify(faltantesProductos);
         renderDepositos(data.items || []);
         renderProductos(data.productos || [], data.max_producible);
+    })
+    .catch(error => {
+        indicador.className = 'badge bg-danger';
+        indicador.textContent = 'No se pudo verificar el stock';
+        indicador.dataset.detalle = '[]';
+        indicador.dataset.detalleProductos = '[]';
+        renderDepositos([]);
+        renderProductos([], null);
+        console.error('[Produccion stock]', error);
     });
 }
 
@@ -364,14 +445,19 @@ document.addEventListener('click', function(e) {
     if (e.target && e.target.id === 'generarOC') {
 
         const faltantes = JSON.parse(indicador.dataset.detalle || '[]');
+        const csrfToken = document.querySelector('input[name="csrf_token"]')?.value || '';
 
         fetch("<?= BASE_URL ?>/ordenescompra/generardesdefaltantes", {
             method: 'POST',
             headers: {
-                'Content-Type': 'application/json'
+                'Content-Type': 'application/json',
+                'X-CSRF-Token': csrfToken,
+                'Accept': 'application/json',
+                'X-Requested-With': 'fetch'
             },
             body: JSON.stringify({
-                faltantes: faltantes
+                faltantes: faltantes,
+                csrf_token: csrfToken
             })
         })
         .then(r => r.json())

@@ -49,7 +49,7 @@
                 <tr>
                     <th>Ítem</th>
                     <th class="text-end">Disponible (Origen)</th>
-                    <th>Lote</th>
+                    <th>Lote / Series</th>
                     <th width="120">Cantidad</th>
                     <th width="50"></th>
                 </tr>
@@ -154,6 +154,10 @@ function agregarItem(item) {
         sku: item.sku || '',
         cantidad: 0,
         lote_id: '',
+        usa_serie: !!(item.usa_serie == 1),
+        usa_lote: !!(item.usa_lote == 1),
+        series: [],
+        seriesDisponibles: [],
         stock_actual: 0
     };
     cargarStock(key);
@@ -178,7 +182,13 @@ function cargarStock(key) {
 }
 
 document.getElementById('depositoOrigen').addEventListener('change', function() {
-    Object.keys(itemsSeleccionados).forEach(k => cargarStock(k));
+    Object.keys(itemsSeleccionados).forEach(k => {
+        const it = itemsSeleccionados[k];
+        it.lote_id = '';
+        it.series = [];
+        it.cantidad = 0;
+        cargarLotes(k);
+    });
 });
 
 window.actualizarCantidadTransferencia = function(key, val) {
@@ -191,6 +201,15 @@ window.actualizarLoteTransferencia = function(key, val) {
     const it = itemsSeleccionados[key];
     it.lote_id = val;
     // La cantidad depende del lote; por simplicidad se mantiene el stock general
+    updateHidden();
+};
+
+window.actualizarSeriesTransferencia = function(key, selectEl) {
+    const it = itemsSeleccionados[key];
+    it.series = Array.from(selectEl.selectedOptions).map(o => parseInt(o.value));
+    it.cantidad = it.series.length;
+    const inputCant = document.getElementById('cant-' + key);
+    if (inputCant) inputCant.value = it.cantidad;
     updateHidden();
 };
 
@@ -229,16 +248,22 @@ function renderTabla() {
         const label = it.tipo === 'producto' ? 'PRODUCTO' : 'MATERIA PRIMA';
         html += `<tr>
             <td><span class="badge ${badge}">${label}</span> <strong>${escapeHtml(it.nombre)}</strong>
-                ${it.sku ? `<small class="text-muted">(${escapeHtml(it.sku)})</small>` : ''}</td>
+                ${it.sku ? `<small class="text-muted">(${escapeHtml(it.sku)})</small>` : ''}
+                ${it.usa_serie ? ' <span class="badge bg-danger">SERIE</span>' : ''}
+                ${it.usa_lote ? ' <span class="badge bg-info text-dark">LOTE</span>' : ''}</td>
             <td class="text-end fw-bold" id="disp-${key}">${numberFormat(it.stock_actual)}</td>
             <td>
-                <select class="form-select form-select-sm" id="lote-${key}"
-                    onchange="actualizarLoteTransferencia('${key}', this.value)">
-                    <option value="">Sin lote</option>
-                </select>
+                ${it.usa_serie
+                    ? `<select multiple size="3" class="form-select form-select-sm" id="series-${key}"
+                           onchange="actualizarSeriesTransferencia('${key}', this)"></select>
+                       <small class="text-muted">Seleccione las series a transferir</small>`
+                    : `<select class="form-select form-select-sm" id="lote-${key}"
+                           onchange="actualizarLoteTransferencia('${key}', this.value)">
+                           <option value="">${it.usa_lote ? 'Seleccione lote' : 'Sin lote'}</option>
+                       </select>`}
             </td>
             <td><input type="number" step="0.01" min="0" max="${it.stock_actual}" id="cant-${key}"
-                class="form-control form-control-sm"
+                value="${it.cantidad}" class="form-control form-control-sm" ${it.usa_serie ? 'readonly' : ''}
                 onchange="actualizarCantidadTransferencia('${key}', this.value)"
                 oninput="actualizarCantidadTransferencia('${key}', this.value)"></td>
             <td><button type="button" class="btn btn-sm btn-outline-danger"
@@ -268,9 +293,31 @@ function cargarLotes(key) {
             if (cell) cell.textContent = numberFormat(it.stock_actual);
             const inputCant = document.getElementById('cant-' + key);
             if (inputCant) inputCant.max = it.stock_actual;
+
+            it.seriesDisponibles = data.series || [];
+            const seriesSelect = document.getElementById('series-' + key);
+            if (seriesSelect) {
+                seriesSelect.innerHTML = '';
+                if (!it.seriesDisponibles.length) {
+                    const opt = document.createElement('option');
+                    opt.disabled = true;
+                    opt.textContent = 'No hay series disponibles';
+                    seriesSelect.appendChild(opt);
+                } else {
+                    it.seriesDisponibles.forEach(s => {
+                        const opt = document.createElement('option');
+                        opt.value = s.id;
+                        opt.textContent = s.numero_serie
+                            + (s.codigo_lote ? ' (Lote: ' + s.codigo_lote + ')' : '');
+                        opt.selected = it.series.indexOf(parseInt(s.id)) >= 0;
+                        seriesSelect.appendChild(opt);
+                    });
+                }
+            }
+
             const select = document.getElementById('lote-' + key);
             if (!select) return;
-            select.innerHTML = '<option value="">Sin lote</option>';
+            select.innerHTML = '<option value="">' + (it.usa_lote ? 'Seleccione lote' : 'Sin lote') + '</option>';
             (data.lotes || []).forEach(l => {
                 const opt = document.createElement('option');
                 opt.value = l.id;
@@ -292,6 +339,11 @@ function updateHidden() {
         html += `<input type="hidden" name="materia_prima_id[${index}]" value="${it.tipo === 'materia_prima' ? it.id : ''}">`;
         html += `<input type="hidden" name="cantidad[${index}]" value="${it.cantidad}">`;
         html += `<input type="hidden" name="lote_id[${index}]" value="${it.lote_id || ''}">`;
+        if (it.usa_serie) {
+            it.series.forEach(serieId => {
+                html += `<input type="hidden" name="series[${index}][]" value="${serieId}">`;
+            });
+        }
     });
     document.getElementById('itemsHidden').innerHTML = html;
 }

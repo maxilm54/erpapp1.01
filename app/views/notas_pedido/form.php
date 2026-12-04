@@ -1,28 +1,56 @@
-<h1>Nueva Nota de Pedido</h1>
-<form method="POST" action="<?= BASE_URL ?>/notaspedido/store" enctype="multipart/form-data">
+<?php
+$isEdit = isset($notaPedido);
+$action = $isEdit
+    ? BASE_URL . '/notaspedido/update/' . (int)$notaPedido['id']
+    : BASE_URL . '/notaspedido/store';
+?>
+<h1><?= $isEdit ? 'Editar Nota de Pedido #' . (int)$notaPedido['id'] : 'Nueva Nota de Pedido' ?></h1>
+<form method="POST" action="<?= e($action) ?>" enctype="multipart/form-data">
     <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(Csrf::generate()) ?>">
     <label>Cliente</label>
-    <select name="cliente_id" id="cliente_id" class="form-control" required>
-        <option value="">Seleccione cliente</option>
-        <?php foreach ($clientes as $c): ?>
-            <option value="<?= (int)$c['id'] ?>"><?= e($c['razon_social']) ?></option>
-        <?php endforeach ?>
-    </select>
+    <?php if ($isEdit && !empty($notaPedido['presupuesto_id'])): ?>
+        <div class="form-control bg-light mb-2"><?= e($notaPedido['razon_social'] ?? '') ?></div>
+        <input type="hidden" name="cliente_id" id="cliente_id"
+               value="<?= (int)$notaPedido['cliente_id'] ?>">
+    <?php else: ?>
+        <select name="cliente_id" id="cliente_id" class="form-control" required>
+            <option value="">Seleccione cliente</option>
+            <?php foreach ($clientes as $c): ?>
+                <option value="<?= (int)$c['id'] ?>"
+                    <?= $isEdit && (int)($notaPedido['cliente_id'] ?? 0) === (int)$c['id'] ? 'selected' : '' ?>>
+                    <?= e($c['razon_social']) ?>
+                </option>
+            <?php endforeach ?>
+        </select>
+    <?php endif; ?>
     <div id="hint_nomenclador" class="small text-muted d-none">
         <i class="bi bi-tags"></i> Este cliente usa el nomenclador
         <strong id="hint_nomenclador_valor"></strong>:
         los productos se identificarán como <code>SKU-<span id="hint_nomenclador_sufijo"></span></code>.
     </div>
     <label class="mt-3">Fecha de entrega comprometida <small class="text-muted">(opcional)</small></label>
-    <input type="date" name="fecha_entrega" id="fecha_entrega" class="form-control" style="max-width: 220px;">
+    <input type="date" name="fecha_entrega" id="fecha_entrega" class="form-control" style="max-width: 220px;"
+           value="<?= $isEdit ? htmlspecialchars((string)($notaPedido['fecha_entrega'] ?? '')) : '' ?>">
     <div class="small text-muted">
         Si la carga, entra en los avisos automáticos de entregas. Si elige un presupuesto con fecha
         de entrega, se pre-carga acá.
     </div>
-    <label class="mt-3">Presupuesto (opcional)</label>
-    <select name="presupuesto_id" id="presupuesto_id" class="form-control mb-3">
-        <option value="">Sin presupuesto</option>
-    </select>
+    <?php if ($isEdit && !empty($notaPedido['presupuesto_id'])): ?>
+        <label class="mt-3">Presupuesto asociado</label>
+        <div class="form-control mb-3 bg-light">
+            PR #<?= (int)$notaPedido['presupuesto_id'] ?>
+            <?php if (!empty($notaPedido['presupuesto_fecha'])): ?>
+                — <?= date('d/m/Y', strtotime($notaPedido['presupuesto_fecha'])) ?>
+            <?php endif; ?>
+        </div>
+        <input type="hidden" name="presupuesto_id" id="presupuesto_id"
+               value="<?= (int)$notaPedido['presupuesto_id'] ?>">
+    <?php else: ?>
+        <label class="mt-3">Presupuesto (opcional)</label>
+        <select name="presupuesto_id" id="presupuesto_id" class="form-control mb-3">
+            <option value="">Sin presupuesto</option>
+        </select>
+    <?php endif; ?>
 
     <?php if (!empty($usarListasPrecios)): ?>
     <div id="lista_precio_wrap" class="mb-3">
@@ -48,8 +76,29 @@
         <ul id="campos_presupuesto_lista" class="mb-0 ps-3"></ul>
     </div>
 
-    <input type="text" id="buscador-producto" class="form-control" placeholder="Buscar producto...">
-    <button type="button" class="btn btn-success" id="btn-agregar">+</button>
+    <div class="row g-2 align-items-end">
+        <div class="col-md-11 position-relative">
+            <input type="text" id="buscador-producto" class="form-control" placeholder="Buscar producto...">
+            <div id="resultados" class="list-group position-absolute w-100 shadow"
+                 style="z-index:1000; display:none; top:100%; left:0;"></div>
+        </div>
+        <div class="col-md-1">
+            <button type="button" class="btn btn-success w-100" id="btn-agregar">+</button>
+        </div>
+    </div>
+
+    <?php if (!empty($usarVentaMp)): ?>
+    <div class="row g-2 align-items-end mt-2">
+        <div class="col-md-11 position-relative">
+            <input type="text" id="buscador-mp" class="form-control" placeholder="Buscar materia prima...">
+            <div id="resultados-mp" class="list-group position-absolute w-100 shadow"
+                 style="z-index:1000; display:none; top:100%; left:0;"></div>
+        </div>
+        <div class="col-md-1">
+            <button type="button" class="btn btn-outline-success w-100" id="btn-agregar-mp">+</button>
+        </div>
+    </div>
+    <?php endif; ?>
 
     <!-- Producto libre (no existe en la base) -->
     <div class="card border-info mt-3">
@@ -92,7 +141,6 @@
         </div>
     </div>
 
-    <div id="resultados" class="list-group position-absolute w-100" style="z-index:1000; display:none;"></div>
     <div class="table-scroll mt-3">
         <table class="table table-striped mt-3">
             <thead>
@@ -103,13 +151,60 @@
                     <th width="50"></th>
                 </tr>
             </thead>
-            <tbody id="detalle"></tbody>
+            <tbody id="detalle">
+                <?php if ($isEdit && !empty($notaPedido['detalle'])): ?>
+                    <?php foreach ($notaPedido['detalle'] as $idxEdit => $itemEdit): ?>
+                        <?php
+                        $esMpEdit = !empty($itemEdit['materia_prima_id']);
+                        $esLibreEdit = empty($itemEdit['producto_id']) && empty($itemEdit['materia_prima_id']);
+                        $itemIdEdit = $esMpEdit ? (int)$itemEdit['materia_prima_id'] : (int)($itemEdit['producto_id'] ?? 0);
+                        $unidadEdit = strtoupper((string)($itemEdit['unidad_nombre'] ?? ''));
+                        $stepEdit = in_array($unidadEdit, ['U','UN','UNIDAD','UNIDADES'], true) ? '1' : '0.01';
+                        $prefijoEdit = $esMpEdit
+                            ? 'items_mp[' . $itemIdEdit . ']'
+                            : ($esLibreEdit ? 'items[libre_' . (int)$itemEdit['id'] . ']' : 'items[' . $itemIdEdit . ']');
+                        $rowIdEdit = $esMpEdit ? 'mp-' . $itemIdEdit : ($esLibreEdit ? 'libre-edit-' . (int)$idxEdit : 'prod-' . $itemIdEdit);
+                        ?>
+                        <tr id="<?= e($rowIdEdit) ?>">
+                            <td>
+                                <?= htmlspecialchars($itemEdit['nombre']) ?>
+                                <?php if ($esMpEdit): ?>
+                                    <span class="badge bg-info text-dark">Materia prima</span>
+                                    <input type="hidden" name="<?= e($prefijoEdit) ?>[materia_prima_id]" value="<?= (int)$itemIdEdit ?>">
+                                <?php elseif ($esLibreEdit): ?>
+                                    <span class="badge bg-info">Libre</span>
+                                    <input type="hidden" name="<?= e($prefijoEdit) ?>[descripcion]" value="<?= htmlspecialchars($itemEdit['descripcion'] ?? $itemEdit['nombre']) ?>">
+                                    <?php if (!empty($itemEdit['receta_id'])): ?>
+                                        <input type="hidden" name="<?= e($prefijoEdit) ?>[receta_id]" value="<?= (int)$itemEdit['receta_id'] ?>">
+                                    <?php endif; ?>
+                                <?php else: ?>
+                                    <input type="hidden" name="<?= e($prefijoEdit) ?>[producto_id]" value="<?= (int)$itemIdEdit ?>">
+                                <?php endif; ?>
+                            </td>
+                            <td>
+                                <input type="number" step="<?= e($stepEdit) ?>" min="<?= e($stepEdit) ?>"
+                                       name="<?= e($prefijoEdit) ?>[cantidad]"
+                                       value="<?= (float)$itemEdit['cantidad'] ?>" class="form-control" required>
+                            </td>
+                            <td>
+                                <input type="number" step="0.01" min="0"
+                                       name="<?= e($prefijoEdit) ?>[precio]"
+                                       value="<?= (float)$itemEdit['precio'] ?>" class="form-control" required>
+                            </td>
+                            <td class="text-center">
+                                <button type="button" class="btn btn-danger btn-sm"
+                                        onclick="this.closest('tr').remove()">&times;</button>
+                            </td>
+                        </tr>
+                    <?php endforeach; ?>
+                <?php endif; ?>
+            </tbody>
         </table>
     </div>
     <br><br>
     <div class="mb-3">
         <label>Observaciones</label>
-        <textarea name="observaciones" class="form-control"></textarea>
+        <textarea name="observaciones" class="form-control"><?= $isEdit ? htmlspecialchars((string)($notaPedido['observaciones'] ?? '')) : '' ?></textarea>
     </div>
 
     <?php $cpCampos = $cpCampos ?? []; $cpValores = $cpValores ?? [];
@@ -129,8 +224,9 @@
     </div>
     <?php endif; ?>
 
-    <button class="btn btn-success">Guardar</button>
-    <a href="<?= BASE_URL ?>/notaspedido" class="btn btn-secondary">Cancelar</a>
+    <button class="btn btn-success"><?= $isEdit ? 'Guardar cambios' : 'Guardar' ?></button>
+    <a href="<?= $isEdit ? BASE_URL . '/notaspedido/show/' . (int)$notaPedido['id'] : BASE_URL . '/notaspedido' ?>"
+       class="btn btn-secondary">Cancelar</a>
 
 </form>
 <script>
@@ -144,6 +240,7 @@ const NOMENCLADORES = <?= json_encode(
 , JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
 const USAR_NOMENCLADOR = <?= json_encode($usarNomenclador ?? true) ?>;
 const PRECIOS_LISTAS = <?= json_encode($preciosPorLista ?? [], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+const MATERIAS_PRIMAS = <?= json_encode($materiasPrimas ?? [], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
 
 function precioDeLista(p) {
     if (!p) return 0;
@@ -184,41 +281,44 @@ document.getElementById('libre_crear').addEventListener('change', function () {
 });
 setTimeout(actualizarHintNomenclador, 0);
 
-document.getElementById('presupuesto_id').addEventListener('change', function () {
-    const presupuestoId = this.value;
+const presupuestoSelectNp = document.getElementById('presupuesto_id');
+if (presupuestoSelectNp && presupuestoSelectNp.tagName === 'SELECT') {
+    presupuestoSelectNp.addEventListener('change', function () {
+        const presupuestoId = this.value;
 
-    const listaWrap = document.getElementById('lista_precio_wrap');
-    const listaSelect = document.getElementById('lista_precio_id');
-    if (listaWrap && listaSelect) {
-        listaWrap.classList.toggle('d-none', !!presupuestoId);
-        listaSelect.disabled = !!presupuestoId;
-    }
+        const listaWrap = document.getElementById('lista_precio_wrap');
+        const listaSelect = document.getElementById('lista_precio_id');
+        if (listaWrap && listaSelect) {
+            listaWrap.classList.toggle('d-none', !!presupuestoId);
+            listaSelect.disabled = !!presupuestoId;
+        }
 
-    if (!presupuestoId) {
-        limpiarDetalle();
-        return;
-    }
+        if (!presupuestoId) {
+            limpiarDetalle();
+            return;
+        }
 
-    fetch(`<?= BASE_URL ?>/presupuestos/showAjax/${presupuestoId}`)
-        .then(r => r.json())
-        .then(data => {
-            if (data.error) {
-                alert(data.error);
-                return;
-            }
-
-            cargarLineasDesdePresupuesto(data.detalle);
-            cargarCamposPresupuesto(data.campos_personalizados || []);
-
-            // Fecha de entrega comprometida del presupuesto: se pre-carga si el campo esta vacio
-            if (data.fecha_entrega) {
-                const fecha = document.getElementById('fecha_entrega');
-                if (fecha && !fecha.value) {
-                    fecha.value = data.fecha_entrega;
+        fetch(`<?= BASE_URL ?>/presupuestos/showAjax/${presupuestoId}`)
+            .then(r => r.json())
+            .then(data => {
+                if (data.error) {
+                    alert(data.error);
+                    return;
                 }
-            }
-        });
-});
+
+                cargarLineasDesdePresupuesto(data.detalle);
+                cargarCamposPresupuesto(data.campos_personalizados || []);
+
+                // Fecha de entrega comprometida del presupuesto: se pre-carga si el campo esta vacio
+                if (data.fecha_entrega) {
+                    const fecha = document.getElementById('fecha_entrega');
+                    if (fecha && !fecha.value) {
+                        fecha.value = data.fecha_entrega;
+                    }
+                }
+            });
+    });
+}
 
 // Información adicional cargada en el presupuesto elegido (se hereda al guardar la NP)
 function cargarCamposPresupuesto(campos) {
@@ -259,6 +359,12 @@ function cargarLineasDesdePresupuesto(items) {
 
 // ➕ Línea bloqueada desde PR
 function agregarLineaPresupuesto(p) {
+    // Materia prima (config usar_venta_mp): se carga bloqueada desde el PR
+    if (!p.producto_id && p.materia_prima_id) {
+        agregarLineaMp(p, true);
+        return;
+    }
+
     // Línea libre (sin producto en la base): ya viene resuelta desde el PR
     if (!p.producto_id) {
         agregarLineaLibre(p.nombre, p.cantidad, p.precio, false, true, p.receta_id);
@@ -559,7 +665,102 @@ document.querySelector('form').addEventListener('submit', function (e) {
     const filas = document.querySelectorAll('#detalle tr');
     if (filas.length === 0) {
         e.preventDefault();
-        alert('Debe agregar al menos un producto');
+        alert('Debe agregar al menos un producto o materia prima');
     }
 });
+
+// 🧱 Materias primas (config usar_venta_mp)
+let mpSeleccionada = null;
+const inputBuscarMp = document.getElementById('buscador-mp');
+const resultadosMp = document.getElementById('resultados-mp');
+const btnAgregarMp = document.getElementById('btn-agregar-mp');
+
+if (inputBuscarMp) {
+    inputBuscarMp.addEventListener('input', function () {
+        const q = this.value.toLowerCase().trim();
+        resultadosMp.innerHTML = '';
+        mpSeleccionada = null;
+        btnAgregarMp.disabled = true;
+
+        if (q.length < 2) {
+            resultadosMp.style.display = 'none';
+            return;
+        }
+
+        const filtradas = MATERIAS_PRIMAS.filter(function (mp) {
+            return (mp.nombre || '').toLowerCase().includes(q)
+                || (mp.sku || '').toLowerCase().includes(q);
+        }).slice(0, 20);
+
+        if (!filtradas.length) {
+            resultadosMp.style.display = 'none';
+            return;
+        }
+
+        filtradas.forEach(function (mp) {
+            const item = document.createElement('button');
+            item.type = 'button';
+            item.className = 'list-group-item list-group-item-action';
+            item.textContent = mp.nombre + (mp.sku ? ' (SKU: ' + mp.sku + ')' : '')
+                + ' — Stock: ' + (parseFloat(mp.stock || 0)).toFixed(2);
+            item.onclick = function () {
+                inputBuscarMp.value = mp.nombre;
+                mpSeleccionada = mp;
+                resultadosMp.style.display = 'none';
+                btnAgregarMp.disabled = false;
+            };
+            resultadosMp.appendChild(item);
+        });
+
+        resultadosMp.style.display = 'block';
+    });
+
+    btnAgregarMp.addEventListener('click', function () {
+        if (!mpSeleccionada) return;
+        agregarLineaMp(mpSeleccionada);
+        mpSeleccionada = null;
+        inputBuscarMp.value = '';
+        btnAgregarMp.disabled = true;
+    });
+}
+
+function agregarLineaMp(mp, readonly) {
+    const id = parseInt(mp.id, 10) || parseInt(mp.materia_prima_id, 10) || 0;
+    if (id <= 0) return;
+    if (document.getElementById('mp-' + id)) {
+        Swal.fire('Materia prima ya agregada', 'La materia prima ya está en el detalle.', 'info');
+        return;
+    }
+
+    const unidad = (mp.nombre_unidad || mp.nombre_medida || '').toLowerCase();
+    const esUnidadEntera = ['u', 'un', 'unidad', 'unidades'].includes(unidad);
+    const step = esUnidadEntera ? '1' : '0.01';
+    const precio = parseFloat(mp.precio_venta_mp ?? mp.precio_actual ?? mp.precio ?? 0) || 0;
+    const cantidad = parseFloat(mp.cantidad || 0) || 0;
+    const tbody = document.getElementById('detalle');
+
+    const tr = document.createElement('tr');
+    tr.id = 'mp-' + id;
+    tr.innerHTML = `
+        <td>
+            ${escapeHtml(mp.nombre)} <span class="badge bg-info text-dark">Materia prima</span>
+            <input type="hidden" name="items_mp[${id}][materia_prima_id]" value="${id}">
+        </td>
+        <td>
+            <input type="number" step="${step}" min="${step}"
+                   name="items_mp[${id}][cantidad]"
+                   class="form-control" value="${cantidad}" ${readonly ? 'readonly' : 'required'}>
+        </td>
+        <td>
+            <input type="number" step="0.01" min="0"
+                   name="items_mp[${id}][precio]"
+                   class="form-control" value="${precio}" ${readonly ? 'readonly' : 'required'}>
+        </td>
+        <td class="text-center">
+            <button type="button" class="btn btn-danger btn-sm" ${readonly ? 'disabled' : ''}
+                    onclick="this.closest('tr').remove()">×</button>
+        </td>
+    `;
+    tbody.appendChild(tr);
+}
 </script>

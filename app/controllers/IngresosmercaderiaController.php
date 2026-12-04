@@ -78,15 +78,35 @@ class IngresosMercaderiaController extends Controller
             //todo ok sin errores llamo a la funcion para registrar el ingreso.
             $items = [];
             $seriesUsadas = [];
+
+            // Banderas reales de la OC (no confiar solo en los hidden del POST).
+            $flagsPorItem = [];
+            foreach (($orden['detalle'] ?? []) as $det) {
+                $claveDet = !empty($det['producto_id'])
+                    ? 'pr:' . (int)$det['producto_id']
+                    : 'mp:' . (int)$det['materia_prima_id'];
+                $flagsPorItem[$claveDet] = [
+                    'usa_serie' => !empty($det['usa_serie']),
+                    'usa_lote'  => !empty($det['usa_lote']),
+                ];
+            }
+
             if (!empty($_POST['items'])) {
                 foreach ($_POST['items'] as $index => $cantidad) {
                     if (empty($cantidad) || $cantidad <= 0) continue;
+
+                    $tipo = $_POST['tipo'][$index] ?? 'materia_prima';
+                    $mpIdPost = !empty($_POST['materia_prima_id'][$index]) ? (int)$_POST['materia_prima_id'][$index] : null;
+                    $prodIdPost = !empty($_POST['producto_id'][$index]) ? (int)$_POST['producto_id'][$index] : null;
+                    $claveItem = $tipo === 'producto' ? 'pr:' . (int)$prodIdPost : 'mp:' . (int)$mpIdPost;
+                    $banderas = $flagsPorItem[$claveItem] ?? ['usa_serie' => false, 'usa_lote' => false];
 
                     $loteId = null;
                     $codigoLote = trim($_POST['codigo_lote'][$index] ?? '');
                     $numeroSerie = trim($_POST['numero_serie'][$index] ?? '');
                     $fechaVencimiento = !empty($_POST['fecha_vencimiento'][$index]) ? $_POST['fecha_vencimiento'][$index] : null;
-                    $esSerie = !empty($_POST['usa_serie'][$index]);
+                    $esSerie = !empty($banderas['usa_serie']) || !empty($_POST['usa_serie'][$index]);
+                    $esLote = !empty($banderas['usa_lote']) || !empty($_POST['usa_lote'][$index]);
 
                     // Si es item con serie: vacío = no recibir ahora (recepción parcial)
                     if ($esSerie) {
@@ -101,23 +121,28 @@ class IngresosMercaderiaController extends Controller
                         $seriesUsadas[] = $numeroSerie;
                     }
 
+                    if ($esLote && $codigoLote === '') {
+                        $_SESSION['error'] = 'Debe indicar el código de lote para el item de la fila ' . ((int)$index + 1) . '.';
+                        header('Location: '.BASE_URL.'/ingresosmercaderia/create/'.$ordenCompraId);
+                        exit;
+                    }
+
                     if (!empty($codigoLote)) {
                         require_once BASE_PATH . '/app/models/Lote.php';
                         $loteModel = new Lote();
-                        $tipo = $_POST['tipo'][$index] ?? 'materia_prima';
                         $loteId = $loteModel->findOrCreate([
                             'codigo_lote' => $codigoLote,
                             'numero_serie' => $esSerie ? $numeroSerie : ($numeroSerie ?: null),
-                            'producto_id' => $tipo === 'producto' ? (int)($_POST['producto_id'][$index]) : null,
-                            'materia_prima_id' => $tipo === 'materia_prima' ? (int)($_POST['materia_prima_id'][$index]) : null,
+                            'producto_id' => $tipo === 'producto' ? $prodIdPost : null,
+                            'materia_prima_id' => $tipo === 'materia_prima' ? $mpIdPost : null,
                             'fecha_vencimiento' => $fechaVencimiento
                         ]);
                     }
 
                     $items[] = [
-                        'tipo' => $_POST['tipo'][$index] ?? 'materia_prima',
-                        'materia_prima_id' => !empty($_POST['materia_prima_id'][$index]) ? (int)$_POST['materia_prima_id'][$index] : null,
-                        'producto_id' => !empty($_POST['producto_id'][$index]) ? (int)$_POST['producto_id'][$index] : null,
+                        'tipo' => $tipo,
+                        'materia_prima_id' => $mpIdPost,
+                        'producto_id' => $prodIdPost,
                         'cantidad' => (float)$cantidad,
                         'deposito_id' => !empty($_POST['deposito_id']) ? (int)$_POST['deposito_id'] : null,
                         'lote_id' => $loteId,

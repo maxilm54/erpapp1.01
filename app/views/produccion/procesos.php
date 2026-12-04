@@ -222,6 +222,19 @@ if ($maxProd !== null) {
                                     <input type="text" name="observaciones" class="form-control form-control-sm"
                                            style="width: 150px;" placeholder="Observaciones (opcional)">
                                 </div>
+                                <?php if ($esUltimo && !empty($orden['usa_lote'])): ?>
+                                <div class="col-auto">
+                                    <input type="text" name="codigo_lote" class="form-control form-control-sm"
+                                           style="width: 170px;" placeholder="Lote terminado" required>
+                                </div>
+                                <?php endif; ?>
+                                <?php if ($esUltimo && !empty($orden['usa_serie'])): ?>
+                                <div class="col-12">
+                                    <label class="form-label small mb-0">N° de serie de las piezas finalizadas (uno por línea)</label>
+                                    <textarea name="numeros_serie" class="form-control form-control-sm" rows="2"
+                                              placeholder="Ingresá exactamente la cantidad de piezas a finalizar" required></textarea>
+                                </div>
+                                <?php endif; ?>
                                 <div class="col-auto">
                                     <button class="btn btn-sm <?= $esUltimo ? 'btn-success' : 'btn-primary' ?>">
                                         <?= $esUltimo ? 'Finalizar piezas' : 'Mover a ' . htmlspecialchars($siguiente['nombre']) ?>
