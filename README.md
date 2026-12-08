@@ -120,7 +120,7 @@ app/
 │   ├── AsientoAutomatico.php  # Asientos contables automáticos
 │   ├── MailHelper.php         # Wrapper PHPMailer
 │   ├── MigrationManager.php   # Gestor de migraciones
-│   ├── migrations/            # Migraciones SQL (003-060)
+│   ├── migrations/            # Migraciones SQL (003-061)
 │   └── squemadb/              # Schema SQL para tenants nuevos
 ├── models/                    # 56 modelos
 ├── services/
@@ -327,7 +327,7 @@ Receta (BOM) → Orden de Producción → Avances → Confirmación
   Primas         (disponible)       Parcial       Final
 ```
 
-- **Recetas**: Listas de materiales (BOM). Cada receta tiene **al menos un proceso de fabricación** (nombre + horas estimadas por pieza), configurable como filas en el ABM. El detalle de materias primas sigue igual.
+- **Recetas**: Listas de materiales (BOM). Cada receta tiene **al menos un proceso de fabricación** (nombre + minutos estimados por pieza), configurable como filas en el ABM. El detalle de materias primas sigue igual.
 - **Órdenes de Producción**: Vinculadas a receta. Al crearse copian los procesos de la receta y todas las piezas arrancan en el proceso 1. El tablero de procesos permite mover cantidades parciales al siguiente proceso y finalizar piezas desde el último; la OP queda abierta hasta completar la cantidad pedida. Las OPs viejas sin procesos siguen usando la pantalla de avances.
 - **Avances confirmados**: el total producido y el cierre de la OP cuentan **solo avances confirmados**. Cargar dos avances sin confirmar no cierra la OP ni dispara el sobrante automático sobre una cantidad incompleta.
 - **Tope de producción**: no se puede cargar ni confirmar más de la cantidad pedida. El formulario limita el máximo a lo que queda por cargar y el backend rechaza tanto la carga como la confirmación que exceda la OP.
@@ -539,7 +539,9 @@ El `MigrationManager.php` controla la versión del schema por tenant. Cada tenan
 | 037 | `037_mp_sobrante_produccion_deposito.sql` | `depositos.es_sobrante` + depósito "MP sobrante" + `reservas_materia_prima.deposito_id` (Producción elige el depósito de origen de cada MP) |
 | 038 | `038_recetas_procesos.sql` | Procesos de fabricación por receta (`recetas_procesos`), tablero por OP (`ordenes_produccion_procesos`) e historial de movimientos |
 | 039..054 | `039` a `054_*.sql` | Entrega de remitos, componentes de receta, consumo de productos y series, costos de procesos, inicio/fin de OP, vínculo NP→OP, depósito reservado NP, NP pendiente de producción, vencimiento de presupuestos, adjuntos de ABM, recetas libres, listas de precios, roles/permisos dinámicos y `password_hash` fuera de los tenants. Detalle en `AGENTS.md`. |
-| 055..060 | `055` a `060_*.sql` | Unidad de medida `mm`, `usa_lote` y trazabilidad de producción, series en transferencias, índices de series, `movimientos_stock.serie_id` y **venta de materias primas** (`usar_venta_mp` + `venta_mp_ganancia_pct`). |
+| 055..059 | `055` a `059_*.sql` | Unidad de medida `mm`, `usa_lote` y trazabilidad de producción, series en transferencias, índices de series y `movimientos_stock.serie_id`. |
+| 060 | `060_venta_materias_primas.sql` | Venta de materias primas (`usar_venta_mp` + `venta_mp_ganancia_pct`) |
+| 061 | `061_procesos_minutos.sql` | Tiempos de procesos de receta en minutos (`minutos_por_unidad` en `recetas_procesos` y `ordenes_produccion_procesos`, conversión ×60) |
 
 ### Migraciones de la BD Master
 

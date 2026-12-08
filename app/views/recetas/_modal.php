@@ -10,7 +10,7 @@
             <tr>
                 <th width="40">#</th>
                 <th>Proceso</th>
-                <th class="text-end">Horas por pieza</th>
+                <th class="text-end">Minutos por pieza</th>
                 <th class="text-end">Costo fijo</th>
             </tr>
         </thead>
@@ -22,7 +22,7 @@
                 <tr>
                     <td><?= $i + 1 ?></td>
                     <td><?= htmlspecialchars($proceso['nombre']) ?></td>
-                    <td class="text-end"><?= number_format((float)$proceso['horas_por_unidad'], 4, ',', '.') ?> h</td>
+                    <td class="text-end"><?= number_format((float)$proceso['minutos_por_unidad'], 2, ',', '.') ?> min</td>
                     <td class="text-end">$ <?= number_format((float)($proceso['costo'] ?? 0), 2, ',', '.') ?></td>
                 </tr>
                 <?php endforeach; ?>

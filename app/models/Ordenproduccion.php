@@ -215,14 +215,14 @@ class OrdenProduccion extends Model
             $procesos = [[
                 'id' => null,
                 'nombre' => 'Proceso 1',
-                'horas_por_unidad' => 0,
+                'minutos_por_unidad' => 0,
                 'secuencia' => 1,
             ]];
         }
 
         $stmt = $this->db->prepare("
             INSERT INTO ordenes_produccion_procesos
-            (orden_produccion_id, receta_proceso_id, nombre, horas_por_unidad, secuencia, cantidad_en_proceso)
+            (orden_produccion_id, receta_proceso_id, nombre, minutos_por_unidad, secuencia, cantidad_en_proceso)
             VALUES (?, ?, ?, ?, ?, ?)
         ");
 
@@ -232,7 +232,7 @@ class OrdenProduccion extends Model
                 $ordenId,
                 $proceso['id'] ?? null,
                 $proceso['nombre'],
-                (float)($proceso['horas_por_unidad'] ?? 0),
+                (float)($proceso['minutos_por_unidad'] ?? $proceso['horas_por_unidad'] ?? 0),
                 (int)($proceso['secuencia'] ?? 0),
                 0,
             ]);

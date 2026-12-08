@@ -153,8 +153,9 @@ class Receta extends Model
     /**
      * Guarda los procesos de una receta. Si no viene ninguno, crea "Proceso 1"
      * para cumplir con el minimo de un proceso.
+     * Los tiempos se guardan en minutos por pieza.
      * Se reemplazan los procesos existentes (las OPs ya creadas conservan su
-     * snapshot de nombre/horas/secuencia).
+     * snapshot de nombre/minutos/secuencia).
      */
     private function guardarProcesos(int $recetaId, array $procesos): void
     {
@@ -167,34 +168,34 @@ class Receta extends Model
             if ($nombre === '') {
                 continue;
             }
-            $horas = (float)str_replace(',', '.', (string)($proceso['horas_por_unidad'] ?? $proceso['horas'] ?? 0));
-            if ($horas < 0) {
-                $horas = 0;
+            $minutos = (float)str_replace(',', '.', (string)($proceso['minutos_por_unidad'] ?? $proceso['horas_por_unidad'] ?? $proceso['horas'] ?? 0));
+            if ($minutos < 0) {
+                $minutos = 0;
             }
             $costo = (float)str_replace(',', '.', (string)($proceso['costo'] ?? 0));
             if ($costo < 0) {
                 $costo = 0;
             }
             $normalizados[] = [
-                'nombre' => mb_substr($nombre, 0, 150),
-                'horas' => round($horas, 4),
-                'costo' => round($costo, 2),
+                'nombre'  => mb_substr($nombre, 0, 150),
+                'minutos' => round($minutos, 4),
+                'costo'   => round($costo, 2),
             ];
         }
 
         if (empty($normalizados)) {
-            $normalizados[] = ['nombre' => 'Proceso 1', 'horas' => 0.0, 'costo' => 0.0];
+            $normalizados[] = ['nombre' => 'Proceso 1', 'minutos' => 0.0, 'costo' => 0.0];
         }
 
         $this->db->prepare("DELETE FROM recetas_procesos WHERE receta_id = ?")->execute([$recetaId]);
 
         $stmt = $this->db->prepare("
-            INSERT INTO recetas_procesos (receta_id, nombre, horas_por_unidad, costo, secuencia, activo)
+            INSERT INTO recetas_procesos (receta_id, nombre, minutos_por_unidad, costo, secuencia, activo)
             VALUES (?, ?, ?, ?, ?, 1)
         ");
         $secuencia = 1;
         foreach ($normalizados as $proceso) {
-            $stmt->execute([$recetaId, $proceso['nombre'], $proceso['horas'], $proceso['costo'], $secuencia]);
+            $stmt->execute([$recetaId, $proceso['nombre'], $proceso['minutos'], $proceso['costo'], $secuencia]);
             $secuencia++;
         }
     }

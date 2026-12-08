@@ -1,11 +1,11 @@
 <?php
 $cantidadPedida = (float)$orden['cantidad'];
 $totalEnProceso = 0.0;
-$totalHoras = 0.0;
+$totalMinutos = 0.0;
 foreach ($procesos as $proceso) {
     $enProceso = (float)$proceso['cantidad_en_proceso'];
     $totalEnProceso += $enProceso;
-    $totalHoras += $enProceso * (float)$proceso['horas_por_unidad'];
+    $totalMinutos += $enProceso * (float)$proceso['minutos_por_unidad'];
 }
 $pendiente = max(0, $cantidadPedida - $totalFinalizado - $totalEnProceso);
 $cerrada = in_array($orden['estado'], ['FINALIZADA', 'CANCELADA'], true);
@@ -58,8 +58,8 @@ if ($maxProd !== null) {
     </div>
     <div class="col-md-3">
         <div class="card p-2">
-            <small class="text-muted">Horas estimadas en curso</small>
-            <strong class="fs-5"><?= number_format($totalHoras, 2, ',', '.') ?> h</strong>
+            <small class="text-muted">Minutos estimados en curso</small>
+            <strong class="fs-5"><?= number_format($totalMinutos, 2, ',', '.') ?> min</strong>
         </div>
     </div>
 </div>
@@ -177,9 +177,9 @@ if ($maxProd !== null) {
             <tr>
                 <th width="50">#</th>
                 <th>Proceso</th>
-                <th class="text-end">Horas por pieza</th>
+                <th class="text-end">Minutos por pieza</th>
                 <th class="text-end">Piezas en proceso</th>
-                <th class="text-end">Horas estimadas</th>
+                <th class="text-end">Minutos estimados</th>
                 <th>Acción</th>
             </tr>
         </thead>
@@ -191,7 +191,7 @@ if ($maxProd !== null) {
                 <?php
                     $esUltimo = ($i === count($procesos) - 1);
                     $enProceso = (float)$proceso['cantidad_en_proceso'];
-                    $horasProceso = $enProceso * (float)$proceso['horas_por_unidad'];
+                    $minutosProceso = $enProceso * (float)$proceso['minutos_por_unidad'];
                     $siguiente = $esUltimo ? null : $procesos[$i + 1];
                 ?>
                 <tr>
@@ -202,9 +202,9 @@ if ($maxProd !== null) {
                             <span class="badge bg-dark">Último</span>
                         <?php endif; ?>
                     </td>
-                    <td class="text-end"><?= number_format((float)$proceso['horas_por_unidad'], 4, ',', '.') ?> h</td>
+                    <td class="text-end"><?= number_format((float)$proceso['minutos_por_unidad'], 2, ',', '.') ?> min</td>
                     <td class="text-end"><strong><?= number_format($enProceso, 3, ',', '.') ?></strong></td>
-                    <td class="text-end"><?= number_format($horasProceso, 2, ',', '.') ?> h</td>
+                    <td class="text-end"><?= number_format($minutosProceso, 2, ',', '.') ?> min</td>
                     <td>
                         <?php if (!$cerrada && $enProceso > 0.0005): ?>
                             <form method="POST"

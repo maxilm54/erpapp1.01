@@ -76,14 +76,14 @@ $itemLibre = $itemLibre ?? null;
 
     <hr>
     <h5>Procesos de fabricación</h5>
-    <p class="text-muted small">Mínimo 1 proceso. Las horas son estimadas por pieza. El costo es fijo por pieza y no se multiplica por la cantidad.</p>
+    <p class="text-muted small">Mínimo 1 proceso. Los minutos son estimados por pieza. El costo es fijo por pieza y no se multiplica por la cantidad.</p>
     <div class="table-scroll">
         <table class="table" id="tablaProcesos">
             <thead>
                 <tr>
                     <th width="50">#</th>
                     <th>Nombre del proceso</th>
-                    <th width="180">Horas por pieza</th>
+                    <th width="180">Minutos por pieza</th>
                     <th width="160">Costo fijo</th>
                     <th width="50"></th>
                 </tr>
@@ -92,7 +92,7 @@ $itemLibre = $itemLibre ?? null;
                 <tr>
                     <td class="num-proceso">1</td>
                     <td><input type="text" name="procesos[0][nombre]" class="form-control proceso-nombre" maxlength="150" required placeholder="Ej: Corte, Torneado, Control"></td>
-                    <td><input type="number" name="procesos[0][horas_por_unidad]" class="form-control proceso-horas" step="0.0001" min="0" value="0" required></td>
+                    <td><input type="number" name="procesos[0][minutos_por_unidad]" class="form-control proceso-minutos" step="0.01" min="0" value="0" required></td>
                     <td><input type="number" name="procesos[0][costo]" class="form-control proceso-costo" step="0.01" min="0" value="0"></td>
                     <td><button type="button" class="btn btn-danger btn-sm" onclick="eliminarProceso(this)">×</button></td>
                 </tr>
@@ -165,7 +165,7 @@ function agregarProceso() {
     tr.innerHTML = `
         <td class="num-proceso"></td>
         <td><input type="text" class="form-control proceso-nombre" maxlength="150" required placeholder="Ej: Corte, Torneado, Control"></td>
-        <td><input type="number" class="form-control proceso-horas" step="0.0001" min="0" value="0" required></td>
+        <td><input type="number" class="form-control proceso-minutos" step="0.01" min="0" value="0" required></td>
         <td><input type="number" class="form-control proceso-costo" step="0.01" min="0" value="0"></td>
         <td><button type="button" class="btn btn-danger btn-sm" onclick="eliminarProceso(this)">×</button></td>
     `;
@@ -187,10 +187,10 @@ function reindexarProcesos() {
     document.querySelectorAll('#tablaProcesos tbody tr').forEach(function (tr, i) {
         tr.querySelector('.num-proceso').textContent = i + 1;
         const nombre = tr.querySelector('.proceso-nombre');
-        const horas = tr.querySelector('.proceso-horas');
+        const minutos = tr.querySelector('.proceso-minutos');
         const costo = tr.querySelector('.proceso-costo');
         if (nombre) nombre.name = 'procesos[' + i + '][nombre]';
-        if (horas) horas.name = 'procesos[' + i + '][horas_por_unidad]';
+        if (minutos) minutos.name = 'procesos[' + i + '][minutos_por_unidad]';
         if (costo) costo.name = 'procesos[' + i + '][costo]';
     });
 }
