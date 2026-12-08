@@ -43,6 +43,23 @@
         <div class="form-text">A este correo se envian los comprobantes de CtaCte (deuda y pago).</div>
     </div>
 
+    <div class="mb-3 border rounded p-3 bg-light">
+        <div class="form-check form-switch">
+            <input type="hidden" name="mfa_habilitado" value="0">
+            <input class="form-check-input" type="checkbox" role="switch" id="mfa_habilitado"
+                   name="mfa_habilitado" value="1"
+                   <?= (int)($tenant['mfa_habilitado'] ?? 1) === 1 ? 'checked' : '' ?>>
+            <label class="form-check-label fw-semibold" for="mfa_habilitado">
+                <i class="bi bi-shield-lock"></i> Exigir verificación en dos pasos (MFA)
+            </label>
+        </div>
+        <div class="form-text mt-2">
+            Si lo desactivás, los usuarios de esta empresa podrán entrar solo con email y contraseña
+            mientras aprenden a usar la app. Al volver a activarlo se les pedirá la verificación
+            (y el alta si nunca la configuraron) en el próximo login.
+        </div>
+    </div>
+
     <?php if ($tenant): ?>
     <div class="mb-3">
         <label class="form-label">Estado</label>

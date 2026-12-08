@@ -445,6 +445,7 @@ Módulo para registrar movimientos de stock que no generan comprobante fiscal ni
 
 - **Dashboard**: empresas, usuarios, tareas pendientes y accesos rápidos.
 - **Empresas**: alta/edición de tenants (crea la BD desde `tenant_schema.sql` y los directorios de la empresa).
+  - **MFA por empresa**: el alta/edición tiene un switch para **exigir o no la verificación en dos pasos**; también se cambia con el botón de escudo del listado y del detalle. Con MFA desactivado, los usuarios de esa empresa entran solo con email y contraseña; al reactivarlo se les vuelve a pedir la verificación (o el alta) en el próximo login. El SUPERADMIN siempre exige MFA.
 - **Usuarios**: gestión global y por empresa.
 - **Migraciones**: estado por tenant + migraciones pendientes de la BD master.
 - **Tareas** (`/admin/tareas`): registro de tareas de la instalación.

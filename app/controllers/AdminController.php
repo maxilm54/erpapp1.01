@@ -117,10 +117,13 @@ class AdminController extends Controller{
             }
 
             $tenantId = $tenantModel->create([
-                'nombre' => $nombre,
-                'dbname' => $dbname,
-                'host'   => 'localhost',
-                'email'  => $email !== '' ? $email : null,
+                'nombre'         => $nombre,
+                'dbname'         => $dbname,
+                'host'           => 'localhost',
+                'email'          => $email !== '' ? $email : null,
+                'mfa_habilitado' => array_key_exists('mfa_habilitado', $_POST)
+                    ? (int)(bool)$_POST['mfa_habilitado']
+                    : 1,
             ]);
 
             $tenantModel->crearDirectorios($tenantId);
@@ -181,7 +184,10 @@ class AdminController extends Controller{
                 'nombre'  => trim($_POST['nombre']),
                 'host'    => trim($_POST['host'] ?? 'localhost'),
                 'email'   => $email !== '' ? $email : null,
-                'activo'  => (int)($_POST['activo'] ?? 1)
+                'activo'  => (int)($_POST['activo'] ?? 1),
+                'mfa_habilitado' => array_key_exists('mfa_habilitado', $_POST)
+                    ? (int)(bool)$_POST['mfa_habilitado']
+                    : (int)($tenant['mfa_habilitado'] ?? 1),
             ]);
 
             AuditLog::registrar('TENANT_ACTUALIZADO', ['tenant_id' => (int)$id], 'info', (int)$id, (int)$_SESSION['user_id']);
@@ -195,6 +201,54 @@ class AdminController extends Controller{
             'tenant' => $tenant,
             'csrf' => Csrf::generate()
         ]);
+    }
+
+    /**
+     * Activa o desactiva la exigencia de MFA para una empresa.
+     *
+     * El interruptor afecta el login de los usuarios de esa empresa: con MFA
+     * desactivado entran solo con email y contraseña; al reactivarlo se les
+     * vuelve a pedir la verificación (y el alta si nunca la configuraron).
+     */
+    public function toggleMfa(int $id): void{
+        $this->requireAdmin();
+        $this->requirePostCsrf(BASE_URL . '/admin/tenants');
+        $this->asegurarSchemaMaster();
+
+        $tenantModel = new Tenant();
+        $tenant = $tenantModel->findById($id);
+
+        if (!$tenant) {
+            $_SESSION['error'] = 'Tenant no encontrado.';
+            header('Location: ' . BASE_URL . '/admin/tenants');
+            exit;
+        }
+
+        $nuevoEstado = !(int)($tenant['mfa_habilitado'] ?? 1);
+
+        if (!$tenantModel->setMfaHabilitado($id, $nuevoEstado)) {
+            $_SESSION['error'] = 'No se pudo cambiar MFA. Verificá que la migración master 013 esté aplicada.';
+            header('Location: ' . BASE_URL . '/admin/tenants');
+            exit;
+        }
+
+        AuditLog::registrar(
+            'TENANT_MFA_CAMBIADO',
+            ['tenant_id' => (int)$id, 'mfa_habilitado' => $nuevoEstado ? 1 : 0],
+            'warning',
+            (int)$id,
+            (int)$_SESSION['user_id']
+        );
+
+        $_SESSION['success'] = $nuevoEstado
+            ? 'MFA activado para ' . $tenant['nombre'] . '. Sus usuarios deberán configurarlo en el próximo login.'
+            : 'MFA desactivado para ' . $tenant['nombre'] . '. Sus usuarios podrán entrar solo con email y contraseña.';
+
+        $volver = ($_POST['volver'] ?? '') === 'show'
+            ? BASE_URL . '/admin/show/' . (int)$id
+            : BASE_URL . '/admin/tenants';
+        header('Location: ' . $volver);
+        exit;
     }
 
     /**

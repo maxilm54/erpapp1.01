@@ -107,6 +107,23 @@ class AuthController extends Controller{
             } catch (Throwable $e) {
             }
 
+            // Si ninguna empresa del usuario exige MFA (y no es SUPERADMIN),
+            // el login se completa solo con password. Es el interruptor que
+            // el panel global administra por empresa mientras sus usuarios
+            // aprenden a usar la verificacion en dos pasos.
+            if (!$userModel->mfaRequerido((int)$user['id'], null, (string)($user['rol'] ?? ''))) {
+                Auth::clearTenant();
+                AuditLog::registrar(
+                    'LOGIN_SIN_MFA',
+                    ['motivo' => 'MFA desactivado para la empresa'],
+                    'info',
+                    null,
+                    (int)$user['id']
+                );
+                $this->completarLogin($user, null, false);
+                return;
+            }
+
             // Login valido. Ningun usuario queda autenticado hasta completar MFA.
             // El SUPERADMIN puede entrar sin MFA solo para aplicar la migracion
             // master si el schema todavia no la tiene (bootstrap).
@@ -265,7 +282,7 @@ class AuthController extends Controller{
     /**
      * Cierra el login: crea la sesion autenticada y redirige.
      */
-    private function completarLogin(array $user, ?string $redirect = null): void
+    private function completarLogin(array $user, ?string $redirect = null, bool $mfaVerificado = true): void
     {
         if (isset($user['activo']) && (int)$user['activo'] !== 1) {
             $this->limpiarMfaPendiente();
@@ -279,7 +296,13 @@ class AuthController extends Controller{
         $_SESSION['user_nombre'] = $user['nombre'];
         $_SESSION['user_rol'] = $user['rol'];
         $_SESSION['session_version'] = (int)($user['session_version'] ?? 1);
-        $_SESSION['mfa_verified'] = 1;
+        if ($mfaVerificado) {
+            $_SESSION['mfa_verified'] = 1;
+        } else {
+            // Login sin segundo factor (empresa con MFA desactivado). Si luego
+            // el superadmin lo activa, requireLogin vuelve a pedir el login.
+            unset($_SESSION['mfa_verified']);
+        }
         $_SESSION['last_activity'] = time();
         $_SESSION['ver_notificaciones'] = true;
         $this->limpiarMfaPendiente();

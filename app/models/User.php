@@ -273,6 +273,48 @@ class User extends Model{
     }
 
     /**
+     * Indica si el usuario debe cumplir MFA.
+     *
+     * - SUPERADMIN: siempre (su panel es global y no depende de una empresa).
+     * - Resto: si al menos una empresa activa asignada tiene MFA habilitado.
+     *   Si se pasa un tenantId, se evalua solo esa empresa (permite que un
+     *   usuario entre sin segundo factor a empresas que lo tienen desactivado).
+     * - Ante cualquier error (por ejemplo, migracion master 013 pendiente) se
+     *   mantiene el comportamiento historico y se exige MFA.
+     */
+    public function mfaRequerido(int $userId, ?int $tenantId = null, ?string $rolGlobal = null): bool
+    {
+        if (strtoupper((string)$rolGlobal) === 'SUPERADMIN') {
+            return true;
+        }
+
+        try {
+            if ($tenantId !== null && $tenantId > 0) {
+                $stmt = $this->db->prepare(
+                    "SELECT mfa_habilitado FROM tenants WHERE id = :id"
+                );
+                $stmt->execute([':id' => $tenantId]);
+                $valor = $stmt->fetchColumn();
+                // Si no hay fila o el valor es NULL, se mantiene MFA exigido.
+                return ($valor === false || $valor === null) ? true : (int)$valor === 1;
+            }
+
+            $stmt = $this->db->prepare("
+                SELECT COUNT(*)
+                FROM user_tenant ut
+                INNER JOIN tenants t ON t.id = ut.tenant_id
+                WHERE ut.user_id = :id
+                  AND t.activo = 1
+                  AND t.mfa_habilitado = 1
+            ");
+            $stmt->execute([':id' => $userId]);
+            return (int)$stmt->fetchColumn() > 0;
+        } catch (Throwable $e) {
+            return true;
+        }
+    }
+
+    /**
      * Activa MFA para un usuario y reemplaza sus codigos de recuperacion.
      * Todo en una transaccion: no puede quedar MFA activo sin codigos.
      */

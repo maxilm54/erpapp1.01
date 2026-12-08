@@ -52,6 +52,24 @@
                         </td>
                     </tr>
                     <tr>
+                        <th>Verificación en dos pasos:</th>
+                        <td>
+                            <?php if ((int)($tenant['mfa_habilitado'] ?? 1) === 1): ?>
+                                <span class="badge bg-success"><i class="bi bi-shield-lock"></i> Activo</span>
+                            <?php else: ?>
+                                <span class="badge bg-secondary"><i class="bi bi-shield-slash"></i> Inactivo</span>
+                            <?php endif; ?>
+                            <form method="POST" action="<?= BASE_URL ?>/admin/toggle-mfa/<?= e($tenant['id']) ?>" class="d-inline ms-2"
+                                  onsubmit="return confirm('¿Activar o desactivar MFA para esta empresa?')">
+                                <input type="hidden" name="csrf_token" value="<?= e(Csrf::generate()) ?>">
+                                <input type="hidden" name="volver" value="show">
+                                <button type="submit" class="btn btn-sm <?= (int)($tenant['mfa_habilitado'] ?? 1) === 1 ? 'btn-outline-secondary' : 'btn-outline-success' ?>">
+                                    <?= (int)($tenant['mfa_habilitado'] ?? 1) === 1 ? 'Desactivar' : 'Activar' ?>
+                                </button>
+                            </form>
+                        </td>
+                    </tr>
+                    <tr>
                         <th>Creado:</th>
                         <td><?= e($tenant['created_at']) ?></td>
                     </tr>

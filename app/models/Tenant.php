@@ -26,12 +26,85 @@ class Tenant extends Model{
         return $result ?: null;
     }
 
+    /** @var bool|null Cache de si la migracion master 013 ya agrego mfa_habilitado. */
+    private static ?bool $columnaMfa = null;
+
+    /**
+     * Indica si la tabla tenants ya tiene mfa_habilitado (migracion master 013).
+     * Antes de aplicarla se asume el comportamiento historico: MFA exigido.
+     */
+    public function tieneColumnaMfa(): bool
+    {
+        if (self::$columnaMfa !== null) {
+            return self::$columnaMfa;
+        }
+
+        try {
+            $stmt = $this->db->query("SHOW COLUMNS FROM tenants LIKE 'mfa_habilitado'");
+            self::$columnaMfa = $stmt !== false && $stmt->fetch(PDO::FETCH_ASSOC) !== false;
+        } catch (Throwable $e) {
+            self::$columnaMfa = false;
+        }
+
+        return self::$columnaMfa;
+    }
+
+    /**
+     * Indica si la empresa exige verificacion en dos pasos a sus usuarios.
+     * Devuelve true si la migracion 013 todavia no corrio (comportamiento previo).
+     */
+    public function mfaHabilitado(int $tenantId): bool
+    {
+        if ($tenantId <= 0 || !$this->tieneColumnaMfa()) {
+            return true;
+        }
+
+        try {
+            $stmt = $this->db->prepare(
+                "SELECT mfa_habilitado FROM tenants WHERE id = :id"
+            );
+            $stmt->execute([':id' => $tenantId]);
+            $valor = $stmt->fetchColumn();
+            return ($valor === false || $valor === null) ? true : (int)$valor === 1;
+        } catch (Throwable $e) {
+            return true;
+        }
+    }
+
+    /**
+     * Activa o desactiva la exigencia de MFA para una empresa.
+     */
+    public function setMfaHabilitado(int $tenantId, bool $habilitado): bool
+    {
+        if (!$this->tieneColumnaMfa()) {
+            return false;
+        }
+
+        $stmt = $this->db->prepare(
+            "UPDATE tenants SET mfa_habilitado = :mfa WHERE id = :id"
+        );
+        return $stmt->execute([
+            ':mfa' => $habilitado ? 1 : 0,
+            ':id' => $tenantId,
+        ]);
+    }
+
     public function create(array $data): int{
+        // La columna mfa_habilitado la agrega la migracion master 013.
+        // Antes de aplicarla se usa el default historico: MFA exigido.
+        $tieneMfa = $this->tieneColumnaMfa();
+        $columnas = 'nombre, dbname, host, activo, cuit, email, telefono, direccion, logo';
+        $valores  = ':nombre, :dbname, :host, :activo, :cuit, :email, :telefono, :direccion, :logo';
+        if ($tieneMfa) {
+            $columnas .= ', mfa_habilitado';
+            $valores  .= ', :mfa_habilitado';
+        }
+
         $stmt = $this->db->prepare("
-            INSERT INTO tenants (nombre, dbname, host, activo, cuit, email, telefono, direccion, logo)
-            VALUES (:nombre, :dbname, :host, :activo, :cuit, :email, :telefono, :direccion, :logo)
+            INSERT INTO tenants ({$columnas})
+            VALUES ({$valores})
         ");
-        $stmt->execute([
+        $params = [
             ':nombre'     => $data['nombre'],
             ':dbname'     => $data['dbname'],
             ':host'       => $data['host'] ?? 'localhost',
@@ -41,7 +114,13 @@ class Tenant extends Model{
             ':telefono'   => $data['telefono'] ?? null,
             ':direccion'  => $data['direccion'] ?? null,
             ':logo'       => $data['logo'] ?? null,
-        ]);
+        ];
+        if ($tieneMfa) {
+            $params[':mfa_habilitado'] = array_key_exists('mfa_habilitado', $data)
+                ? (int)(bool)$data['mfa_habilitado']
+                : 1;
+        }
+        $stmt->execute($params);
         $tenantId = (int)$this->db->lastInsertId();
 
         // Crear directorios privados de la empresa
@@ -62,6 +141,11 @@ class Tenant extends Model{
                 $sets[] = "{$field} = :{$field}";
                 $params[":{$field}"] = $data[$field] ?? null;
             }
+        }
+
+        if (array_key_exists('mfa_habilitado', $data) && $this->tieneColumnaMfa()) {
+            $sets[] = 'mfa_habilitado = :mfa_habilitado';
+            $params[':mfa_habilitado'] = (int)(bool)$data['mfa_habilitado'];
         }
 
         if (empty($sets)) {

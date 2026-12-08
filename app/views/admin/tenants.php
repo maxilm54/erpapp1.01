@@ -14,6 +14,7 @@
             <th>Base de Datos</th>
             <th>Host</th>
             <th>Estado</th>
+            <th>MFA</th>
             <th>Creado</th>
             <th>Acciones</th>
         </tr>
@@ -32,6 +33,13 @@
                     <span class="badge bg-secondary">Inactivo</span>
                 <?php endif; ?>
             </td>
+            <td>
+                <?php if ((int)($t['mfa_habilitado'] ?? 1) === 1): ?>
+                    <span class="badge bg-success"><i class="bi bi-shield-lock"></i> Activo</span>
+                <?php else: ?>
+                    <span class="badge bg-secondary"><i class="bi bi-shield-slash"></i> Inactivo</span>
+                <?php endif; ?>
+            </td>
             <td><?= e($t['created_at']) ?></td>
             <td>
                 <a class="btn btn-sm btn-outline-secondary"
@@ -46,6 +54,15 @@
                    href="<?= BASE_URL ?>/admin/edit/<?= e($t['id']) ?>">
                    <i class="bi bi-pencil"></i>
                 </a>
+                <form method="POST" action="<?= BASE_URL ?>/admin/toggle-mfa/<?= e($t['id']) ?>" class="d-inline"
+                      onsubmit="return confirm('¿Activar o desactivar MFA para esta empresa?')">
+                    <input type="hidden" name="csrf_token" value="<?= e(Csrf::generate()) ?>">
+                    <input type="hidden" name="volver" value="tenants">
+                    <button type="submit" class="btn btn-sm <?= (int)($t['mfa_habilitado'] ?? 1) === 1 ? 'btn-outline-success' : 'btn-outline-secondary' ?>"
+                            title="Activar / desactivar MFA">
+                        <i class="bi bi-shield-lock"></i>
+                    </button>
+                </form>
                 <form method="POST" action="<?= BASE_URL ?>/admin/delete/<?= e($t['id']) ?>" class="d-inline"
                       onsubmit="return confirm('¿Eliminar este tenant? Se eliminarán también las asociaciones de usuarios.')">
                     <input type="hidden" name="csrf_token" value="<?= e(Csrf::generate()) ?>">
@@ -56,7 +73,7 @@
         <?php endforeach; ?>
         <?php if (empty($tenants)): ?>
         <tr>
-            <td colspan="7" class="text-center text-muted">
+            <td colspan="8" class="text-center text-muted">
                 No hay empresas (tenants) registradas.
             </td>
         </tr>

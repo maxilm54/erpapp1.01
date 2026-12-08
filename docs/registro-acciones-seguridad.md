@@ -1,6 +1,6 @@
 # Registro de acciones de seguridad
 
-**Última actualización:** 02/12/2026
+**Última actualización:** 08/12/2026
 **Documento base:** [`docs/auditoria-seguridad-iso27034-5055.md`](auditoria-seguridad-iso27034-5055.md)
 **Objetivo:** dejar trazabilidad de qué se corrigió, con qué evidencia y qué queda pendiente. Este archivo se actualiza al cerrar cada ítem del plan.
 
@@ -435,6 +435,7 @@ Si los tres casos funcionan, la baja de usuarios queda cerrada.
 - Bootstrap: si falta la 010, el SUPERADMIN puede entrar con aviso para aplicarla; los usuarios comunes quedan bloqueados hasta que el schema esté listo.
 - Reset de emergencia por consola: `php app/helpers/mfa_reset.php --email=... --yes` (desactiva MFA, borra códigos y cierra sesiones; queda auditado como crítico).
 - Probado local: login de SUPERADMIN y USUARIO queda pendiente sin `user_id`; alta activa MFA y genera 8 códigos; verificación TOTP completa la sesión; código de recuperación funciona una sola vez; `/auth/continuar` selecciona la empresa del usuario normal; desactivación limpia todo.
+- **MFA por empresa (08/12/2026):** master **013** agrega `tenants.mfa_habilitado` (default 1). El superadmin lo activa/desactiva desde el alta/edición de empresa y con el botón de escudo del listado/detalle (`/admin/toggle-mfa/{id}`, POST + CSRF, evento `TENANT_MFA_CAMBIADO`). Con la empresa en 0, sus usuarios entran solo con password; al reactivarlo se les vuelve a pedir MFA. El SUPERADMIN siempre exige MFA y el default conserva el comportamiento anterior. Probado local: migración 013 aplicada, `User::mfaRequerido()` responde según la empresa, toggle y restauración del valor, vistas del panel renderizadas.
 
 ### 2.3 Auditoría de seguridad — ✅ código listo (30/11/2026)
 

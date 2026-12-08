@@ -251,9 +251,17 @@ class Auth{
             exit;
         }
 
-        // Todo usuario con MFA activo debe haber completado el segundo factor.
-        if ((int)($user['mfa_enabled'] ?? 0) === 1
-            && empty($_SESSION['mfa_verified'])) {
+        // El segundo factor se exige si el usuario es SUPERADMIN o si su
+        // empresa actual (o alguna de sus empresas, cuando todavia no eligio)
+        // tiene MFA habilitado. Una empresa puede tenerlo desactivado desde el
+        // panel global mientras sus usuarios aprenden a usarlo.
+        $userModel = new User();
+        $mfaRequerido = $userModel->mfaRequerido(
+            (int)$user['id'],
+            self::hasTenant() ? (int)self::getTenantId() : null,
+            (string)($user['rol'] ?? '')
+        );
+        if ($mfaRequerido && empty($_SESSION['mfa_verified'])) {
             self::clearTenant();
             unset($_SESSION['user_id'], $_SESSION['user_nombre'], $_SESSION['user_rol'], $_SESSION['tenant_rol'], $_SESSION['last_activity']);
             $_SESSION['error'] = 'Volvé a iniciar sesión y completá la verificación en dos pasos.';
