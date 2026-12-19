@@ -115,6 +115,20 @@ $cajas = $cajas ?? [];
                     </select>
                 </div>
             </div>
+            <div class="row mb-3">
+                <div class="col-md-4">
+                    <label for="moneda_codigo" class="form-label fw-bold">Moneda *</label>
+                    <select id="moneda_codigo" name="moneda_codigo" class="form-select" required>
+                        <option value="ARS" selected>$ ARS</option>
+                        <option value="USD">US$ USD</option>
+                    </select>
+                </div>
+                <div class="col-md-4">
+                    <label for="cotizacion" class="form-label fw-bold">Cotizacion (ARS/USD)</label>
+                    <input type="number" step="0.000001" min="0.000001" id="cotizacion" name="cotizacion"
+                           class="form-control" value="<?= e($cotizacionActual['valor'] ?? '1') ?>">
+                </div>
+            </div>
             <div class="row">
                 <div class="col-md-12">
                     <label for="observaciones" class="form-label">Observaciones</label>

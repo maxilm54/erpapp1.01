@@ -33,7 +33,7 @@
         <?php foreach ($remitos as $r): ?>
             <?php $entregado = !empty($r['entregado']); ?>
             <tr>
-                <td><?= (int)$r['id'] ?></td>
+                <td><?= e(numero_comprobante('REMITO', (int)($r['numero'] ?? $r['id']))) ?></td>
                 <td><?= date('d/m/Y H:i', strtotime($r['created_at'])) ?></td>
                 <td>
                     <span class="badge <?= ($r['tipo'] ?? 'NP') === 'MANUAL' ? 'bg-info' : 'bg-primary' ?>">

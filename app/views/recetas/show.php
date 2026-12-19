@@ -95,7 +95,7 @@
                     </table>
                 </div>
                 <div class="px-3 py-2 text-muted small border-top">
-                    En los productos componentes se usa el <strong>precio de venta</strong> del ABM de producto como costo.
+                    Los precios de costo de materias primas y productos componentes se toman de sus respectivas listas en <strong>Compras → Precios de compra</strong>.
                 </div>
             </div>
         </div>
@@ -229,6 +229,7 @@
 
         <!-- Costos completos del producto (si existen) -->
         <?php if ($calculo_producto): ?>
+        <?php $mvProd = $calculo_producto['moneda_venta'] ?? 'ARS'; ?>
         <div class="card mb-4 border-success">
             <div class="card-header bg-success text-white d-flex justify-content-between align-items-center">
                 <h6 class="mb-0"><i class="bi bi-graph-up"></i> Costos Completos Producto</h6>
@@ -238,34 +239,40 @@
                 </a>
             </div>
             <div class="card-body">
+                <?php if (!empty($calculo_producto['conversion'])): ?>
+                <div class="alert alert-info py-2 small">
+                    Costo en <?= e($calculo_producto['moneda_costo']) ?> convertido a <?= e($mvProd) ?>
+                    con <?= fx($calculo_producto['cotizacion']) ?>.
+                </div>
+                <?php endif; ?>
                 <div class="row text-center mb-3">
                     <div class="col">
                         <small class="text-muted d-block">Compra</small>
-                        <strong>$ <?= number_format($calculo_producto['precio_compra'], 2) ?></strong>
+                        <strong><?= money($calculo_producto['precio_compra'], $mvProd) ?></strong>
                     </div>
                     <div class="col">
                         <small class="text-muted d-block">Costo Fijo</small>
-                        <strong>$ <?= number_format($calculo_producto['costo_fijo'], 2) ?></strong>
+                        <strong><?= money($calculo_producto['costo_fijo'], $mvProd) ?></strong>
                     </div>
                     <div class="col">
                         <small class="text-muted d-block">Variable</small>
-                        <strong>$ <?= number_format($calculo_producto['costo_variable'], 2) ?></strong>
+                        <strong><?= money($calculo_producto['costo_variable'], $mvProd) ?></strong>
                     </div>
                 </div>
 
                 <div class="alert alert-success text-center mb-3">
-                    <small>Precio Sugerido</small>
-                    <div class="fs-4 fw-bold">$ <?= number_format($calculo_producto['precio_sugerido'], 2) ?></div>
+                    <small>Precio Sugerido (<?= e($mvProd) ?>)</small>
+                    <div class="fs-4 fw-bold"><?= money($calculo_producto['precio_sugerido'], $mvProd) ?></div>
                 </div>
 
                 <div class="row text-center">
                     <div class="col">
                         <small class="text-muted d-block">Costo Total</small>
-                        <strong>$ <?= number_format($calculo_producto['costo_total'], 2) ?></strong>
+                        <strong><?= money($calculo_producto['costo_total'], $mvProd) ?></strong>
                     </div>
                     <div class="col">
                         <small class="text-muted d-block">Ganancia Neta</small>
-                        <strong class="text-success">$ <?= number_format($calculo_producto['ganancia_neta'], 2) ?></strong>
+                        <strong class="text-success"><?= money($calculo_producto['ganancia_neta'], $mvProd) ?></strong>
                     </div>
                     <div class="col">
                         <small class="text-muted d-block">Margen Real</small>

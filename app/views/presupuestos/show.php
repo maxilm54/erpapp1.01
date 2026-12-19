@@ -10,7 +10,7 @@ $aprobadoVencido = !empty($presupuesto['aprobado_at'])
 ?>
 <div class="container-fluid">
     <div class="d-flex justify-content-between align-items-center mb-3">
-        <h3>Presupuesto #<?= (int)$presupuesto['id'] ?></h3>
+        <h3>Presupuesto <?= e($presupuesto['numero_comprobante'] ?? numero_comprobante('PRESUPUESTO', (int)$presupuesto['id'])) ?></h3>
 
         <div>
             <?php if ($presupuesto['estado'] === 'BORRADOR'): ?>
@@ -150,15 +150,39 @@ $aprobadoVencido = !empty($presupuesto['aprobado_at'])
                     <th>Producto</th>
                     <th>Cantidad</th>
                     <th>Precio</th>
+                    <th>Moneda</th>
                     <th>Subtotal</th>
                     <th>Acciones</th>
                 </tr>
             </thead>
             <tbody>
-            <?php $total = 0; ?>
-            <?php foreach ($presupuesto['detalle'] as $d): 
-                $sub = $d['cantidad'] * $d['precio'];
-                $total += $sub;
+            <?php
+            $totalArs = 0;
+            $totalUsd = 0;
+            $cotDoc = (float)($presupuesto['cotizacion'] ?? 1);
+            if ($cotDoc <= 0) { $cotDoc = 1; }
+            require_once BASE_PATH . '/app/helpers/FiscalVenta.php';
+            $fiscalTributosPresupuesto = FiscalVenta::tributosDeDocumento('PRESUPUESTO', (int)($presupuesto['id'] ?? 0));
+            $resumenMonedas = Totalizador::resumenPorMoneda($presupuesto['detalle'] ?? [], $fiscalTributosPresupuesto);
+            ?>
+            <?php foreach ($presupuesto['detalle'] as $d):
+                $monedaLinea = strtoupper((string)($d['moneda_codigo'] ?? 'ARS'));
+                $cotLinea = (float)($d['cotizacion'] ?? $cotDoc);
+                if ($cotLinea <= 0) { $cotLinea = $cotDoc; }
+                $sub = (float)$d['cantidad'] * (float)$d['precio'];
+                $subArs = (float)($d['importe_ars'] ?? 0);
+                $subUsd = (float)($d['importe_usd'] ?? 0);
+                if ($subArs == 0.0 && $subUsd == 0.0 && $sub != 0.0) {
+                    if ($monedaLinea === 'USD') {
+                        $subUsd = $sub;
+                        $subArs = $sub * $cotLinea;
+                    } else {
+                        $subArs = $sub;
+                        $subUsd = $cotLinea > 0 ? $sub / $cotLinea : 0;
+                    }
+                }
+                $totalArs += $subArs;
+                $totalUsd += $subUsd;
             ?>
                 <tr>
                     <td>
@@ -170,8 +194,9 @@ $aprobadoVencido = !empty($presupuesto['aprobado_at'])
                         <?php endif; ?>
                     </td>
                     <td><?= number_format($d['cantidad'], 3) ?></td>
-                    <td>$<?= number_format($d['precio'], 2) ?></td>
-                    <td>$<?= number_format($sub, 2) ?></td>
+                    <td><?= money($d['precio'], $monedaLinea) ?></td>
+                    <td><span class="badge <?= $monedaLinea === 'USD' ? 'bg-success' : 'bg-secondary' ?>"><?= e($monedaLinea) ?></span></td>
+                    <td><?= money($sub, $monedaLinea) ?></td>
                     <td>
                         <?php if (!empty($d['materia_prima_id'])): ?>
                             <span class="text-muted small">Materia prima (no genera stock de producto)</span>
@@ -221,13 +246,48 @@ $aprobadoVencido = !empty($presupuesto['aprobado_at'])
             <?php endforeach; ?>
             </tbody>
             <tfoot>
+                <?php
+                $mostrarArs = !empty($resumenMonedas['ARS']['presente']);
+                $mostrarUsd = !empty($resumenMonedas['USD']['presente']);
+                if (!$mostrarArs && !$mostrarUsd) { $mostrarArs = true; }
+                ?>
+                <?php if ($mostrarArs): ?>
+                    <tr>
+                        <th colspan="5" class="text-end">Subtotal ARS</th>
+                        <th><?= money($resumenMonedas['ARS']['subtotal'] ?? 0, 'ARS') ?></th>
+                    </tr>
+                    <tr>
+                        <th colspan="5" class="text-end">IVA ARS</th>
+                        <th><?= money($resumenMonedas['ARS']['iva'] ?? 0, 'ARS') ?></th>
+                    </tr>
+                    <tr>
+                        <th colspan="5" class="text-end">Total ARS</th>
+                        <th><?= money($resumenMonedas['ARS']['total'] ?? 0, 'ARS') ?></th>
+                    </tr>
+                <?php endif; ?>
+                <?php if ($mostrarUsd): ?>
+                    <tr>
+                        <th colspan="5" class="text-end">Subtotal USD</th>
+                        <th><?= money($resumenMonedas['USD']['subtotal'] ?? 0, 'USD') ?></th>
+                    </tr>
+                    <tr>
+                        <th colspan="5" class="text-end">IVA USD</th>
+                        <th><?= money($resumenMonedas['USD']['iva'] ?? 0, 'USD') ?></th>
+                    </tr>
+                    <tr>
+                        <th colspan="5" class="text-end">Total USD</th>
+                        <th><?= money($resumenMonedas['USD']['total'] ?? 0, 'USD') ?></th>
+                    </tr>
+                <?php endif; ?>
                 <tr>
-                    <th colspan="4" class="text-end">Total</th>
-                    <th>$<?= number_format($total, 2) ?></th>
+                    <th colspan="5" class="text-end">Cotizacion aplicada</th>
+                    <th><?= fx($cotDoc) ?></th>
                 </tr>
             </tfoot>
         </table>
     </div>
+
+    <?php $fiscalResumenModulo = 'PRESUPUESTO'; $fiscalResumenDocId = (int)($presupuesto['id'] ?? 0); require BASE_PATH . '/app/views/fiscal/tributos_detalle.php'; ?>
 
     <?php if (!empty($usarRecetasLibres) && !empty($recetasLibres)): ?>
         <?php foreach ($presupuesto['detalle'] as $linea): ?>

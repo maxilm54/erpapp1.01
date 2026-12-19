@@ -68,10 +68,10 @@
                 <div class="dev-titulo">DEVOLUCIÓN</div>
             </td>
             <td class="hdr-der">
-                <div class="dev-numero">N° DEV-<?= str_pad($devolucion['numero'], 6, '0', STR_PAD_LEFT) ?></div>
+                <div class="dev-numero">N° <?= e(numero_comprobante('DEVOLUCION', (int)$devolucion['numero'])) ?></div>
                 <div class="dev-fecha">Fecha: <?= date('d/m/Y', strtotime($devolucion['created_at'])) ?></div>
                 <?php if ($devolucion['remito_numero']): ?>
-                <div class="dev-fecha">Remito: #<?= htmlspecialchars((string)$devolucion['remito_numero'], ENT_QUOTES, 'UTF-8') ?></div>
+                <div class="dev-fecha">Remito: <?= e(numero_comprobante('REMITO', (int)$devolucion['remito_numero'])) ?></div>
                 <?php endif; ?>
             </td>
         </tr>

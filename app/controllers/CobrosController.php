@@ -2,6 +2,7 @@
 require_once BASE_PATH . '/app/core/Controller.php';
 require_once BASE_PATH . '/app/core/Csrf.php';
 require_once BASE_PATH . '/app/models/Cobro.php';
+require_once BASE_PATH . '/app/helpers/DocumentoBimonetario.php';
 require_once BASE_PATH . '/app/models/Cliente.php';
 require_once BASE_PATH . '/app/models/CajaBanco.php';
 require_once BASE_PATH . '/app/models/Cuentacorrientecliente.php';
@@ -65,6 +66,7 @@ class CobrosController extends Controller
             'clientes' => $clientes,
             'cajas' => $cajas,
             'ocasionales' => $ocasionales,
+            'cotizacionActual' => DocumentoBimonetario::cotizacion(),
         ]);
     }
 
@@ -139,6 +141,8 @@ class CobrosController extends Controller
                 'observaciones' => $observaciones,
                 'usuario_id' => $_SESSION['user_id'],
                 'remito_id' => $remitoId,
+                'moneda_codigo' => $_POST['moneda_codigo'] ?? 'ARS',
+                'cotizacion' => $_POST['cotizacion'] ?? null,
                 'cheque' => $chequeData,
             ]);
 

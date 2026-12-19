@@ -97,7 +97,7 @@ class OrdenPago extends Model
             FROM ordenes_pago op
             LEFT JOIN proveedores p ON p.id = op.proveedor_id
             LEFT JOIN facturas_compra fc ON fc.id = op.factura_compra_id
-            LEFT JOIN cajas_bancos cb ON cb.id = op.caja_banco_id
+            LEFT JOIN tesoreria_cuentas cb ON cb.id = op.caja_banco_id
             LEFT JOIN users u ON u.id = op.usuario_id
         ";
         if ($where) {
@@ -128,7 +128,7 @@ class OrdenPago extends Model
             FROM ordenes_pago op
             LEFT JOIN proveedores p ON p.id = op.proveedor_id
             LEFT JOIN facturas_compra fc ON fc.id = op.factura_compra_id
-            LEFT JOIN cajas_bancos cb ON cb.id = op.caja_banco_id
+            LEFT JOIN tesoreria_cuentas cb ON cb.id = op.caja_banco_id
             LEFT JOIN users u ON u.id = op.usuario_id
             WHERE op.id = ?
         ");
@@ -144,10 +144,16 @@ class OrdenPago extends Model
     public function saldoFactura(int $facturaId): float
     {
         $stmt = $this->db->prepare("
-            SELECT fc.monto_total - COALESCE((
-                SELECT SUM(op.monto) FROM ordenes_pago op
-                WHERE op.factura_compra_id = fc.id AND op.estado IN ('APROBADA','PAGADA')
-            ), 0) AS saldo
+            SELECT CASE WHEN COALESCE(fc.clase_comprobante,'FACTURA') = 'FACTURA' THEN
+                (fc.monto_total
+                 - COALESCE((SELECT SUM(op.monto) FROM ordenes_pago op
+                             WHERE op.factura_compra_id = fc.id AND op.estado IN ('APROBADA','PAGADA')), 0)
+                 - COALESCE((SELECT SUM(CASE WHEN n.clase_comprobante = 'NOTA_CREDITO' THEN n.monto_total
+                                             WHEN n.clase_comprobante = 'NOTA_DEBITO' THEN -n.monto_total
+                                             ELSE 0 END)
+                             FROM facturas_compra n
+                             WHERE n.factura_original_id = fc.id AND n.estado = 'REGISTRADA'), 0)
+                ) ELSE 0 END AS saldo
             FROM facturas_compra fc
             WHERE fc.id = ?
         ");
@@ -163,12 +169,18 @@ class OrdenPago extends Model
     public function saldoFacturaExcluyendo(int $facturaId, int $excluirOrdenId): float
     {
         $stmt = $this->db->prepare("
-            SELECT fc.monto_total - COALESCE((
-                SELECT SUM(op.monto) FROM ordenes_pago op
-                WHERE op.factura_compra_id = fc.id
-                  AND op.estado IN ('APROBADA','PAGADA')
-                  AND op.id != ?
-            ), 0) AS saldo
+            SELECT CASE WHEN COALESCE(fc.clase_comprobante,'FACTURA') = 'FACTURA' THEN
+                (fc.monto_total
+                 - COALESCE((SELECT SUM(op.monto) FROM ordenes_pago op
+                             WHERE op.factura_compra_id = fc.id
+                               AND op.estado IN ('APROBADA','PAGADA')
+                               AND op.id != ?), 0)
+                 - COALESCE((SELECT SUM(CASE WHEN n.clase_comprobante = 'NOTA_CREDITO' THEN n.monto_total
+                                             WHEN n.clase_comprobante = 'NOTA_DEBITO' THEN -n.monto_total
+                                             ELSE 0 END)
+                             FROM facturas_compra n
+                             WHERE n.factura_original_id = fc.id AND n.estado = 'REGISTRADA'), 0)
+                ) ELSE 0 END AS saldo
             FROM facturas_compra fc
             WHERE fc.id = ?
         ");
@@ -190,13 +202,21 @@ class OrdenPago extends Model
                    fc.monto_base,
                    fc.monto_iva,
                    p.razon_social AS proveedor_nombre,
-                   COALESCE(SUM(CASE WHEN op.estado IN ('APROBADA','PAGADA') THEN op.monto ELSE 0 END), 0) AS comprometido,
-                   (fc.monto_total - COALESCE(SUM(CASE WHEN op.estado IN ('APROBADA','PAGADA') THEN op.monto ELSE 0 END), 0)) AS saldo
+                   COALESCE((SELECT SUM(op.monto) FROM ordenes_pago op
+                             WHERE op.factura_compra_id = fc.id AND op.estado IN ('APROBADA','PAGADA')), 0) AS comprometido,
+                   (fc.monto_total
+                    - COALESCE((SELECT SUM(op.monto) FROM ordenes_pago op
+                                WHERE op.factura_compra_id = fc.id AND op.estado IN ('APROBADA','PAGADA')), 0)
+                    - COALESCE((SELECT SUM(CASE WHEN n.clase_comprobante = 'NOTA_CREDITO' THEN n.monto_total
+                                                WHEN n.clase_comprobante = 'NOTA_DEBITO' THEN -n.monto_total
+                                                ELSE 0 END)
+                                FROM facturas_compra n
+                                WHERE n.factura_original_id = fc.id AND n.estado = 'REGISTRADA'), 0)
+                   ) AS saldo
             FROM facturas_compra fc
             JOIN proveedores p ON p.id = fc.proveedor_id
-            LEFT JOIN ordenes_pago op ON op.factura_compra_id = fc.id
             WHERE fc.estado = 'REGISTRADA'
-            GROUP BY fc.id
+              AND COALESCE(fc.clase_comprobante,'FACTURA') = 'FACTURA'
             HAVING saldo > 0.009
             ORDER BY fc.fecha_factura ASC, fc.id ASC
         ")->fetchAll(PDO::FETCH_ASSOC);
@@ -227,7 +247,9 @@ class OrdenPago extends Model
         }
 
         $stmt = $this->db->prepare("
-            SELECT fc.proveedor_id, fc.estado, fc.monto_total
+            SELECT fc.proveedor_id, fc.estado, fc.monto_total,
+                   fc.moneda, fc.moneda_codigo, fc.cotizacion,
+                   COALESCE(fc.clase_comprobante,'FACTURA') AS clase_comprobante
             FROM facturas_compra fc
             WHERE fc.id = ?
         ");
@@ -238,6 +260,9 @@ class OrdenPago extends Model
         }
         if ($factura['estado'] !== 'REGISTRADA') {
             throw new Exception('La factura está anulada.');
+        }
+        if (strtoupper((string)$factura['clase_comprobante']) !== 'FACTURA') {
+            throw new Exception('Las notas de crédito/débito no se pagan mediante orden de pago: se imputan a la factura original.');
         }
 
         $saldo = $this->saldoFactura($facturaId);
@@ -252,11 +277,18 @@ class OrdenPago extends Model
         try {
             $numero = $this->numerador->siguiente('ORDEN_PAGO');
 
+            $monedaCodigo = strtoupper((string)($factura['moneda_codigo'] ?? 'ARS')) === 'USD' ? 'USD' : 'ARS';
+            $cotizacion = (float)($factura['cotizacion'] ?? 1);
+            if ($cotizacion <= 0) { $cotizacion = 1; }
+            $montoArs = $monedaCodigo === 'USD' ? round($monto * $cotizacion, 2) : round($monto, 2);
+            $montoUsd = $monedaCodigo === 'USD' ? round($monto, 2) : round($monto / $cotizacion, 2);
+
             $stmt = $this->db->prepare("
                 INSERT INTO ordenes_pago
                     (numero, proveedor_id, factura_compra_id, monto, medio_pago, fecha,
-                     estado, observaciones, usuario_id)
-                VALUES (?, ?, ?, ?, ?, ?, 'BORRADOR', ?, ?)
+                     estado, observaciones, usuario_id,
+                     moneda_codigo, cotizacion, monto_ars, monto_usd, neto_pagado_ars, neto_pagado_usd)
+                VALUES (?, ?, ?, ?, ?, ?, 'BORRADOR', ?, ?, ?, ?, ?, ?, ?, ?)
             ");
             $stmt->execute([
                 $numero,
@@ -267,6 +299,7 @@ class OrdenPago extends Model
                 $fecha,
                 trim((string)($data['observaciones'] ?? '')) ?: null,
                 $usuarioId,
+                $monedaCodigo, $cotizacion, $montoArs, $montoUsd, $montoArs, $montoUsd,
             ]);
             $ordenId = (int)$this->db->lastInsertId();
 
@@ -376,7 +409,16 @@ class OrdenPago extends Model
             throw new Exception('El saldo de la factura ya no cubre esta orden de pago ($ ' . number_format($saldo, 2, ',', '.') . ').');
         }
 
-        $resultado = $this->asientoAuto->ordenPagoPagada($orden, $cajaBancoId, $usuarioId, $fecha);
+        $procesadas = $this->procesarRetencionesPago($orden, $context, $fecha, $usuarioId);
+
+        $resultado = $this->asientoAuto->ordenPagoPagada($orden, $cajaBancoId, $usuarioId, $fecha, $procesadas);
+
+        $montoUsd = (float)($orden['monto_usd'] ?? 0);
+        if ($montoUsd <= 0 && strtoupper((string)($orden['moneda_codigo'] ?? 'ARS')) !== 'USD') {
+            $montoUsd = round((float)$orden['monto'] / max(0.000001, (float)($orden['cotizacion'] ?? 1)), 2);
+        }
+        $netoPagadoArs = round((float)($orden['monto_ars'] ?? $orden['monto']) - $procesadas['total_ars'], 2);
+        $netoPagadoUsd = round($montoUsd - $procesadas['total_usd'], 2);
 
         $this->db->prepare("
             UPDATE ordenes_pago
@@ -384,9 +426,147 @@ class OrdenPago extends Model
                 fecha_pago = ?,
                 caja_banco_id = ?,
                 asiento_id = ?,
-                movimiento_caja_id = ?
+                movimiento_caja_id = ?,
+                retenciones_total_ars = ?,
+                retenciones_total_usd = ?,
+                neto_pagado_ars = ?,
+                neto_pagado_usd = ?
             WHERE id = ?
-        ")->execute([$fecha . ' 00:00:00', $cajaBancoId, $resultado['asiento_id'], $resultado['movimiento_id'], $id]);
+        ")->execute([
+            $fecha . ' 00:00:00', $cajaBancoId, $resultado['asiento_id'], $resultado['movimiento_id'],
+            $procesadas['total_ars'], $procesadas['total_usd'], $netoPagadoArs, $netoPagadoUsd, $id,
+        ]);
+    }
+
+    /**
+     * Procesa retenciones/percepciones practicadas al pagar una orden:
+     * valida, calcula, inserta en `retenciones` y emite el certificado.
+     *
+     * @return array{items:array,total_ars:float,total_usd:float,ret_ars:float,ret_usd:float,perc_ars:float,perc_usd:float}
+     */
+    private function procesarRetencionesPago(array $orden, array $context, string $fecha, int $usuarioId): array
+    {
+        $resultado = [
+            'items' => [], 'total_ars' => 0.0, 'total_usd' => 0.0,
+            'ret_ars' => 0.0, 'ret_usd' => 0.0, 'perc_ars' => 0.0, 'perc_usd' => 0.0,
+        ];
+        $input = $context['retenciones'] ?? [];
+        if (!is_array($input) || empty($input)) {
+            return $resultado;
+        }
+
+        $ordenId = (int)$orden['id'];
+        $proveedorId = (int)$orden['proveedor_id'];
+        $moneda = strtoupper((string)($orden['moneda_codigo'] ?? 'ARS')) === 'USD' ? 'USD' : 'ARS';
+        $cotizacion = (float)($orden['cotizacion'] ?? 1);
+        if ($cotizacion <= 0) { $cotizacion = 1; }
+        $montoOrden = (float)$orden['monto'];
+
+        $preparadas = [];
+        $totalMoneda = 0.0;
+        foreach ($input as $r) {
+            if (!is_array($r)) { continue; }
+            $regimenId = (int)($r['regimen_id'] ?? 0);
+            if ($regimenId <= 0) { continue; }
+            $st = $this->db->prepare("SELECT * FROM regimenes_retencion WHERE id = ? AND activo = 1");
+            $st->execute([$regimenId]);
+            $reg = $st->fetch(PDO::FETCH_ASSOC);
+            if (!$reg) {
+                throw new Exception('Régimen de retención/percepción no encontrado o inactivo (#' . $regimenId . ').');
+            }
+            $base = (float)($r['base_imponible'] ?? 0);
+            $ali = (isset($r['alicuota']) && $r['alicuota'] !== '') ? (float)$r['alicuota'] : (float)$reg['alicuota'];
+            $minimo = (float)($reg['minimo_no_imponible'] ?? 0);
+            $baseCalc = max(0, $base - $minimo);
+            $importe = (isset($r['importe']) && $r['importe'] !== '') ? (float)$r['importe'] : 0.0;
+            if ($importe <= 0) {
+                $importe = round($baseCalc * max(0, $ali) / 100, 2);
+            }
+            if ($importe <= 0) { continue; }
+            if ($base <= 0) {
+                throw new Exception('Indique la base imponible de la retención/percepción del régimen ' . $reg['nombre'] . '.');
+            }
+            if ($ali < 0 || $ali > 100) {
+                throw new Exception('Alícuota inválida para el régimen ' . $reg['nombre'] . '.');
+            }
+            $totalMoneda += $importe;
+            if ($totalMoneda > $montoOrden + 0.009) {
+                throw new Exception('La suma de retenciones/percepciones ($ ' . number_format($totalMoneda, 2, ',', '.') . ') supera el monto de la orden ($ ' . number_format($montoOrden, 2, ',', '.') . ').');
+            }
+            $tipo = strtoupper((string)$reg['tipo']) === 'PERCEPCION' ? 'PERCEPCION' : 'RETENCION';
+            $importeArs = $moneda === 'USD' ? round($importe * $cotizacion, 2) : round($importe, 2);
+            $importeUsd = $moneda === 'USD' ? round($importe, 2) : round($importe / $cotizacion, 2);
+            $preparadas[] = [
+                'regimen' => $reg,
+                'tipo' => $tipo,
+                'base' => $base,
+                'alicuota' => $ali,
+                'minimo' => $minimo,
+                'importe' => $importe,
+                'importe_ars' => $importeArs,
+                'importe_usd' => $importeUsd,
+                'jurisdiccion_id' => !empty($r['jurisdiccion_id']) ? (int)$r['jurisdiccion_id'] : (!empty($reg['jurisdiccion_id']) ? (int)$reg['jurisdiccion_id'] : null),
+                'observaciones' => trim((string)($r['observaciones'] ?? '')) ?: null,
+            ];
+        }
+        if (empty($preparadas)) {
+            return $resultado;
+        }
+
+        $stRet = $this->db->prepare("
+            INSERT INTO retenciones
+                (pago_id, orden_pago_id, proveedor_id, cliente_id, regimen_id, tipo,
+                 regimen_codigo, regimen_nombre, jurisdiccion_id, numero_certificado,
+                 fecha, base_imponible, alicuota, importe, moneda_codigo, cotizacion,
+                 importe_ars, importe_usd, estado, observaciones, usuario_id)
+            VALUES (NULL, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'EMITIDA', ?, ?)
+        ");
+        $stCert = $this->db->prepare("
+            INSERT INTO certificados_retencion
+                (numero, numero_formateado, tipo, retencion_id, orden_pago_id, proveedor_id,
+                 regimen_id, jurisdiccion_id, fecha, base_imponible, alicuota, importe,
+                 moneda_codigo, cotizacion, importe_ars, importe_usd, estado, usuario_id)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'EMITIDO', ?)
+        ");
+
+        $items = [];
+        foreach ($preparadas as $p) {
+            $reg = $p['regimen'];
+            $num = $this->numerador->siguienteConFormato('CERTIFICADO_RETENCION');
+            $stRet->execute([
+                $ordenId, $proveedorId, (int)$reg['id'], $p['tipo'],
+                (string)$reg['codigo'], (string)$reg['nombre'], $p['jurisdiccion_id'],
+                $num['formateado'], $fecha, $p['base'], $p['alicuota'], $p['importe'],
+                $moneda, $cotizacion, $p['importe_ars'], $p['importe_usd'],
+                $p['observaciones'], $usuarioId,
+            ]);
+            $retencionId = (int)$this->db->lastInsertId();
+            $stCert->execute([
+                $num['numero'], $num['formateado'], $p['tipo'], $retencionId, $ordenId, $proveedorId,
+                (int)$reg['id'], $p['jurisdiccion_id'], $fecha, $p['base'], $p['alicuota'], $p['importe'],
+                $moneda, $cotizacion, $p['importe_ars'], $p['importe_usd'], $usuarioId,
+            ]);
+            $certificadoId = (int)$this->db->lastInsertId();
+            $p['retencion_id'] = $retencionId;
+            $p['certificado_id'] = $certificadoId;
+            $p['numero_certificado'] = $num['formateado'];
+            $items[] = $p;
+
+            $resultado['total_ars'] += $p['importe_ars'];
+            $resultado['total_usd'] += $p['importe_usd'];
+            if ($p['tipo'] === 'RETENCION') {
+                $resultado['ret_ars'] += $p['importe_ars'];
+                $resultado['ret_usd'] += $p['importe_usd'];
+            } else {
+                $resultado['perc_ars'] += $p['importe_ars'];
+                $resultado['perc_usd'] += $p['importe_usd'];
+            }
+        }
+        $resultado['items'] = $items;
+        foreach (['total_ars','total_usd','ret_ars','ret_usd','perc_ars','perc_usd'] as $k) {
+            $resultado[$k] = round($resultado[$k], 2);
+        }
+        return $resultado;
     }
 
     /**
@@ -428,13 +608,65 @@ class OrdenPago extends Model
             ]);
         }
 
+        $motivoAnulacion = 'Anulacion de orden de pago #' . ($orden['numero'] ?? $id);
+        $this->db->prepare("
+            UPDATE retenciones
+            SET estado = 'ANULADA', anulado_at = NOW(), anulado_por = ?, motivo_anulacion = ?
+            WHERE orden_pago_id = ? AND estado = 'EMITIDA'
+        ")->execute([$usuarioId, $motivoAnulacion, $id]);
+        $this->db->prepare("
+            UPDATE certificados_retencion
+            SET estado = 'ANULADO', motivo_anulacion = ?
+            WHERE orden_pago_id = ? AND estado = 'EMITIDO'
+        ")->execute([$motivoAnulacion, $id]);
+
         $this->db->prepare("
             UPDATE ordenes_pago
             SET fecha_pago = NULL,
                 movimiento_caja_id = NULL,
-                asiento_id = NULL
+                asiento_id = NULL,
+                retenciones_total_ars = 0,
+                retenciones_total_usd = 0,
+                neto_pagado_ars = monto_ars,
+                neto_pagado_usd = monto_usd
             WHERE id = ?
         ")->execute([$id]);
+    }
+
+    /**
+     * Retenciones/percepciones registradas en una orden de pago.
+     */
+    public function retenciones(int $ordenId): array
+    {
+        $stmt = $this->db->prepare("
+            SELECT r.*, rr.nombre AS regimen_nombre_actual, rr.codigo AS regimen_codigo_actual,
+                   j.nombre AS jurisdiccion_nombre, c.id AS certificado_id,
+                   c.numero_formateado AS certificado_numero, c.estado AS certificado_estado
+            FROM retenciones r
+            LEFT JOIN regimenes_retencion rr ON rr.id = r.regimen_id
+            LEFT JOIN jurisdicciones j ON j.id = r.jurisdiccion_id
+            LEFT JOIN certificados_retencion c ON c.retencion_id = r.id
+            WHERE r.orden_pago_id = ?
+            ORDER BY r.id
+        ");
+        $stmt->execute([$ordenId]);
+        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    public function regimenesRetencion(): array
+    {
+        try {
+            return $this->db->query("
+                SELECT r.*, j.nombre AS jurisdiccion_nombre, ta.nombre AS tributo_nombre
+                FROM regimenes_retencion r
+                LEFT JOIN jurisdicciones j ON j.id = r.jurisdiccion_id
+                LEFT JOIN tributos_afip ta ON ta.id = r.tributo_afip_id
+                WHERE r.activo = 1
+                ORDER BY r.tipo, r.nombre
+            ")->fetchAll(PDO::FETCH_ASSOC);
+        } catch (Throwable $e) {
+            return [];
+        }
     }
 
     /**

@@ -1,5 +1,7 @@
 <?php
 require_once BASE_PATH . '/app/models/Materiaprima.php';
+require_once BASE_PATH . '/app/models/PrecioCompra.php';
+require_once BASE_PATH . '/app/helpers/DocumentoBimonetario.php';
 
 class Receta extends Model
 {
@@ -189,13 +191,21 @@ class Receta extends Model
 
         $this->db->prepare("DELETE FROM recetas_procesos WHERE receta_id = ?")->execute([$recetaId]);
 
+        $cot = (float)DocumentoBimonetario::cotizacion()['valor'];
+        if ($cot <= 0) { $cot = 1; }
+
         $stmt = $this->db->prepare("
-            INSERT INTO recetas_procesos (receta_id, nombre, minutos_por_unidad, costo, secuencia, activo)
-            VALUES (?, ?, ?, ?, ?, 1)
+            INSERT INTO recetas_procesos
+                (receta_id, nombre, minutos_por_unidad, costo, secuencia, activo,
+                 moneda_codigo, cotizacion, costo_ars, costo_usd)
+            VALUES (?, ?, ?, ?, ?, 1, 'ARS', ?, ?, ?)
         ");
         $secuencia = 1;
         foreach ($normalizados as $proceso) {
-            $stmt->execute([$recetaId, $proceso['nombre'], $proceso['minutos'], $proceso['costo'], $secuencia]);
+            $stmt->execute([
+                $recetaId, $proceso['nombre'], $proceso['minutos'], $proceso['costo'], $secuencia,
+                $cot, $proceso['costo'], round($proceso['costo'] / $cot, 2),
+            ]);
             $secuencia++;
         }
     }
@@ -237,8 +247,9 @@ class Receta extends Model
 
     /**
      * Resumen de costos de una receta para mostrarla como cotizador en el
-     * presupuesto o la nota de pedido. Usa los ultimos precios de compra de
-     * las materias primas y el precio de venta de los productos componentes.
+     * presupuesto o la nota de pedido. Tanto las materias primas como los
+     * productos componentes toman su costo de la lista de Precios de compra
+     * (con respaldo del ultimo precio de OC si la lista no tiene precio).
      */
     public function resumenCostos(int $recetaId): ?array
     {
@@ -247,19 +258,23 @@ class Receta extends Model
             return null;
         }
 
+        $detalleProductos = $this->detalleProductos($recetaId);
         $mpIds = [];
         foreach ($receta['detalle'] as $det) {
             if (!empty($det['materia_prima_id'])) {
                 $mpIds[] = (int)$det['materia_prima_id'];
             }
         }
-        $preciosCompra = (new Materiaprima())->getUltimosPreciosCompra(array_values(array_unique($mpIds)));
+        $precioCompra = new PrecioCompra();
+        $preciosCompra = $precioCompra->preciosCompraMateriasPrimas($mpIds);
+        $preciosProductos = $precioCompra->preciosCompraProductos(array_column($detalleProductos, 'producto_id'));
 
         $items = [];
         $costoInsumos = 0.0;
         $sinPrecio = false;
         foreach ($receta['detalle'] as $det) {
-            $precioUnit = $preciosCompra[(int)$det['materia_prima_id']] ?? null;
+            $datosPrecio = $preciosCompra[(int)$det['materia_prima_id']] ?? null;
+            $precioUnit = $datosPrecio !== null ? (float)$datosPrecio['precio_compra_ars'] : null;
             $subtotal = $precioUnit !== null ? $precioUnit * (float)$det['cantidad'] : null;
             if ($subtotal !== null) {
                 $costoInsumos += $subtotal;
@@ -277,10 +292,15 @@ class Receta extends Model
         }
 
         $costoProductos = 0.0;
-        foreach ($this->detalleProductos($recetaId) as $prod) {
-            $precioUnit = (float)($prod['precio_venta'] ?? 0);
-            $subtotal = $precioUnit * (float)$prod['cantidad'];
-            $costoProductos += $subtotal;
+        foreach ($detalleProductos as $prod) {
+            $datosPrecio = $preciosProductos[(int)$prod['producto_id']] ?? null;
+            $precioUnit = $datosPrecio !== null ? (float)$datosPrecio['precio_compra_ars'] : null;
+            $subtotal = $precioUnit !== null ? $precioUnit * (float)$prod['cantidad'] : null;
+            if ($subtotal !== null) {
+                $costoProductos += $subtotal;
+            } else {
+                $sinPrecio = true;
+            }
             $items[] = [
                 'tipo'          => 'PRODUCTO',
                 'nombre'        => $prod['nombre'],
@@ -296,6 +316,9 @@ class Receta extends Model
             $costoProcesos += (float)($proceso['costo'] ?? 0);
         }
 
+        $cotRef = (float)DocumentoBimonetario::cotizacion()['valor'];
+        if ($cotRef <= 0) { $cotRef = 1; }
+
         return [
             'receta'            => $receta,
             'items'             => $items,
@@ -304,6 +327,8 @@ class Receta extends Model
             'costo_productos'   => $costoProductos,
             'costo_procesos'    => $costoProcesos,
             'costo_total'       => $costoInsumos + $costoProductos + $costoProcesos,
+            'costo_total_ars'   => $costoInsumos + $costoProductos + $costoProcesos,
+            'costo_total_usd'   => ($cotRef > 0 ? ($costoInsumos + $costoProductos + $costoProcesos) / $cotRef : 0),
             'sin_precio'        => $sinPrecio,
         ];
     }
@@ -312,7 +337,7 @@ class Receta extends Model
     {
         $stmt = $this->db->prepare("
             SELECT r.*, COALESCE(p.nombre, r.descripcion_libre, 'Item libre') AS producto,
-                   p.precio_venta, p.id AS producto_id
+                   p.precio_venta, p.moneda_venta_codigo, p.id AS producto_id
             FROM recetas r
             LEFT JOIN productos p ON p.id = r.producto_id
             WHERE r.id = ? AND r.activa = '1'

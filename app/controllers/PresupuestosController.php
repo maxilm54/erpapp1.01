@@ -2,6 +2,7 @@
 
 require_once BASE_PATH.'/app/core/Controller.php';
 require_once BASE_PATH.'/app/models/Presupuesto.php';
+require_once BASE_PATH.'/app/helpers/DocumentoBimonetario.php';
 require_once BASE_PATH.'/app/models/Cliente.php';
 require_once BASE_PATH.'/app/models/Producto.php';
 require_once BASE_PATH.'/app/models/Materiaprima.php';
@@ -127,6 +128,8 @@ class PresupuestosController extends Controller
             'usarRecetasLibres' => (new Configuracion())->activa('usar_recetas_libres', false),
             'cpCampos'  => (new Campopersonalizado())->porModulo('PRESUPUESTO'),
             'cpValores' => [],
+            'cotizacionActual' => DocumentoBimonetario::cotizacion(),
+            'cotizacionesRecientes' => (new CotizacionService())->recientes(15),
         ], $this->datosListasPrecios(), $this->datosMateriasPrimasVenta()));
     }
 
@@ -158,7 +161,10 @@ class PresupuestosController extends Controller
                     'observaciones'=> $_POST['observaciones'] ?? '',
                     'fecha_entrega'=> $this->fechaEntregaDesdePost(),
                     'vencimiento'  => $this->vencimientoDesdePost(),
-                    'lista_precio_id' => $this->listaPrecioDesdePost()
+                    'lista_precio_id' => $this->listaPrecioDesdePost(),
+                    'cotizacion'   => DocumentoBimonetario::cotizacionDesdePost($_POST),
+                    'impuestos_venta_present' => isset($_POST['impuestos_venta_present']),
+                    'impuestos_venta' => $_POST['impuestos_venta'] ?? [],
                 ]);
 
                 // Campos personalizados del formulario (config Empresa -> Configuraciones)
@@ -230,6 +236,16 @@ class PresupuestosController extends Controller
             'usarRecetasLibres' => (new Configuracion())->activa('usar_recetas_libres', false),
             'cpCampos'    => (new Campopersonalizado())->porModulo('PRESUPUESTO'),
             'cpValores'   => (new Campopersonalizado())->valoresMapa('PRESUPUESTO', (int)$id),
+            'cotizacionActual' => [
+                'valor' => $pr['cotizacion'] ?? DocumentoBimonetario::cotizacion()['valor'],
+                'fuente' => 'DOCUMENTO',
+                'lado' => 'VENTA',
+                'fecha' => date('Y-m-d'),
+                'hora' => date('H:i'),
+                'origen_dato' => 'DOCUMENTO',
+                'id' => 0,
+            ],
+            'cotizacionesRecientes' => (new CotizacionService())->recientes(15),
         ], $datosListas, $this->datosMateriasPrimasVenta()));
     }
 
@@ -269,7 +285,10 @@ class PresupuestosController extends Controller
                     'observaciones'=> $_POST['observaciones'] ?? '',
                     'fecha_entrega'=> $this->fechaEntregaDesdePost(),
                     'vencimiento'  => $this->vencimientoDesdePost(),
-                    'lista_precio_id' => $this->listaPrecioDesdePost()
+                    'lista_precio_id' => $this->listaPrecioDesdePost(),
+                    'cotizacion'   => DocumentoBimonetario::cotizacionDesdePost($_POST),
+                    'impuestos_venta_present' => isset($_POST['impuestos_venta_present']),
+                    'impuestos_venta' => $_POST['impuestos_venta'] ?? [],
                 ]);
 
                 // Campos personalizados del formulario (config Empresa -> Configuraciones)
@@ -382,12 +401,20 @@ class PresupuestosController extends Controller
                             'producto_id' => (int)$d['producto_id'],
                             'cantidad'    => $d['cantidad'],
                             'precio'      => $d['precio'],
+                            'moneda_codigo' => $d['moneda_codigo'] ?? 'ARS',
+                            'cotizacion'  => $d['cotizacion'] ?? null,
+                            'alicuota_iva'=> $d['alicuota_iva'] ?? 0,
+                            'tratamiento_iva' => $d['tratamiento_iva'] ?? null,
                         ];
                     } elseif (!empty($d['materia_prima_id'])) {
                         $itemsMp[] = [
                             'materia_prima_id' => (int)$d['materia_prima_id'],
                             'cantidad'         => $d['cantidad'],
                             'precio'           => $d['precio'],
+                            'moneda_codigo'    => $d['moneda_codigo'] ?? 'ARS',
+                            'cotizacion'       => $d['cotizacion'] ?? null,
+                            'alicuota_iva'     => $d['alicuota_iva'] ?? 0,
+                            'tratamiento_iva'  => $d['tratamiento_iva'] ?? null,
                         ];
                     } elseif (!empty($d['descripcion'])) {
                         $items[$idx++] = [
@@ -395,6 +422,10 @@ class PresupuestosController extends Controller
                             'receta_id'   => !empty($d['receta_id']) ? (int)$d['receta_id'] : null,
                             'cantidad'    => $d['cantidad'],
                             'precio'      => $d['precio'],
+                            'moneda_codigo' => $d['moneda_codigo'] ?? 'ARS',
+                            'cotizacion'  => $d['cotizacion'] ?? null,
+                            'alicuota_iva'=> $d['alicuota_iva'] ?? 0,
+                            'tratamiento_iva' => $d['tratamiento_iva'] ?? null,
                         ];
                     }
                 }
@@ -409,6 +440,7 @@ class PresupuestosController extends Controller
                     'observaciones'  => $presupuesto['observaciones'] ?? '',
                     'fecha_entrega'  => $presupuesto['fecha_entrega'] ?? null,
                     'lista_precio_id' => $presupuesto['lista_precio_id'] ?? null,
+                    'cotizacion'     => $presupuesto['cotizacion'] ?? null,
                 ]);
 
                 // El presupuesto queda asignado a esta NP: no vuelve a aparecer en

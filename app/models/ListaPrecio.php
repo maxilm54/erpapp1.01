@@ -2,6 +2,7 @@
 
 require_once BASE_PATH . '/app/core/Model.php';
 require_once BASE_PATH . '/app/models/Configuracion.php';
+require_once BASE_PATH . '/app/helpers/DocumentoBimonetario.php';
 
 /**
  * Listas de precios de venta del tenant.
@@ -128,8 +129,8 @@ class ListaPrecio extends Model
         $this->db->beginTransaction();
         try {
             $this->db->prepare(
-                "INSERT INTO listas_precios (nombre, es_base, ajuste_porcentaje, activo, user_create)
-                 VALUES (?, 0, ?, 1, ?)"
+                "INSERT INTO listas_precios (nombre, es_base, ajuste_porcentaje, activo, user_create, moneda_codigo)
+                 VALUES (?, 0, ?, 1, ?, 'ARS')"
             )->execute([$nombre, $porcentaje, $usuarioId]);
 
             $id = (int)$this->db->lastInsertId();
@@ -140,6 +141,14 @@ class ListaPrecio extends Model
                  FROM productos p
                  WHERE p.activo = 1"
             )->execute([$id, $porcentaje]);
+
+            $cot = (float)DocumentoBimonetario::cotizacion()['valor'];
+            if ($cot <= 0) { $cot = 1; }
+            $this->db->prepare("
+                UPDATE listas_precios_detalle
+                SET moneda_codigo = 'ARS', cotizacion = ?, precio_ars = precio, precio_usd = ROUND(precio / ?, 2)
+                WHERE lista_precio_id = ?
+            ")->execute([$cot, $cot, $id]);
 
             $this->db->commit();
             return $id;
@@ -223,6 +232,8 @@ class ListaPrecio extends Model
 
         $esBase = (int)$lista['es_base'] === 1;
         $usuarioId = (int)($_SESSION['user_id'] ?? 0);
+        $cot = (float)DocumentoBimonetario::cotizacion()['valor'];
+        if ($cot <= 0) { $cot = 1; }
 
         $this->db->beginTransaction();
         try {
@@ -231,14 +242,22 @@ class ListaPrecio extends Model
             if ($esBase) {
                 $stmt = $this->db->prepare(
                     "UPDATE productos
-                     SET precio_venta = ?, last_user_updated = ?
+                     SET precio_venta = ?, last_user_updated = ?,
+                         precio_venta_ars = ?, precio_venta_usd = ?,
+                         cotizacion_actualizacion = ?, precio_actualizado_at = NOW()
                      WHERE id = ? AND activo = 1"
                 );
             } else {
                 $stmt = $this->db->prepare(
-                    "INSERT INTO listas_precios_detalle (lista_precio_id, producto_id, precio)
-                     VALUES (?, ?, ?)
-                     ON DUPLICATE KEY UPDATE precio = VALUES(precio)"
+                    "INSERT INTO listas_precios_detalle
+                        (lista_precio_id, producto_id, precio, moneda_codigo, cotizacion, precio_ars, precio_usd)
+                     VALUES (?, ?, ?, 'ARS', ?, ?, ?)
+                     ON DUPLICATE KEY UPDATE
+                        precio = VALUES(precio),
+                        moneda_codigo = VALUES(moneda_codigo),
+                        cotizacion = VALUES(cotizacion),
+                        precio_ars = VALUES(precio_ars),
+                        precio_usd = VALUES(precio_usd)"
                 );
             }
 
@@ -254,9 +273,9 @@ class ListaPrecio extends Model
                 }
 
                 if ($esBase) {
-                    $stmt->execute([$precio, $usuarioId, $productoId]);
+                    $stmt->execute([$precio, $usuarioId, $precio, round($precio / $cot, 2), $cot, $productoId]);
                 } else {
-                    $stmt->execute([$listaId, $productoId, $precio]);
+                    $stmt->execute([$listaId, $productoId, $precio, $cot, $precio, round($precio / $cot, 2)]);
                 }
                 $guardados++;
             }

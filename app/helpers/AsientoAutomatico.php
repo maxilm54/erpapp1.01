@@ -37,9 +37,9 @@ class AsientoAutomatico{
         $cuentaGasto = $this->getCuentaGasto($gasto['categoria']);
         $cuentaCaja  = $this->getCuentaCajaBanco($cajaBancoId);
 
-        $montoBase     = (float)($gasto['monto_base'] ?? $gasto['monto_total']);
-        $montoImpuesto = (float)($gasto['monto_impuesto'] ?? 0);
-        $montoTotal    = (float)$gasto['monto_total'];
+        $montoBase     = (float)($gasto['monto_base_ars'] ?? $gasto['monto_base'] ?? $gasto['monto_total_ars'] ?? $gasto['monto_total']);
+        $montoImpuesto = (float)($gasto['monto_impuesto_ars'] ?? $gasto['monto_impuesto'] ?? 0);
+        $montoTotal    = (float)($gasto['monto_total_ars'] ?? $gasto['monto_total']);
 
         $lineas = [];
 
@@ -52,7 +52,7 @@ class AsientoAutomatico{
 
         // DEBE: IVA a Pagar (si hay impuesto)
         if ($montoImpuesto > 0) {
-            $cuentaIva = $this->cuentaModel->findByCodigo('2200');
+            $cuentaIva = $this->cuentaModel->findByCodigo('1250');
             if ($cuentaIva) {
                 $lineas[] = [
                     'cuenta_contable_id' => $cuentaIva['id'],
@@ -393,7 +393,7 @@ class AsientoAutomatico{
     public function chequeCobrado(array $cheque, int $cajaBancoId, int $usuarioId, ?string $fecha = null): array{
         $cuentaCartera = $this->getCuentaChequesEnCartera();
         $cuentaCaja = $this->getCuentaCajaBanco($cajaBancoId);
-        $monto = (float)$cheque['monto'];
+        $monto = (float)($cheque['monto_ars'] ?? $cheque['monto']);
         $chequeId = (int)$cheque['id'];
         $fecha = $fecha ?: date('Y-m-d');
         $descripcion = "Cobro cheque {$cheque['banco']} Nº {$cheque['numero']}";
@@ -450,7 +450,7 @@ class AsientoAutomatico{
             throw new Exception('No existe la cuenta contable 2100 (Cuentas Corrientes Proveedores).');
         }
 
-        $monto = (float)$cheque['monto'];
+        $monto = (float)($cheque['monto_ars'] ?? $cheque['monto']);
         $chequeId = (int)$cheque['id'];
         $fecha = $fecha ?: date('Y-m-d');
 
@@ -506,9 +506,10 @@ class AsientoAutomatico{
             throw new Exception('No existe la cuenta contable 2100 (Cuentas Corrientes Proveedores).');
         }
 
-        $montoBase  = (float)$factura['monto_base'];
-        $montoIva   = (float)$factura['monto_iva'];
-        $montoTotal = (float)$factura['monto_total'];
+        $montoBase  = (float)($factura['monto_base_ars'] ?? $factura['monto_base']);
+        $montoIva   = (float)($factura['monto_iva_ars'] ?? $factura['monto_iva']);
+        $percepciones = (float)($factura['percepciones'] ?? $factura['percepciones_ars'] ?? 0);
+        $montoTotal = (float)($factura['monto_total_ars'] ?? $factura['monto_total']);
         $tipoFiscal = trim((string)($factura['tipo_fiscal'] ?? '')) !== ''
             ? trim((string)$factura['tipo_fiscal']) . ' '
             : '';
@@ -522,11 +523,25 @@ class AsientoAutomatico{
         ];
 
         if ($montoIva > 0) {
-            $cuentaIva = $this->cuentaModel->findByCodigo('2200');
+            $cuentaIva = $this->cuentaModel->findByCodigo('1250');
             if ($cuentaIva) {
                 $lineas[] = [
                     'cuenta_contable_id' => $cuentaIva['id'],
                     'debe'               => $montoIva,
+                    'haber'              => 0,
+                ];
+            }
+        }
+
+        if ($percepciones > 0) {
+            $cuentaPerc = $this->cuentaModel->findByCodigo('1260');
+            if (!$cuentaPerc) {
+                $cuentaPerc = $this->cuentaModel->findByCodigo('1250');
+            }
+            if ($cuentaPerc) {
+                $lineas[] = [
+                    'cuenta_contable_id' => $cuentaPerc['id'],
+                    'debe'               => $percepciones,
                     'haber'              => 0,
                 ];
             }
@@ -551,25 +566,166 @@ class AsientoAutomatico{
     }
 
     /**
+     * Asiento inverso de una nota de credito de compra:
+     * DEBE 2100 Proveedores / HABER 5100 Compra + 1250 IVA + 1260 Percepciones.
+     */
+    public function facturaCompraNotaCredito(array $factura, int $usuarioId): int
+    {
+        $cuentaGasto = $this->cuentaModel->findByCodigo('5100');
+        $cuentaProveedores = $this->cuentaModel->findByCodigo('2100');
+        if (!$cuentaGasto || !$cuentaProveedores) {
+            throw new Exception('No existen las cuentas contables 5100/2100 para la nota de credito de compra.');
+        }
+        $montoBase  = (float)($factura['monto_base_ars'] ?? $factura['monto_base'] ?? 0);
+        $montoIva   = (float)($factura['monto_iva_ars'] ?? $factura['monto_iva'] ?? 0);
+        $percepciones = (float)($factura['percepciones'] ?? 0);
+        $montoTotal = (float)($factura['monto_total_ars'] ?? $factura['monto_total'] ?? 0);
+        $tipoFiscal = trim((string)($factura['tipo_fiscal'] ?? '')) !== '' ? trim((string)$factura['tipo_fiscal']) . ' ' : '';
+        $lineas = [
+            ['cuenta_contable_id' => $cuentaProveedores['id'], 'debe' => $montoTotal, 'haber' => 0],
+        ];
+        if ($montoBase > 0) {
+            $lineas[] = ['cuenta_contable_id' => $cuentaGasto['id'], 'debe' => 0, 'haber' => $montoBase];
+        }
+        if ($montoIva > 0) {
+            $cuentaIva = $this->cuentaModel->findByCodigo('1250');
+            if ($cuentaIva) {
+                $lineas[] = ['cuenta_contable_id' => $cuentaIva['id'], 'debe' => 0, 'haber' => $montoIva];
+            }
+        }
+        if ($percepciones > 0) {
+            $cuentaPerc = $this->cuentaModel->findByCodigo('1260') ?: $this->cuentaModel->findByCodigo('1250');
+            if ($cuentaPerc) {
+                $lineas[] = ['cuenta_contable_id' => $cuentaPerc['id'], 'debe' => 0, 'haber' => $percepciones];
+            }
+        }
+        return $this->asientoModel->create([
+            'fecha'          => (string)$factura['fecha_factura'],
+            'descripcion'    => "Nota de credito de compra {$tipoFiscal}N° {$factura['numero']} - Proveedor #{$factura['proveedor_id']}",
+            'tipo'           => 'OPERACION',
+            'origen_modulo'  => 'FACTURAS_COMPRA',
+            'origen_tipo'    => 'NOTA_CREDITO',
+            'origen_id'      => (int)$factura['id'],
+            'usuario_id'     => $usuarioId,
+            'observaciones'  => 'Nota de credito recibida del proveedor: revierte parcial o totalmente la factura original.',
+        ], $lineas);
+    }
+
+    /**
+     * Asiento de una nota de debito de compra:
+     * DEBE 5100 Compra + 1250 IVA + 1260 Percepciones / HABER 2100 Proveedores.
+     */
+    public function facturaCompraNotaDebito(array $factura, int $usuarioId): int
+    {
+        $cuentaGasto = $this->cuentaModel->findByCodigo('5100');
+        $cuentaProveedores = $this->cuentaModel->findByCodigo('2100');
+        if (!$cuentaGasto || !$cuentaProveedores) {
+            throw new Exception('No existen las cuentas contables 5100/2100 para la nota de debito de compra.');
+        }
+        $montoBase  = (float)($factura['monto_base_ars'] ?? $factura['monto_base'] ?? 0);
+        $montoIva   = (float)($factura['monto_iva_ars'] ?? $factura['monto_iva'] ?? 0);
+        $percepciones = (float)($factura['percepciones'] ?? 0);
+        $montoTotal = (float)($factura['monto_total_ars'] ?? $factura['monto_total'] ?? 0);
+        $tipoFiscal = trim((string)($factura['tipo_fiscal'] ?? '')) !== '' ? trim((string)$factura['tipo_fiscal']) . ' ' : '';
+        $lineas = [];
+        if ($montoBase > 0) {
+            $lineas[] = ['cuenta_contable_id' => $cuentaGasto['id'], 'debe' => $montoBase, 'haber' => 0];
+        }
+        if ($montoIva > 0) {
+            $cuentaIva = $this->cuentaModel->findByCodigo('1250');
+            if ($cuentaIva) {
+                $lineas[] = ['cuenta_contable_id' => $cuentaIva['id'], 'debe' => $montoIva, 'haber' => 0];
+            }
+        }
+        if ($percepciones > 0) {
+            $cuentaPerc = $this->cuentaModel->findByCodigo('1260') ?: $this->cuentaModel->findByCodigo('1250');
+            if ($cuentaPerc) {
+                $lineas[] = ['cuenta_contable_id' => $cuentaPerc['id'], 'debe' => $percepciones, 'haber' => 0];
+            }
+        }
+        $lineas[] = ['cuenta_contable_id' => $cuentaProveedores['id'], 'debe' => 0, 'haber' => $montoTotal];
+        return $this->asientoModel->create([
+            'fecha'          => (string)$factura['fecha_factura'],
+            'descripcion'    => "Nota de debito de compra {$tipoFiscal}N° {$factura['numero']} - Proveedor #{$factura['proveedor_id']}",
+            'tipo'           => 'OPERACION',
+            'origen_modulo'  => 'FACTURAS_COMPRA',
+            'origen_tipo'    => 'NOTA_DEBITO',
+            'origen_id'      => (int)$factura['id'],
+            'usuario_id'     => $usuarioId,
+            'observaciones'  => 'Nota de debito recibida del proveedor: aumenta la deuda de la factura original.',
+        ], $lineas);
+    }
+
+    /**
      * Asiento al pagar una orden de pago: cancela la deuda del proveedor
-     * con el egreso real de caja o banco.
+     * con el egreso real de caja o banco y registra retenciones/percepciones
+     * practicadas como pasivos a depositar.
      *
-     * DEBE:  2100 Cuentas Corrientes Proveedores
-     * HABER: Caja/Banco
+     * DEBE:  2100 Cuentas Corrientes Proveedores (monto total de la orden)
+     * HABER: Caja/Banco (neto pagado)
+     * HABER: 2461 Retenciones a Depositar / 2460 Percepciones a Depositar
      *
+     * @param array $retenciones ['total_ars'=>x,'ret_ars'=>x,'perc_ars'=>x,'items'=>...]
      * @return array{asiento_id:int,movimiento_id:int}
      */
-    public function ordenPagoPagada(array $orden, int $cajaBancoId, int $usuarioId, ?string $fecha = null): array{
+    public function ordenPagoPagada(array $orden, int $cajaBancoId, int $usuarioId, ?string $fecha = null, array $retenciones = []): array{
         $cuentaProveedores = $this->cuentaModel->findByCodigo('2100');
         if (!$cuentaProveedores) {
             throw new Exception('No existe la cuenta contable 2100 (Cuentas Corrientes Proveedores).');
         }
         $cuentaCaja = $this->getCuentaCajaBanco($cajaBancoId);
 
-        $monto = (float)$orden['monto'];
+        $monto = (float)($orden['monto_ars'] ?? $orden['monto']);
+        $totalRet = round((float)($retenciones['total_ars'] ?? 0), 2);
+        $retArs = round((float)($retenciones['ret_ars'] ?? 0), 2);
+        $percArs = round((float)($retenciones['perc_ars'] ?? 0), 2);
+        $netoPagado = round($monto - $totalRet, 2);
+        if ($netoPagado < -0.009) {
+            throw new Exception('Las retenciones/percepciones superan el monto de la orden de pago.');
+        }
+        if ($netoPagado < 0) { $netoPagado = 0.0; }
+
         $ordenId = (int)$orden['id'];
         $fecha = $fecha ?: date('Y-m-d');
         $descripcion = "Pago orden de pago #{$orden['numero']} - Proveedor #{$orden['proveedor_id']}";
+        if ($totalRet > 0) {
+            $descripcion .= ' (con retenciones/percepciones por $ ' . number_format($totalRet, 2, ',', '.') . ')';
+        }
+
+        $lineas = [[
+            'cuenta_contable_id' => $cuentaProveedores['id'],
+            'debe'               => $monto,
+            'haber'              => 0,
+        ]];
+        if ($netoPagado > 0) {
+            $lineas[] = [
+                'cuenta_contable_id' => $cuentaCaja['id'],
+                'debe'               => 0,
+                'haber'              => $netoPagado,
+            ];
+        }
+        if ($retArs > 0) {
+            $cuentaRet = $this->cuentaModel->findByCodigo('2461');
+            if (!$cuentaRet) {
+                throw new Exception('No existe la cuenta contable 2461 (Retenciones a Depositar).');
+            }
+            $lineas[] = ['cuenta_contable_id' => $cuentaRet['id'], 'debe' => 0, 'haber' => $retArs];
+        }
+        if ($percArs > 0) {
+            $cuentaPerc = $this->cuentaModel->findByCodigo('2460');
+            if (!$cuentaPerc) {
+                throw new Exception('No existe la cuenta contable 2460 (Percepciones a Depositar).');
+            }
+            $lineas[] = ['cuenta_contable_id' => $cuentaPerc['id'], 'debe' => 0, 'haber' => $percArs];
+        }
+        if ($retArs + $percArs > 0 && abs(($netoPagado + $retArs + $percArs) - $monto) > 0.02) {
+            // Ajuste de centavos por redondeo: el remanente se imputa a la caja.
+            $dif = round($monto - $netoPagado - $retArs - $percArs, 2);
+            if (abs($dif) > 0.009) {
+                $lineas[] = ['cuenta_contable_id' => $cuentaCaja['id'], 'debe' => 0, 'haber' => $dif];
+                $netoPagado = round($netoPagado + $dif, 2);
+            }
+        }
 
         $asientoId = $this->asientoModel->create([
             'fecha'          => $fecha,
@@ -579,25 +735,16 @@ class AsientoAutomatico{
             'origen_tipo'    => 'PAGO',
             'origen_id'      => $ordenId,
             'usuario_id'     => $usuarioId,
-            'observaciones'  => 'Pago de factura de compra por orden de pago.',
-        ], [
-            [
-                'cuenta_contable_id' => $cuentaProveedores['id'],
-                'debe'               => $monto,
-                'haber'              => 0,
-            ],
-            [
-                'cuenta_contable_id' => $cuentaCaja['id'],
-                'debe'               => 0,
-                'haber'              => $monto,
-            ],
-        ]);
+            'observaciones'  => $totalRet > 0
+                ? 'Pago de factura de compra con retenciones/percepciones practicadas.'
+                : 'Pago de factura de compra por orden de pago.',
+        ], $lineas);
 
         $movimientoId = $this->cajaModel->registrarMovimiento([
             'caja_banco_id'       => $cajaBancoId,
             'fecha'               => $fecha,
             'tipo'                => 'EGRESO',
-            'monto'               => $monto,
+            'monto'               => $netoPagado,
             'descripcion'         => $descripcion,
             'asiento_contable_id' => $asientoId,
             'referencia_modulo'   => 'ORDENES_PAGO',

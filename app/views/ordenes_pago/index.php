@@ -100,7 +100,7 @@
                 $badgeOp = $badges[$op['estado']] ?? 'bg-secondary';
             ?>
             <tr <?= ($op['estado'] ?? '') === 'ANULADA' ? 'class="text-muted"' : '' ?>>
-                <td><strong>OP-<?= str_pad((string)$op['numero'], 6, '0', STR_PAD_LEFT) ?></strong></td>
+                <td><strong><?= e(numero_comprobante('ORDEN_PAGO', (int)$op['numero'])) ?></strong></td>
                 <td><?= htmlspecialchars($op['proveedor_nombre'] ?? 'N/D') ?></td>
                 <td>
                     <a href="<?= BASE_URL ?>/facturascompra/show/<?= (int)$op['factura_compra_id'] ?>">

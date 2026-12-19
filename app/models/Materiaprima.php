@@ -3,6 +3,7 @@
 require_once BASE_PATH . '/app/core/Model.php';
 require_once BASE_PATH . '/app/models/Materiaprimaespecificacion.php';
 require_once BASE_PATH . '/app/models/Configuracion.php';
+require_once BASE_PATH . '/app/helpers/DocumentoBimonetario.php';
 class MateriaPrima extends Model
 {
     /** Ultimo ID insertado por create() (util para adjuntos en el alta). */
@@ -102,6 +103,21 @@ class MateriaPrima extends Model
         }
     }
 
+    /**
+     * Datos minimos para inicializar una linea de venta de MP: precio de
+     * costo nativo, moneda e IVA configurado en la lista de precios.
+     */
+    public function datosFacturacion(int $id): ?array
+    {
+        $stmt = $this->db->prepare(
+            "SELECT id, precio_actual, moneda_precio_codigo, alicuota_iva, tratamiento_iva
+             FROM materias_primas WHERE id = ? AND activo = 1"
+        );
+        $stmt->execute([$id]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        return $row ?: null;
+    }
+
     public function find(int $id) // trae los datos de materia prima con categoria, unidad de medida y ficha tecnica
     {
         $stmt = $this->db->prepare(
@@ -118,6 +134,82 @@ class MateriaPrima extends Model
         );
         $stmt->execute(['id' => $id]);
         return $stmt->fetch();
+    }
+
+    /**
+     * Listado de precios para actualizar sin registrar una compra.
+     */
+    public function listadoPrecios(?string $buscar = null): array
+    {
+        $sql = "
+            SELECT id, nombre, sku, precio_actual, moneda_precio_codigo, alicuota_iva, tratamiento_iva,
+                   precio_actual_ars, precio_actual_usd, cotizacion_actualizacion, precio_actualizado_at
+            FROM materias_primas
+            WHERE activo = 1
+        ";
+        $params = [];
+        if ($buscar !== null && trim($buscar) !== '') {
+            $q = '%' . trim($buscar) . '%';
+            $sql .= " AND (nombre LIKE ? OR sku LIKE ?)";
+            $params = [$q, $q];
+        }
+        $sql .= " ORDER BY nombre ASC";
+
+        $stmt = $this->db->prepare($sql);
+        $stmt->execute($params);
+        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    /**
+     * Actualiza precios de MP. $precios = [id => ['precio'=>x,'moneda'=>'ARS'|'USD']].
+     * $ajustePct se aplica sobre el precio ingresado (ej. 10 = +10%).
+     */
+    public function actualizarPrecios(array $precios, float $ajustePct = 0): int
+    {
+        $cot = (float)DocumentoBimonetario::cotizacion()['valor'];
+        if ($cot <= 0) { $cot = 1; }
+
+        $guardados = 0;
+        $stmt = $this->db->prepare("
+            UPDATE materias_primas
+            SET precio_actual = ?, moneda_precio_codigo = ?, alicuota_iva = ?, tratamiento_iva = ?,
+                precio_actual_ars = ?, precio_actual_usd = ?,
+                cotizacion_actualizacion = ?, precio_actualizado_at = NOW()
+            WHERE id = ? AND activo = 1
+        ");
+
+        $this->db->beginTransaction();
+        try {
+            foreach ($precios as $id => $data) {
+                $id = (int)$id;
+                if ($id <= 0 || !is_array($data)) {
+                    continue;
+                }
+                $precio = (float)str_replace(',', '.', (string)($data['precio'] ?? 0));
+                if ($precio < 0) {
+                    $precio = 0;
+                }
+                if (abs($ajustePct) > 0.00001) {
+                    $precio = $precio * (1 + ($ajustePct / 100));
+                }
+                $precio = round($precio, 3);
+                $moneda = strtoupper((string)($data['moneda'] ?? 'ARS')) === 'USD' ? 'USD' : 'ARS';
+                $alicuota = max(0, min(100, (float)($data['alicuota_iva'] ?? 21)));
+                $tratamiento = strtoupper((string)($data['tratamiento_iva'] ?? 'GRAVADO'));
+                $tratamiento = in_array($tratamiento, ['GRAVADO','EXENTO','NO_GRAVADO','EXPORTACION'], true) ? $tratamiento : 'GRAVADO';
+                $precioArs = $moneda === 'USD' ? round($precio * $cot, 3) : $precio;
+                $precioUsd = $moneda === 'USD' ? $precio : round($precio / $cot, 3);
+
+                $stmt->execute([$precio, $moneda, $alicuota, $tratamiento, $precioArs, $precioUsd, $cot, $id]);
+                $guardados += $stmt->rowCount() > 0 ? 1 : 0;
+            }
+            $this->db->commit();
+        } catch (Throwable $e) {
+            $this->db->rollBack();
+            throw $e;
+        }
+
+        return $guardados;
     }
 
     public function create(array $d, $img, $barcode, $tipo): bool // crea la materia prima y opcionalmente un código de barra asociado
@@ -179,6 +271,11 @@ class MateriaPrima extends Model
         $stmt = $this->db->prepare("
             SELECT mp.id, mp.nombre, mp.sku, mp.precio_actual, mp.tipo_gestion, mp.usa_serie, mp.usa_lote,
                    mp.id_unidadmedida, mp.id_unidadcompra, mp.factor_conversion,
+                   mp.alicuota_iva, mp.tratamiento_iva,
+                   mp.precio_actual AS precio_compra,
+                   COALESCE(mp.moneda_precio_codigo, 'ARS') AS moneda_compra,
+                   mp.proveedor_prioritario_id,
+                   prov.razon_social AS proveedor_prioritario_nombre,
                    um.nombre AS nombre_medida,
                    COALESCE(umc.nombre, um.nombre) AS nombre_medida_compra,
                    (SELECT ocd.precio_unitario
@@ -209,6 +306,7 @@ class MateriaPrima extends Model
             FROM materias_primas mp
             LEFT JOIN unidad_medida um ON um.id_medida = mp.id_unidadmedida
             LEFT JOIN unidad_medida umc ON umc.id_medida = mp.id_unidadcompra
+            LEFT JOIN proveedores prov ON prov.id = mp.proveedor_prioritario_id
             WHERE mp.activo = 1
               AND (mp.nombre LIKE :q OR mp.sku LIKE :q2)
             ORDER BY mp.nombre
@@ -237,7 +335,13 @@ class MateriaPrima extends Model
 
         foreach ($rows as &$row) {
             $id = (int)($row['id'] ?? 0);
-            $base = $preciosCompra[$id] ?? (float)($row['precio_actual'] ?? 0);
+            // El precio mantenido en la lista de precios de MP manda. El
+            // ultimo precio de compra queda solo como respaldo si la MP
+            // todavia no tiene precio cargado.
+            $base = (float)($row['precio_actual'] ?? 0);
+            if ($base <= 0) {
+                $base = $preciosCompra[$id] ?? 0;
+            }
             $row['precio_venta_mp'] = round($base * (1 + ($pct / 100)), 2);
         }
         unset($row);

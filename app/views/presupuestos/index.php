@@ -22,7 +22,7 @@
             <tbody>
             <?php foreach ($presupuestos as $p): ?>
                 <tr>
-                    <td><?= (int)$p['id'] ?></td>
+                    <td><?= e($p['numero_comprobante'] ?? numero_comprobante('PRESUPUESTO', (int)$p['id'])) ?></td>
                     <td><?= htmlspecialchars($p['razon_social']) ?></td>
                     <td><?= date('d/m/Y', strtotime($p['created_at'])) ?></td>
                     <td><?= !empty($p['fecha_entrega']) ? date('d/m/Y', strtotime($p['fecha_entrega'])) : '&mdash;' ?></td>

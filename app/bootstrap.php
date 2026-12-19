@@ -59,6 +59,8 @@ require_once BASE_PATH . '/app/core/Model.php';
 require_once BASE_PATH . '/app/core/Router.php';
 require_once BASE_PATH . '/app/core/Csrf.php';
 require_once BASE_PATH . '/app/helpers/validationHelper.php';
+require_once BASE_PATH . '/app/helpers/Dinero.php';
+require_once BASE_PATH . '/app/helpers/money.php';
 
 /**
  * Errores no controlados: se loguean (global o del tenant) y se muestra una

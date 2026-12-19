@@ -13,6 +13,9 @@
 <?php
 $totalPendiente = array_sum(array_column($ventas, 'saldo_pendiente'));
 $totalDevoluciones = array_sum(array_column($ventas, 'devoluciones'));
+$totalCobrado = array_sum(array_map(static function ($v) {
+    return (float)($v['pagado'] ?? 0) + (float)($v['aplicado_cobranza'] ?? 0);
+}, $ventas));
 ?>
 
 <!-- Resumen -->
@@ -29,7 +32,7 @@ $totalDevoluciones = array_sum(array_column($ventas, 'devoluciones'));
             </div>
             <div class="col-md-2">
                 <small class="text-muted d-block">Total Cobrado</small>
-                <h4 class="mb-0 text-success">$ <?= number_format(array_sum(array_column($ventas, 'pagado')), 2, ',', '.') ?></h4>
+                <h4 class="mb-0 text-success">$ <?= number_format($totalCobrado, 2, ',', '.') ?></h4>
             </div>
             <div class="col-md-2">
                 <small class="text-muted d-block">Total Devoluciones</small>
@@ -72,21 +75,16 @@ $totalDevoluciones = array_sum(array_column($ventas, 'devoluciones'));
                         <td><?= htmlspecialchars($v['cliente']) ?></td>
                         <td><?= date('d/m/Y', strtotime($v['fecha'])) ?></td>
                         <td class="text-end">$ <?= number_format($v['monto_total'], 2, ',', '.') ?></td>
-                        <td class="text-end text-success">$ <?= number_format($v['pagado'], 2, ',', '.') ?></td>
+                        <?php $cobradoFila = (float)$v['pagado'] + (float)($v['aplicado_cobranza'] ?? 0); ?>
+                        <td class="text-end text-success">$ <?= number_format($cobradoFila, 2, ',', '.') ?></td>
                         <td class="text-end text-warning">$ <?= number_format((float)($v['devoluciones'] ?? 0), 2, ',', '.') ?></td>
                         <td class="text-end fw-bold text-danger">$ <?= number_format($v['saldo_pendiente'], 2, ',', '.') ?></td>
                         <td class="text-center">
                             <?php if ($v['saldo_pendiente'] > 0.01): ?>
-                            <button type="button" class="btn btn-sm btn-success btn-cobrar"
-                                    data-remito-id="<?= e($v['remito_id']) ?>"
-                                    data-cliente-id="<?= e($v['cliente_id']) ?>"
-                                    data-cliente-nombre="<?= htmlspecialchars($v['cliente']) ?>"
-                                    data-monto-total="<?= e($v['monto_total']) ?>"
-                                    data-pagado="<?= e($v['pagado']) ?>"
-                                    data-saldo="<?= e($v['saldo_pendiente']) ?>"
-                                    data-fecha="<?= e($v['fecha']) ?>">
+                            <a href="<?= BASE_URL ?>/cobranzas/create?cliente_id=<?= (int)$v['cliente_id'] ?>&amp;remito_id=<?= (int)$v['remito_id'] ?>"
+                               class="btn btn-sm btn-success">
                                 <i class="bi bi-cash"></i> Cobrar
-                            </button>
+                            </a>
                             <?php else: ?>
                             <span class="badge bg-success">Saldado</span>
                             <?php endif; ?>
@@ -98,7 +96,7 @@ $totalDevoluciones = array_sum(array_column($ventas, 'devoluciones'));
                     <tr>
                         <td colspan="3" class="text-end fw-bold">Totales:</td>
                         <td class="text-end fw-bold">$ <?= number_format(array_sum(array_column($ventas, 'monto_total')), 2, ',', '.') ?></td>
-                        <td class="text-end fw-bold text-success">$ <?= number_format(array_sum(array_column($ventas, 'pagado')), 2, ',', '.') ?></td>
+                        <td class="text-end fw-bold text-success">$ <?= number_format($totalCobrado, 2, ',', '.') ?></td>
                         <td class="text-end fw-bold text-warning">$ <?= number_format($totalDevoluciones, 2, ',', '.') ?></td>
                         <td class="text-end fw-bold text-danger">$ <?= number_format($totalPendiente, 2, ',', '.') ?></td>
                         <td></td>

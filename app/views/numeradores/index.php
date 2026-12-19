@@ -12,6 +12,7 @@
             <th>#</th>
             <th>Tipo</th>
             <th>Prefijo</th>
+            <th>Punto de venta</th>
             <th>Ultimo Numero</th>
             <th>Incremento</th>
             <th>Proximo Numero</th>
@@ -20,7 +21,7 @@
     </thead>
     <tbody>
         <?php if (empty($numeradores)): ?>
-        <tr><td colspan="7" class="text-center text-muted">No hay numeradores configurados.</td></tr>
+        <tr><td colspan="8" class="text-center text-muted">No hay numeradores configurados.</td></tr>
         <?php else: ?>
         <?php foreach ($numeradores as $n): ?>
         <tr>
@@ -35,14 +36,18 @@
                     <span class="text-muted">-</span>
                 <?php endif; ?>
             </td>
+            <td><?= str_pad((string)(int)($n['punto_venta'] ?? 0), 5, '0', STR_PAD_LEFT) ?></td>
             <td><?= (int)$n['ultimo_numero'] ?></td>
             <td>+ <?= (int)$n['incremento'] ?></td>
             <td>
                 <span class="text-primary fw-bold">
                     <?php
                     $proximo = (int)$n['ultimo_numero'] + (int)$n['incremento'];
-                    $prefijo = $n['prefijo'] ?? '';
-                    echo htmlspecialchars($prefijo) . str_pad($proximo, max(6, strlen((string)$proximo)), '0', STR_PAD_LEFT);
+                    echo htmlspecialchars(Numerador::formatearNumero(
+                        $proximo,
+                        (int)($n['punto_venta'] ?? 0),
+                        (string)($n['prefijo'] ?? '')
+                    ));
                     ?>
                 </span>
             </td>

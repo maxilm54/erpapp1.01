@@ -17,6 +17,7 @@ $safe = [
     'count(', 'sizeof(', 'intval(', 'floatval(', 'json_encode(', 'urlencode(',
     'rawurlencode(', 'Csrf::generate', 'BASE_URL', 'APP_NAME', '(int)', '(float)',
     'str_pad(', 'nl2br(e(', 'nl2br(htmlspecialchars(',
+    'money(', 'money_both(', 'fx(', 'moneda_simbolo(', 'moneda_label(', 'Dinero::',
 ];
 
 function checkScriptIntervals(string $src): array

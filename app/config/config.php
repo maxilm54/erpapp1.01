@@ -69,13 +69,20 @@ function loadEmpresaConfig(): array
 function empresaDefaults(): array
 {
     return [
-        'nombre'    => 'Empresa',
-        'cuit'      => '',
-        'email'     => '',
-        'telefono'  => '',
-        'direccion' => '',
-        'logo'      => null,
-        'logo_file' => null,
+        'nombre'             => 'Empresa',
+        'cuit'               => '',
+        'email'              => '',
+        'telefono'           => '',
+        'direccion'          => '',
+        'logo'               => null,
+        'logo_file'          => null,
+        'condicion_iva_id'   => null,
+        'ingresos_brutos'    => '',
+        'inicio_actividades' => null,
+        'provincia_id'       => null,
+        'domicilio_fiscal'   => '',
+        'codigo_postal'      => '',
+        'ambiente_arca'      => 'HOMOLOGACION',
     ];
 }
 
@@ -88,6 +95,8 @@ function loadEmpresaFromDb(): array
     $defaults = [
         'nombre' => '', 'cuit' => '', 'email' => '',
         'telefono' => '', 'direccion' => '', 'logo' => '', 'logo_file' => null,
+        'condicion_iva_id' => null, 'ingresos_brutos' => '', 'inicio_actividades' => null,
+        'provincia_id' => null, 'domicilio_fiscal' => '', 'codigo_postal' => '', 'ambiente_arca' => 'HOMOLOGACION',
     ];
 
     if (!class_exists('Auth') || !Auth::hasTenant()) {
@@ -105,6 +114,13 @@ function loadEmpresaFromDb(): array
         $hasTelefono = in_array('telefono', $colCheck);
         $hasDireccion= in_array('direccion', $colCheck);
         $hasLogo     = in_array('logo', $colCheck);
+        $hasCondIva  = in_array('condicion_iva_id', $colCheck);
+        $hasIIBB     = in_array('ingresos_brutos', $colCheck);
+        $hasInicio   = in_array('inicio_actividades', $colCheck);
+        $hasProvincia= in_array('provincia_id', $colCheck);
+        $hasDomFiscal= in_array('domicilio_fiscal', $colCheck);
+        $hasCp       = in_array('codigo_postal', $colCheck);
+        $hasAmbiente = in_array('ambiente_arca', $colCheck);
 
         // Armar SELECT dinámico solo con columnas que existen
         $selects = ['nombre'];
@@ -113,6 +129,13 @@ function loadEmpresaFromDb(): array
         if ($hasTelefono)  $selects[] = 'telefono';
         if ($hasDireccion) $selects[] = 'direccion';
         if ($hasLogo)      $selects[] = 'logo';
+        if ($hasCondIva)   $selects[] = 'condicion_iva_id';
+        if ($hasIIBB)      $selects[] = 'ingresos_brutos';
+        if ($hasInicio)    $selects[] = 'inicio_actividades';
+        if ($hasProvincia) $selects[] = 'provincia_id';
+        if ($hasDomFiscal) $selects[] = 'domicilio_fiscal';
+        if ($hasCp)        $selects[] = 'codigo_postal';
+        if ($hasAmbiente)  $selects[] = 'ambiente_arca';
 
         $sql = "SELECT " . implode(', ', $selects) . " FROM tenants WHERE id = ?";
         $stmt = $masterDb->prepare($sql);
@@ -132,6 +155,13 @@ function loadEmpresaFromDb(): array
             'direccion' => ($hasDireccion ? ($row['direccion'] ?? '') : ''),
             'logo'      => '',
             'logo_file' => ($hasLogo ? ($row['logo'] ?? null) : null),
+            'condicion_iva_id'   => ($hasCondIva ? ($row['condicion_iva_id'] ?? null) : null),
+            'ingresos_brutos'    => ($hasIIBB ? ($row['ingresos_brutos'] ?? '') : ''),
+            'inicio_actividades' => ($hasInicio ? ($row['inicio_actividades'] ?? null) : null),
+            'provincia_id'       => ($hasProvincia ? ($row['provincia_id'] ?? null) : null),
+            'domicilio_fiscal'   => ($hasDomFiscal ? ($row['domicilio_fiscal'] ?? '') : ''),
+            'codigo_postal'      => ($hasCp ? ($row['codigo_postal'] ?? '') : ''),
+            'ambiente_arca'      => ($hasAmbiente ? ($row['ambiente_arca'] ?? 'HOMOLOGACION') : 'HOMOLOGACION'),
         ];
 
         if ($hasLogo && !empty($row['logo'])) {

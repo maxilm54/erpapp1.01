@@ -222,29 +222,22 @@ class ContabilidadController extends Controller{
         $resumen = $this->cajaModel->getResumenSaldos();
 
         $this->view('contabilidad/cajas', [
-            'title'          => 'Cajas, Bancos y Fondos',
-            'cajas'          => $cajas,
-            'resumen'        => $resumen,
-            'chequesResumen' => (new Cheque())->resumen(),
-            'csrf'           => Csrf::generate(),
+            'title'              => 'Cajas, Bancos y Fondos',
+            'cajas'              => $cajas,
+            'resumen'            => $resumen,
+            'chequesResumen'     => (new Cheque())->resumen(),
+            'cajasActivas'       => $this->cajaModel->getActivas(),
+            'cuentasContables'   => $this->cuentaModel->getHojas(),
+            'cuentaSeleccionadaId' => 0,
+            'volverCajaId'       => 0,
+            'cotizacionActual'   => (float)(DocumentoBimonetario::cotizacion()['valor'] ?? 1),
+            'csrf'               => Csrf::generate(),
         ]);
     }
 
     public function cajaCreate(): void{
-        $this->requireAdmin();
-        if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-            if (!Csrf::validate($_POST['csrf_token'])) {
-                $_SESSION['error'] = 'CSRF inválido.';
-                header('Location: ' . BASE_URL . '/contabilidad/cajas');
-                exit;
-            }
-            $this->cajaModel->create($_POST);
-            $_SESSION['success'] = 'Caja/Banco creado.';
-            header('Location: ' . BASE_URL . '/contabilidad/cajas');
-            exit;
-        }
-        header('Location: ' . BASE_URL . '/contabilidad/cajas');
-        exit;
+        // Alias historico del endpoint de alta de cuentas de tesoreria.
+        $this->cajaSave();
     }
 
     public function cajaDetalle(int $id): void{
@@ -267,7 +260,105 @@ class ContabilidadController extends Controller{
             'caja'       => $caja,
             'movimientos'=> $movimientos,
             'filters'    => $filters,
+            'cajasActivas' => $this->cajaModel->getActivas(),
+            'cuentasContables' => $this->cuentaModel->getHojas(),
+            'cuentaSeleccionadaId' => $id,
+            'volverCajaId' => $id,
+            'cotizacionActual' => (float)(DocumentoBimonetario::cotizacion()['valor'] ?? 1),
+            'csrf'       => Csrf::generate(),
         ]);
+    }
+
+    private function volverDeTesoreria(int $volverCajaId): void{
+        if ($volverCajaId > 0 && $this->cajaModel->findById($volverCajaId)) {
+            header('Location: ' . BASE_URL . '/contabilidad/caja-detalle/' . $volverCajaId);
+            exit;
+        }
+        header('Location: ' . BASE_URL . '/contabilidad/cajas');
+        exit;
+    }
+
+    /**
+     * Registra un ingreso o egreso manual de tesoreria con su asiento contable.
+     */
+    public function movimientoManualStore(): void{
+        $this->requireAdmin();
+        $this->requirePostCsrf(BASE_URL . '/contabilidad/cajas');
+        $volverCajaId = (int)($_POST['volver_caja_id'] ?? 0);
+        try {
+            $res = $this->cajaModel->registrarMovimientoManual([
+                'cuenta_id'              => (int)($_POST['cuenta_id'] ?? 0),
+                'tipo'                   => trim((string)($_POST['tipo'] ?? '')),
+                'fecha'                  => trim((string)($_POST['fecha'] ?? date('Y-m-d'))),
+                'monto'                  => (float)($_POST['monto'] ?? 0),
+                'descripcion'            => trim((string)($_POST['descripcion'] ?? '')),
+                'contrapartida_cuenta_id' => (int)($_POST['contrapartida_cuenta_id'] ?? 0),
+                'usuario_id'             => (int)($_SESSION['user_id'] ?? 0),
+            ]);
+            $_SESSION['success'] = "Movimiento manual #{$res['movimiento_id']} registrado (asiento #{$res['asiento_id']}).";
+        } catch (Throwable $e) {
+            $_SESSION['error'] = $e->getMessage();
+        }
+        $this->volverDeTesoreria($volverCajaId);
+    }
+
+    /**
+     * Registra una transferencia entre dos cuentas de tesoreria.
+     */
+    public function transferenciaStore(): void{
+        $this->requireAdmin();
+        $this->requirePostCsrf(BASE_URL . '/contabilidad/cajas');
+        $volverCajaId = (int)($_POST['volver_caja_id'] ?? 0);
+        try {
+            $res = $this->cajaModel->registrarTransferencia([
+                'cuenta_origen_id'  => (int)($_POST['cuenta_origen_id'] ?? 0),
+                'cuenta_destino_id' => (int)($_POST['cuenta_destino_id'] ?? 0),
+                'fecha'             => trim((string)($_POST['fecha'] ?? date('Y-m-d'))),
+                'monto'             => (float)($_POST['monto'] ?? 0),
+                'monto_destino'     => (float)($_POST['monto_destino'] ?? 0),
+                'cotizacion'        => !empty($_POST['cotizacion']) ? (float)$_POST['cotizacion'] : null,
+                'descripcion'       => trim((string)($_POST['descripcion'] ?? '')),
+                'usuario_id'        => (int)($_SESSION['user_id'] ?? 0),
+            ]);
+            $_SESSION['success'] = "Transferencia #{$res['transferencia_id']} registrada (asiento #{$res['asiento_id']}).";
+        } catch (Throwable $e) {
+            $_SESSION['error'] = $e->getMessage();
+        }
+        $this->volverDeTesoreria($volverCajaId);
+    }
+
+    public function movimientoAnular(): void{
+        $this->requireAdmin();
+        $this->requirePostCsrf(BASE_URL . '/contabilidad/cajas');
+        $volverCajaId = (int)($_POST['volver_caja_id'] ?? 0);
+        try {
+            $res = $this->cajaModel->anularMovimientoManual(
+                (int)($_POST['movimiento_id'] ?? 0),
+                (int)($_SESSION['user_id'] ?? 0),
+                trim((string)($_POST['motivo'] ?? ''))
+            );
+            $_SESSION['success'] = "Movimiento anulado. Se generó el reverso #{$res['movimiento_id']} (asiento #{$res['asiento_id']}).";
+        } catch (Throwable $e) {
+            $_SESSION['error'] = $e->getMessage();
+        }
+        $this->volverDeTesoreria($volverCajaId);
+    }
+
+    public function transferenciaAnular(): void{
+        $this->requireAdmin();
+        $this->requirePostCsrf(BASE_URL . '/contabilidad/cajas');
+        $volverCajaId = (int)($_POST['volver_caja_id'] ?? 0);
+        try {
+            $res = $this->cajaModel->anularTransferencia(
+                (int)($_POST['transferencia_id'] ?? 0),
+                (int)($_SESSION['user_id'] ?? 0),
+                trim((string)($_POST['motivo'] ?? ''))
+            );
+            $_SESSION['success'] = "Transferencia anulada. Se generó la transferencia inversa #{$res['transferencia_id']} (asiento #{$res['asiento_id']}).";
+        } catch (Throwable $e) {
+            $_SESSION['error'] = $e->getMessage();
+        }
+        $this->volverDeTesoreria($volverCajaId);
     }
 
     // =====================================================
@@ -283,7 +374,10 @@ class ContabilidadController extends Controller{
         $cajaInfo = null;
         $saldoSistema = 0;
         $resumenDia = null;
-        $fechaControl = $_GET['fecha'] ?? date('Y-m-d');
+        $fechaControl = trim((string)($_GET['fecha'] ?? date('Y-m-d')));
+        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $fechaControl)) {
+            $fechaControl = date('Y-m-d');
+        }
 
         if ($cajaId) {
             $cajaInfo = $this->cajaModel->findById($cajaId);
@@ -317,26 +411,29 @@ class ContabilidadController extends Controller{
      * Procesar conciliación: recibe los movimientos seleccionados y el saldo del banco/arqueo.
      */
     public function conciliacionStore(): void{
-        if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+        $this->requireAdmin();
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST' || !Csrf::validate($_POST['csrf_token'] ?? '')) {
+            $_SESSION['error'] = 'Solicitud inválida.';
             header("Location: " . BASE_URL . "/contabilidad/conciliacion");
             exit;
         }
 
+        $cajaId = (int)($_POST['caja_id'] ?? 0);
         try {
-            $cajaId = (int)($_POST['caja_id'] ?? 0);
             $saldoBanco = (float)($_POST['saldo_banco'] ?? 0);
-            $fecha = $_POST['fecha_conciliacion'] ?? date('Y-m-d');
+            $fecha = trim((string)($_POST['fecha_conciliacion'] ?? date('Y-m-d')));
             $observaciones = trim($_POST['observaciones'] ?? '');
-            $tipoConciliacion = $_POST['tipo_conciliacion'] ?? 'BANCO';
+            $tipoConciliacion = ($_POST['tipo_conciliacion'] ?? 'BANCO') === 'CAJA' ? 'CAJA' : 'BANCO';
 
             if ($cajaId <= 0) throw new Exception('Debe seleccionar una caja/banco.');
+            if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $fecha)) throw new Exception('La fecha de conciliación no es válida.');
 
             $cajaInfo = $this->cajaModel->findById($cajaId);
             if (!$cajaInfo) throw new Exception('Caja/Banco no encontrado.');
 
             // Recoger movimientos seleccionados
             $movimientosSeleccionados = $_POST['movimientos'] ?? [];
-            if (empty($movimientosSeleccionados)) {
+            if (!is_array($movimientosSeleccionados) || empty($movimientosSeleccionados)) {
                 throw new Exception('Debe seleccionar al menos un movimiento para conciliar.');
             }
 
@@ -345,25 +442,29 @@ class ContabilidadController extends Controller{
             foreach ($movimientosSeleccionados as $movId) {
                 $movId = (int)$movId;
                 $mov = $this->cajaModel->findMovimiento($movId);
-                if ($mov) {
-                    $numTransaccion = null;
-                    if ($tipoConciliacion === 'BANCO') {
-                        $numTransaccion = trim($_POST['num_transaccion'][$movId] ?? '') ?: null;
-                    }
-                    $movimientosData[] = [
-                        'movimiento_caja_id' => $mov['id'],
-                        'fecha_movimiento'   => $mov['fecha'],
-                        'descripcion'        => $mov['descripcion'],
-                        'monto'              => $mov['monto'],
-                        'conciliado'         => 1,
-                        'numero_transaccion' => $numTransaccion,
-                    ];
+                if (!$mov) {
+                    throw new Exception("Movimiento #{$movId} no encontrado.");
                 }
+                if ((int)($mov['cuenta_id'] ?? 0) !== $cajaId) {
+                    throw new Exception("El movimiento #{$movId} no pertenece a la cuenta seleccionada.");
+                }
+                $numTransaccion = null;
+                if ($tipoConciliacion === 'BANCO') {
+                    $numTransaccion = trim((string)($_POST['num_transaccion'][$movId] ?? '')) ?: null;
+                }
+                $movimientosData[] = [
+                    'movimiento_caja_id' => $mov['id'],
+                    'fecha_movimiento'   => $mov['fecha'],
+                    'descripcion'        => $mov['descripcion'],
+                    'monto'              => $mov['monto'],
+                    'conciliado'         => 1,
+                    'numero_transaccion' => $numTransaccion,
+                ];
             }
 
             // Calcular saldo según sistema
             $saldoSistema = $this->conciliacionModel->calcularSaldoSegunSistema($cajaId, $fecha);
-            $diferencia = $saldoBanco - $saldoSistema;
+            $diferencia = round($saldoBanco - $saldoSistema, 2);
 
             $obs = $observaciones;
             if ($tipoConciliacion === 'CAJA') {
@@ -387,7 +488,7 @@ class ContabilidadController extends Controller{
             header("Location: " . BASE_URL . "/contabilidad/conciliacion?caja_id=" . $cajaId);
             exit;
 
-        } catch (Exception $e) {
+        } catch (Throwable $e) {
             $_SESSION['error'] = $e->getMessage();
             header("Location: " . BASE_URL . "/contabilidad/conciliacion?caja_id=" . $cajaId);
             exit;
@@ -399,6 +500,7 @@ class ContabilidadController extends Controller{
      */
     public function conciliacionDetalle(int $id): void
     {
+        $this->requireAdmin();
         header('Content-Type: application/json');
         $conciliacion = $this->conciliacionModel->findById($id);
         if (!$conciliacion) {
@@ -505,6 +607,131 @@ class ContabilidadController extends Controller{
         ]);
     }
 
+    /**
+     * Libro IVA: compras registradas + comprobantes fiscales de venta emitidos.
+     */
+    public function libroIva(): void{
+        $this->requireAdmin();
+
+        $desde = trim((string)($_GET['desde'] ?? date('Y-m-01')));
+        $hasta = trim((string)($_GET['hasta'] ?? date('Y-m-d')));
+        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $desde)) { $desde = date('Y-m-01'); }
+        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $hasta)) { $hasta = date('Y-m-d'); }
+
+        $db = Database::getInstance();
+
+        $compras = [];
+        try {
+            $stmt = $db->prepare("
+                SELECT fc.id, fc.fecha_factura, fc.tipo_fiscal, fc.numero,
+                       p.razon_social AS proveedor,
+                       fc.moneda_codigo, fc.monto_total,
+                       fc.monto_base_ars, fc.monto_iva_ars, fc.monto_total_ars
+                FROM facturas_compra fc
+                LEFT JOIN proveedores p ON p.id = fc.proveedor_id
+                WHERE fc.estado = 'REGISTRADA'
+                  AND fc.fecha_factura BETWEEN ? AND ?
+                ORDER BY fc.fecha_factura ASC, fc.id ASC
+            ");
+            $stmt->execute([$desde, $hasta]);
+            $compras = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        } catch (Throwable $e) {
+            $compras = [];
+        }
+
+        $ventas = [];
+        try {
+            $stmt = $db->prepare("
+                SELECT cf.id, cf.fecha, cf.punto_venta, cf.numero,
+                       tc.letra, tc.nombre AS tipo_nombre,
+                       COALESCE(cl.razon_social, cf.doc_numero_receptor) AS cliente,
+                       cf.moneda_codigo, cf.total,
+                       cf.neto_gravado AS neto_ars,
+                       (cf.iva_21 + cf.iva_105 + cf.iva_27 + cf.iva_5 + cf.iva_25) AS iva_ars,
+                       cf.percepciones AS percepciones_ars,
+                       cf.total_ars
+                FROM comprobantes_fiscales cf
+                LEFT JOIN tipos_comprobante tc ON tc.id = cf.tipo_comprobante_id
+                LEFT JOIN clientes cl ON cl.id = cf.cliente_id
+                WHERE cf.estado = 'EMITIDO'
+                  AND cf.fecha BETWEEN ? AND ?
+                ORDER BY cf.fecha ASC, cf.id ASC
+            ");
+            $stmt->execute([$desde, $hasta]);
+            $ventas = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        } catch (Throwable $e) {
+            $ventas = [];
+        }
+
+        $this->view('contabilidad/libro_iva', [
+            'title' => 'Libro IVA',
+            'desde' => $desde,
+            'hasta' => $hasta,
+            'compras' => $compras,
+            'ventas' => $ventas,
+        ]);
+    }
+
+    /**
+     * Reporte de ventas/compras por jurisdicción IIBB.
+     */
+    public function iibb(): void{
+        $this->requireAdmin();
+
+        $desde = trim((string)($_GET['desde'] ?? date('Y-m-01')));
+        $hasta = trim((string)($_GET['hasta'] ?? date('Y-m-d')));
+        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $desde)) { $desde = date('Y-m-01'); }
+        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $hasta)) { $hasta = date('Y-m-d'); }
+
+        $db = Database::getInstance();
+        $ventas = [];
+        $compras = [];
+
+        try {
+            $stmt = $db->prepare("
+                SELECT COALESCE(j.nombre, 'Sin jurisdicción') AS jurisdiccion,
+                       COUNT(cf.id) AS cantidad,
+                       COALESCE(SUM(cf.total_ars), 0) AS total_ars
+                FROM comprobantes_fiscales cf
+                LEFT JOIN clientes cl ON cl.id = cf.cliente_id
+                LEFT JOIN jurisdicciones j ON j.id = COALESCE(cf.jurisdiccion_id, cl.jurisdiccion_iibb)
+                WHERE cf.estado = 'EMITIDO' AND cf.fecha BETWEEN ? AND ?
+                GROUP BY COALESCE(j.nombre, 'Sin jurisdicción')
+                ORDER BY total_ars DESC
+            ");
+            $stmt->execute([$desde, $hasta]);
+            $ventas = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        } catch (Throwable $e) {
+            $ventas = [];
+        }
+
+        try {
+            $stmt = $db->prepare("
+                SELECT COALESCE(j.nombre, 'Sin jurisdicción') AS jurisdiccion,
+                       COUNT(fc.id) AS cantidad,
+                       COALESCE(SUM(fc.monto_total_ars), 0) AS total_ars
+                FROM facturas_compra fc
+                LEFT JOIN proveedores p ON p.id = fc.proveedor_id
+                LEFT JOIN jurisdicciones j ON j.id = p.jurisdiccion_iibb
+                WHERE fc.estado = 'REGISTRADA' AND fc.fecha_factura BETWEEN ? AND ?
+                GROUP BY COALESCE(j.nombre, 'Sin jurisdicción')
+                ORDER BY total_ars DESC
+            ");
+            $stmt->execute([$desde, $hasta]);
+            $compras = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        } catch (Throwable $e) {
+            $compras = [];
+        }
+
+        $this->view('contabilidad/iibb', [
+            'title' => 'IIBB por jurisdicción',
+            'desde' => $desde,
+            'hasta' => $hasta,
+            'ventas' => $ventas,
+            'compras' => $compras,
+        ]);
+    }
+
     public function impuestoSave(): void{
         Auth::requireLogin();
         Auth::requireTenant();
@@ -566,8 +793,7 @@ class ContabilidadController extends Controller{
     // =====================================================
 
     public function cajaSave(): void{
-        Auth::requireLogin();
-        Auth::requireTenant();
+        $this->requireAdmin();
 
         if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
             header('Location: ' . BASE_URL . '/contabilidad/cajas');
@@ -580,26 +806,33 @@ class ContabilidadController extends Controller{
             exit;
         }
 
-        $nombre = trim($_POST['nombre'] ?? '');
-        $tipo   = trim($_POST['tipo'] ?? '');
+        $nombre = trim((string)($_POST['nombre'] ?? ''));
+        $tipo   = trim((string)($_POST['tipo'] ?? ''));
 
-        if (empty($nombre) || empty($tipo)) {
+        if ($nombre === '' || $tipo === '') {
             $_SESSION['error'] = 'Nombre y tipo son obligatorios.';
             header('Location: ' . BASE_URL . '/contabilidad/cajas');
             exit;
         }
 
-        $this->cajaModel->create([
-            'nombre'             => $nombre,
-            'tipo'               => $tipo,
-            'banco'              => trim($_POST['banco'] ?? '') ?: null,
-            'numero_cuenta'      => trim($_POST['numero_cuenta'] ?? '') ?: null,
-            'saldo_inicial'      => (float)($_POST['saldo_inicial'] ?? 0),
-            'moneda'             => trim($_POST['moneda'] ?? 'ARS'),
-            'cuenta_contable_id' => !empty($_POST['cuenta_contable_id']) ? (int)$_POST['cuenta_contable_id'] : null,
-        ]);
+        try {
+            $this->cajaModel->create([
+                'nombre'             => $nombre,
+                'tipo'               => $tipo,
+                'banco'              => trim((string)($_POST['banco'] ?? '')) ?: null,
+                'numero_cuenta'      => trim((string)($_POST['numero_cuenta'] ?? '')) ?: null,
+                'cbu'                => trim((string)($_POST['cbu'] ?? '')) ?: null,
+                'saldo_inicial'      => (float)($_POST['saldo_inicial'] ?? 0),
+                'moneda'             => trim((string)($_POST['moneda'] ?? 'ARS')),
+                'cuenta_contable_id' => !empty($_POST['cuenta_contable_id']) ? (int)$_POST['cuenta_contable_id'] : null,
+                'cuenta_apertura_id' => !empty($_POST['cuenta_apertura_id']) ? (int)$_POST['cuenta_apertura_id'] : null,
+                'usuario_id'         => (int)($_SESSION['user_id'] ?? 0),
+            ]);
+            $_SESSION['success'] = "Caja/Banco '{$nombre}' creado.";
+        } catch (Throwable $e) {
+            $_SESSION['error'] = $e->getMessage();
+        }
 
-        $_SESSION['success'] = "Caja/Banco '{$nombre}' creado.";
         header('Location: ' . BASE_URL . '/contabilidad/cajas');
         exit;
     }

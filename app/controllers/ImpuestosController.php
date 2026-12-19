@@ -21,7 +21,7 @@ class ImpuestosController extends Controller{
         $impuestos = $this->model->getAll();
 
         $this->view('impuestos/index', [
-            'title'     => 'Impuestos (IVA)',
+            'title'     => 'Impuestos y tributos',
             'impuestos' => $impuestos,
             'csrf'      => Csrf::generate(),
         ]);
@@ -56,11 +56,43 @@ class ImpuestosController extends Controller{
             exit;
         }
 
+        $tipos = ['IVA','PERCEPCION_IVA','PERCEPCION_IIBB','IIBB','IMPUESTO_INTERNO','MUNICIPAL','OTRO'];
+        $ambitos = ['NACIONAL','PROVINCIAL','MUNICIPAL','OTRO'];
+        $modos = ['AGREGAR','INCLUIDO'];
+        $sobres = ['NETO','TOTAL','GRAVADO'];
+
+        $tipo = strtoupper(trim($_POST['tipo'] ?? 'IVA'));
+        if (!in_array($tipo, $tipos, true)) $tipo = 'OTRO';
+        $ambito = strtoupper(trim($_POST['ambito'] ?? 'NACIONAL'));
+        if (!in_array($ambito, $ambitos, true)) $ambito = 'NACIONAL';
+        $modo = strtoupper(trim($_POST['modo'] ?? 'AGREGAR'));
+        if (!in_array($modo, $modos, true)) $modo = 'AGREGAR';
+        $sobre = strtoupper(trim($_POST['sobre'] ?? 'NETO'));
+        if (!in_array($sobre, $sobres, true)) $sobre = 'NETO';
+
+        $codigoAfip = trim((string)($_POST['codigo_afip'] ?? ''));
+        $codigoAfipIva = trim((string)($_POST['codigo_afip_iva'] ?? ''));
+        $jurisdiccionId = trim((string)($_POST['jurisdiccion_id'] ?? ''));
+        $baseMinima = (float)($_POST['base_minima'] ?? 0);
+        $orden = (int)($_POST['orden'] ?? 0);
+        $activoActual = $id ? (int)($this->model->findById($id)['activo'] ?? 1) : 1;
+
         $data = [
-            'nombre'     => $nombre,
-            'codigo'     => $codigo,
-            'porcentaje' => $porcentaje,
-            'activo'     => 1,
+            'nombre'          => $nombre,
+            'codigo'          => $codigo,
+            'porcentaje'      => max(0, min(100, $porcentaje)),
+            'tipo'            => $tipo,
+            'ambito'          => $ambito,
+            'modo'            => $modo,
+            'aplica_venta'    => isset($_POST['aplica_venta']) ? 1 : 0,
+            'aplica_compra'   => isset($_POST['aplica_compra']) ? 1 : 0,
+            'codigo_afip'     => $codigoAfip === '' ? null : (int)$codigoAfip,
+            'codigo_afip_iva' => $codigoAfipIva === '' ? null : (int)$codigoAfipIva,
+            'jurisdiccion_id' => $jurisdiccionId === '' ? null : (int)$jurisdiccionId,
+            'base_minima'     => max(0, $baseMinima),
+            'sobre'           => $sobre,
+            'activo'          => $id ? $activoActual : 1,
+            'orden'           => $orden,
         ];
 
         if ($id) {

@@ -106,10 +106,31 @@ class OrdenesPagoController extends Controller
             exit;
         }
 
+        $retencionesOrden = [];
+        $regimenesRetencion = [];
+        try {
+            $retencionesOrden = $this->ordenModel->retenciones($id);
+            $regimenesRetencion = $this->ordenModel->regimenesRetencion();
+        } catch (Throwable $e) {
+            $retencionesOrden = [];
+            $regimenesRetencion = [];
+        }
+        $jurisdicciones = [];
+        try {
+            foreach (Database::getInstance()->query("SELECT id, nombre FROM jurisdicciones ORDER BY id")->fetchAll(PDO::FETCH_ASSOC) as $j) {
+                $jurisdicciones[(int)$j['id']] = $j['nombre'];
+            }
+        } catch (Throwable $e) {
+            $jurisdicciones = [];
+        }
+
         $this->view('ordenes_pago/show', [
             'title'  => "Orden de Pago #{$orden['numero']}",
             'orden'  => $orden,
             'cajas'  => $this->cajaModel->getActivas(),
+            'retencionesOrden' => $retencionesOrden,
+            'regimenesRetencion' => $regimenesRetencion,
+            'jurisdicciones' => $jurisdicciones,
             'csrf'   => Csrf::generate(),
         ]);
     }
@@ -133,12 +154,18 @@ class OrdenesPagoController extends Controller
         }
 
         try {
+            $retencionesPost = [];
+            foreach (($_POST['retenciones'] ?? []) as $r) {
+                if (!is_array($r) || empty($r['regimen_id'])) { continue; }
+                $retencionesPost[] = $r;
+            }
             $this->ordenModel->cambiarEstado($id, 'PAGADA', [
                 'usuario_id'  => (int)$_SESSION['user_id'],
                 'caja_banco_id' => !empty($_POST['caja_banco_id']) ? (int)$_POST['caja_banco_id'] : null,
                 'fecha_pago'  => trim($_POST['fecha_pago'] ?? ''),
+                'retenciones' => $retencionesPost,
             ]);
-            $_SESSION['success'] = "Orden de pago #{$id} pagada. Se generó el egreso en caja/banco y el asiento contable.";
+            $_SESSION['success'] = "Orden de pago #{$id} pagada. Se generó el egreso en caja/banco, el asiento contable y los certificados de retención/percepción si correspondían.";
         } catch (Exception $e) {
             $_SESSION['error'] = $e->getMessage();
         }

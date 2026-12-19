@@ -26,6 +26,15 @@
                         <?php endforeach; ?>
                     </select>
                 </div>
+                <div class="col-md-2">
+                    <label class="form-label small mb-1">Clase</label>
+                    <select name="clase" class="form-select form-select-sm">
+                        <option value="">Todas</option>
+                        <option value="FACTURA" <?= strtoupper((string)($filtros['clase'] ?? '')) === 'FACTURA' ? 'selected' : '' ?>>Facturas</option>
+                        <option value="NOTA_CREDITO" <?= strtoupper((string)($filtros['clase'] ?? '')) === 'NOTA_CREDITO' ? 'selected' : '' ?>>Notas de crédito</option>
+                        <option value="NOTA_DEBITO" <?= strtoupper((string)($filtros['clase'] ?? '')) === 'NOTA_DEBITO' ? 'selected' : '' ?>>Notas de débito</option>
+                    </select>
+                </div>
                 <div class="col-md-3">
                     <label class="form-label small mb-1">Proveedor</label>
                     <select name="proveedor_id" class="form-select form-select-sm">
@@ -80,14 +89,20 @@
         <?php foreach ($facturas as $fc): ?>
             <?php
                 $esAnulada = ($fc['estado'] ?? '') === 'ANULADA';
-                $badge = $esAnulada ? 'bg-secondary' : 'bg-success';
+                $esNota = ($fc['clase_comprobante'] ?? 'FACTURA') !== 'FACTURA';
+                $badge = $esAnulada ? 'bg-secondary' : ($esNota ? 'bg-warning text-dark' : 'bg-success');
+                $claseCorta = ($fc['clase_comprobante'] ?? 'FACTURA') === 'NOTA_CREDITO' ? 'NC' : (($fc['clase_comprobante'] ?? 'FACTURA') === 'NOTA_DEBITO' ? 'ND' : 'FA');
             ?>
             <tr <?= $esAnulada ? 'class="text-muted"' : '' ?>>
                 <td><?= (int)$fc['id'] ?></td>
                 <td><?= htmlspecialchars($fc['proveedor_nombre'] ?? 'N/D') ?></td>
                 <td>
+                    <span class="badge bg-<?= $esNota ? 'warning text-dark' : 'light text-dark border' ?>"><?= e($claseCorta) ?></span>
                     <?= htmlspecialchars(($fc['tipo_fiscal'] ?? '') !== '' ? $fc['tipo_fiscal'] . ' ' : '') ?>
                     <?= htmlspecialchars($fc['numero']) ?>
+                    <?php if (!empty($fc['factura_original_numero'])): ?>
+                        <small class="d-block text-muted">sobre <?= e(($fc['factura_original_tipo'] ?? '') . ' ' . $fc['factura_original_numero']) ?></small>
+                    <?php endif; ?>
                 </td>
                 <td><?= date('d/m/Y', strtotime($fc['fecha_factura'])) ?></td>
                 <td>
@@ -97,10 +112,12 @@
                         -
                     <?php endif; ?>
                 </td>
-                <td class="text-end"><?= number_format((float)$fc['monto_total'], 2, ',', '.') ?></td>
-                <td class="text-end"><?= number_format((float)$fc['pagado_comprometido'], 2, ',', '.') ?></td>
+                <td class="text-end <?= ($fc['clase_comprobante'] ?? 'FACTURA') === 'NOTA_CREDITO' ? 'text-danger' : '' ?>">
+                    <?= ($fc['clase_comprobante'] ?? 'FACTURA') === 'NOTA_CREDITO' ? '-' : '' ?><?= number_format((float)$fc['monto_total'], 2, ',', '.') ?>
+                </td>
+                <td class="text-end"><?= $esNota ? '-' : number_format((float)$fc['pagado_comprometido'], 2, ',', '.') ?></td>
                 <td class="text-end fw-bold <?= (float)$fc['saldo'] > 0 && !$esAnulada ? 'text-danger' : '' ?>">
-                    <?= $esAnulada ? '-' : number_format((float)$fc['saldo'], 2, ',', '.') ?>
+                    <?= ($esAnulada || $esNota) ? '-' : number_format((float)$fc['saldo'], 2, ',', '.') ?>
                 </td>
                 <td><span class="badge <?= e($badge) ?>"><?= htmlspecialchars(FacturaCompra::ESTADOS[$fc['estado']] ?? $fc['estado']) ?></span></td>
                 <td class="text-center">

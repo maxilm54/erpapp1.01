@@ -120,7 +120,7 @@ app/
 │   ├── AsientoAutomatico.php  # Asientos contables automáticos
 │   ├── MailHelper.php         # Wrapper PHPMailer
 │   ├── MigrationManager.php   # Gestor de migraciones
-│   ├── migrations/            # Migraciones SQL (003-061)
+│   ├── migrations/            # Migraciones SQL (003-068)
 │   └── squemadb/              # Schema SQL para tenants nuevos
 ├── models/                    # 56 modelos
 ├── services/
@@ -364,6 +364,7 @@ Receta (BOM) → Orden de Producción → Avances → Confirmación
 ### 6. Cuenta Corriente y Cobros
 
 - **Cta. Corriente Clientes**: Registra débitos (remisos) y créditos (pagos). Saldo corriente por cliente. Soporte para clientes ocasionales (id=9999) con nombre.
+- **Cobranzas** (`/cobranzas`, migración 069): una operación puede incluir **varios pagos/cheques** y aplicarse a **una o varias deudas** (remitos) con importes parciales o totales. Si lo cobrado supera lo aplicado, el excedente queda como **saldo a favor** del cliente. La anulación revierte pagos, cheques, caja/banco, asientos y aplicaciones. Numerador `COBRANZA`.
 - **Cobros**: 
   - Lista de ventas no cobradas (remitos con saldo pendiente).
   - Registro de pago con medio de pago (efectivo, transferencia, cheque, tarjeta).
@@ -375,7 +376,7 @@ Receta (BOM) → Orden de Producción → Avances → Confirmación
   - Al elegir medio de pago Cheque se piden número, banco, sucursal, titular, CUIT, fechas de emisión/vencimiento y observaciones; el cheque queda en cartera con estado `EN_CARTERA`.
   - La cartera muestra totales, vencidos y próximos a vencer; permite editar los datos y pasar el cheque a `DEPOSITADO`, `COBRADO`, `ENDOSADO` o `RECHAZADO`.
   - **Cartera = activo, no disponibilidad.** Al recibir el cheque se acredita la ctacte del cliente y se debita `1350 Cheques en cartera`, pero no suma a caja/banco.
-  - **Cobrado / Acreditado** genera el ingreso real en la caja/banco elegida (`movimientos_caja` + asiento) y recién ahí suma a la disponibilidad.
+  - **Cobrado / Acreditado** genera el ingreso real en la cuenta de Tesorería elegida (`tesoreria_movimientos` + asiento) y recién ahí suma a la disponibilidad.
   - **Endosado** saca el cheque de cartera y cancela deuda con un proveedor vía Cta. Cte. Empresa (`tipo = ENDOSO`), sin pasar por banco.
   - **Rechazado** revierte la acreditación y vuelve a debitar al cliente. Para anular el cheque hay que anular el cobro.
   - Avisos por email: `php app/helpers/notificar_cheques.php --dias=7` (cron diario). Usa el SMTP del tenant y avisa una vez por día por cheque.
@@ -483,7 +484,7 @@ Reemplaza al viejo `tareas.json` de la raíz del repo (eliminado). Vive en la ta
 | **Producción** | `recetas`, `recetas_detalle`, `recetas_procesos`, `ordenes_produccion`, `ordenes_produccion_procesos`, `ordenes_produccion_procesos_movimientos`, `orden_produccion_detalle`, `reservas_materia_prima` |
 | **Stock** | `movimientos_stock`, `vststock_movstock_producto`, `vststock_movstock_materiaprima`, `depositos`, `lotes`, `series` |
 | **Transferencias** | `transferencias_depositos`, `transferencias_detalle` |
-| **Finanzas** | `cuentas_corriente_clientes`, `pagos`, `gastos`, `cajas_bancos`, `movimientos_caja` |
+| **Finanzas** | `cuentas_corriente_clientes`, `pagos`, `gastos`, `tesoreria_cuentas`, `tesoreria_movimientos`, `tesoreria_transferencias` |
 | **Contabilidad** | `asientos_contables`, `asientos_detalle`, `cuentas_contables`, `conciliaciones_bancarias`, `conciliaciones_detalle` |
 | **Impuestos** | `impuestos` |
 | **Cta. Empresa** | `cuentas_corrientes_empresa`, `categorias_gastos_ingresos` |
@@ -542,6 +543,21 @@ El `MigrationManager.php` controla la versión del schema por tenant. Cada tenan
 | 055..059 | `055` a `059_*.sql` | Unidad de medida `mm`, `usa_lote` y trazabilidad de producción, series en transferencias, índices de series y `movimientos_stock.serie_id`. |
 | 060 | `060_venta_materias_primas.sql` | Venta de materias primas (`usar_venta_mp` + `venta_mp_ganancia_pct`) |
 | 061 | `061_procesos_minutos.sql` | Tiempos de procesos de receta en minutos (`minutos_por_unidad` en `recetas_procesos` y `ordenes_produccion_procesos`, conversión ×60) |
+| 062 | `062_bimonetario_monedas_cotizaciones.sql` | Base bimonetaria: `monedas.codigo_iso`/`afip_codigo`, `cotizaciones` (MonedAPI) y `configuracion_monetaria` |
+| 063 | `063_bimonetario_ventas.sql` | Columnas duales ARS/USD y campos fiscales en presupuestos, NP, remitos y devoluciones |
+| 064 | `064_bimonetario_compras.sql` | Columnas duales y fiscales en OC, ingresos, facturas de compra, órdenes de pago y gastos |
+| 065 | `065_bimonetario_finanzas_contabilidad.sql` | Columnas duales en pagos, cheques, ctactes, cajas, créditos, conciliaciones y asientos |
+| 066 | `066_bimonetario_catalogo_produccion_sdcomp.sql` | Columnas duales en productos, MP, costos, listas, historial de precios, procesos de receta y SDCOMP |
+| 067 | `067_fiscal_catalogos_arca.sql` | Catálogos ARCA: tipos de comprobante, condiciones IVA, tipos de documento, alícuotas, tributos, jurisdicciones, retenciones y datos fiscales de ABM |
+| 068 | `068_fiscal_comprobantes_tributos.sql` | `comprobantes_fiscales`, `comprobante_tributos`, `retenciones` y cuentas contables de IVA/diferencia de cambio |
+| 069 | `069_cobranzas_aplicaciones.sql` | Módulo Cobranzas: `cobranzas`, `cobranza_aplicaciones`, `pagos.cobranza_id` y numerador `COBRANZA` |
+| 070 | `070_numeradores_base.sql` | Numeradores base `REMITO` y `PRESUPUESTO` para instalaciones nuevas |
+| 071 | `071_fiscal_comprobantes_detalle.sql` | Detalle de comprobantes fiscales (`comprobantes_fiscales_detalle`) y jurisdicción IIBB en la cabecera |
+| 072 | `072_impuestos_productos_numeradores.sql` | IVA por producto/materia prima, punto de venta en numeradores y numeración formateada de cobranzas |
+| 073 | `073_precios_compra.sql` | Precios de compra de productos/MP con IVA y proveedor prioritario |
+| 074 | `074_mails_log_orden_compra.sql` | Permite registrar el envío de órdenes de compra en `mails_log` |
+
+> El bimonetario y el plan fiscal completo están documentados en `docs/bimonetario-arquitectura.md`.
 
 ### Migraciones de la BD Master
 
@@ -554,6 +570,7 @@ El schema de la **base master** (instalación) tiene su propio mecanismo, indepe
 | # | Archivo | Descripción |
 |---|---------|--------------|
 | 001 | `001_create_tareas.sql` | Tabla `tareas` (registro de tareas del panel de administración) |
+| 014 | `014_tenant_datos_fiscales.sql` | Datos fiscales ARCA en `tenants`: condición IVA, IIBB, inicio de actividades, provincia, domicilio fiscal, CP y ambiente |
 
 ---
 
@@ -682,20 +699,20 @@ Todos los SQL inicial **están en el repo**, no hace falta ningún archivo exter
 | Archivo | Para qué |
 |---------|----------|
 | `app/helpers/squemadb/create_master.sql` | Crea la BD master `app_master` (empresas, usuarios, tareas) + el usuario superadmin inicial |
-| `app/helpers/squemadb/tenant_schema.sql` | Crea la BD de un tenant (40 tablas base) |
-| `app/helpers/migrations/003..021_*.sql` | Migraciones incrementales (se aplican después del schema) |
-| `app/helpers/squemadb/master_migrations/001_*.sql` | Migraciones del schema master |
+| `app/helpers/squemadb/tenant_schema.sql` | Baseline completo de un tenant (99 tablas, 2 vistas, 1 trigger y semillas, versión 074) |
+| `app/helpers/migrations/003..074_*.sql` | Migraciones incrementales para tenants existentes |
+| `app/helpers/squemadb/master_migrations/001..014_*.sql` | Migraciones del schema master |
 
 ### Orden
 
 1. **Master**: correr `create_master.sql` (crea `app_master` con `tenants`, `users`, `user_tenant`, `tareas`, `master_migrations` y el superadmin). La password del superadmin inicial está en el comentario del propio archivo.
-2. **Tenant**: crearlo desde el panel (**Admin → Nueva Empresa**): el sistema crea la BD clonando `tenant_schema.sql` y deja el tenant en `schema_version = 0`.
-3. **Migraciones del tenant**: **Admin → Migraciones → "Ejecutar"** en ese tenant. Aplica 003..021 y deja `schema_version = 21`.
-4. **Migraciones master**: **Admin → Migraciones → "Migraciones de la BD Master" → "Aplicar"**. Aplica la 001 (la tabla `tareas`).
+2. **Tenant**: crearlo desde el panel (**Admin → Nueva Empresa**): el sistema crea la BD clonando `tenant_schema.sql` y la deja en `schema_version = 74`. **No hay que correr migraciones históricas** en un tenant nuevo.
+3. **Migraciones master**: **Admin → Migraciones → "Migraciones de la BD Master" → "Aplicar"**. Aplica 001..014.
+4. **Tenants existentes**: aplicar las migraciones pendientes (003..074) desde **Admin → Migraciones**.
 
 > Instalación nueva: si corriste `create_master.sql` actualizado, la tabla `tareas` ya existe y la migración master 001 queda como no-op (`CREATE TABLE IF NOT EXISTS`).
 >
-> El tenant nuevo queda **idéntico** a uno migrado: 66 tablas. Verificado.
+> El tenant nuevo queda **idéntico** a uno migrado: 99 tablas + 2 vistas + 1 trigger + semillas. Verificado con `smoke_test_bimonetario.php`.
 
 ---
 

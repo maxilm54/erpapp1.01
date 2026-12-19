@@ -4,6 +4,7 @@ require_once BASE_PATH . '/app/models/Materiaprima.php';
 require_once BASE_PATH . '/app/models/Materiaprimaespecificacion.php';
 require_once BASE_PATH . '/app/models/Lote.php';
 require_once BASE_PATH . '/app/models/Adjunto.php';
+require_once BASE_PATH . '/app/helpers/DocumentoBimonetario.php';
 
 use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
 use PhpOffice\PhpSpreadsheet\Cell\DataType;
@@ -34,6 +35,56 @@ class MateriasprimasController extends Controller
             'csrf'=>Csrf::generate(),
             'tiposGestion'=>Materiaprimaespecificacion::etiquetasTipoGestion()
         ]);
+    }
+
+    /**
+     * Listado editable de precios de materias primas (sin registrar compras).
+     */
+    public function precios(): void
+    {
+        Auth::requireLogin();
+        Auth::requireTenant();
+
+        $buscar = trim((string)($_GET['q'] ?? ''));
+        $this->view('materias_primas/precios', [
+            'title' => 'Precios de Materias Primas',
+            'items' => $this->mp->listadoPrecios($buscar),
+            'buscar' => $buscar,
+            'cotizacionActual' => DocumentoBimonetario::cotizacion(),
+            'csrf' => Csrf::generate(),
+        ]);
+    }
+
+    /**
+     * Guarda el listado de precios de MP. Acepta un ajuste porcentual masivo.
+     */
+    public function preciosUpdate(): void
+    {
+        Auth::requireLogin();
+        Auth::requireTenant();
+
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+            header('Location: ' . BASE_URL . '/materiasprimas/precios');
+            exit;
+        }
+        if (!Csrf::validate($_POST['csrf_token'] ?? '')) {
+            $_SESSION['error'] = 'Token CSRF invalido.';
+            header('Location: ' . BASE_URL . '/materiasprimas/precios');
+            exit;
+        }
+
+        $precios = $_POST['precios'] ?? [];
+        $ajuste = (float)str_replace(',', '.', (string)($_POST['ajuste_pct'] ?? 0));
+
+        try {
+            $n = $this->mp->actualizarPrecios(is_array($precios) ? $precios : [], $ajuste);
+            $_SESSION['success'] = 'Precios actualizados: ' . $n . ' materia(s) prima(s).';
+        } catch (Throwable $e) {
+            $_SESSION['error'] = 'No se pudieron actualizar los precios: ' . $e->getMessage();
+        }
+
+        header('Location: ' . BASE_URL . '/materiasprimas/precios');
+        exit;
     }
 
     /**

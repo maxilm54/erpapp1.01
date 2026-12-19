@@ -185,6 +185,15 @@ foreach (($np['detalle'] ?? []) as $lineaNpForm) {
     <textarea name="observaciones" class="form-control"></textarea>
 </div>
 
+<?php
+    $fiscalModulo = 'REMITO_SALIDA';
+    $fiscalDocId = 0;
+    $fiscalOrigenModulo = 'NOTA_PEDIDO';
+    $fiscalOrigenId = (int)($np['id'] ?? 0);
+    $fiscalSoloLectura = true;
+    require BASE_PATH . '/app/views/fiscal/impuestos_form.php';
+?>
+
 <?php $cpCampos = $cpCampos ?? []; $cpValores = $cpValores ?? [];
       require BASE_PATH . '/app/views/campos_personalizados/inputs.php'; ?>
 

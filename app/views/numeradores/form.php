@@ -42,6 +42,13 @@
                            maxlength="10">
                     <small class="text-muted">Opcional. Ej: REM-, OC-, NP-</small>
                 </div>
+                <div class="col-md-4 mb-3">
+                    <label class="form-label">Punto de venta</label>
+                    <input type="number" class="form-control" name="punto_venta"
+                           value="<?= (int)($numerador['punto_venta'] ?? 0) ?>"
+                           min="0" max="99999">
+                    <small class="text-muted">Se muestra con 5 digitos (00000).</small>
+                </div>
             </div>
 
             <?php if ($numerador): ?>
@@ -49,8 +56,11 @@
                 <strong>Proximo numero:</strong>
                 <?php
                 $proximo = (int)$numerador['ultimo_numero'] + (int)$numerador['incremento'];
-                $prefijo = $numerador['prefijo'] ?? '';
-                echo htmlspecialchars($prefijo) . str_pad($proximo, max(6, strlen((string)$proximo)), '0', STR_PAD_LEFT);
+                echo htmlspecialchars(Numerador::formatearNumero(
+                    $proximo,
+                    (int)($numerador['punto_venta'] ?? 0),
+                    (string)($numerador['prefijo'] ?? '')
+                ));
                 ?>
             </div>
             <?php endif; ?>

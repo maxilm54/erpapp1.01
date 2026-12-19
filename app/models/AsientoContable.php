@@ -108,10 +108,14 @@ class AsientoContable extends Model{
             ]);
             $asientoId = (int)$this->db->lastInsertId();
 
+            $cotizacion = (float)($data['cotizacion'] ?? 1);
+            if ($cotizacion <= 0) { $cotizacion = 1; }
+
             // Insertar detalle
             $stmt2 = $this->db->prepare("
-                INSERT INTO asientos_detalle (asiento_id, cuenta_contable_id, debe, haber)
-                VALUES (:asiento_id, :cuenta_contable_id, :debe, :haber)
+                INSERT INTO asientos_detalle
+                    (asiento_id, cuenta_contable_id, debe, haber, moneda_codigo, cotizacion, debe_usd, haber_usd)
+                VALUES (:asiento_id, :cuenta_contable_id, :debe, :haber, 'ARS', :cot, :debe_usd, :haber_usd)
             ");
 
             $totalDebe = 0;
@@ -128,6 +132,9 @@ class AsientoContable extends Model{
                     ':cuenta_contable_id' => $linea['cuenta_contable_id'],
                     ':debe'               => $debe,
                     ':haber'              => $haber,
+                    ':cot'                => $cotizacion,
+                    ':debe_usd'           => round($debe / $cotizacion, 2),
+                    ':haber_usd'          => round($haber / $cotizacion, 2),
                 ]);
 
                 $totalDebe += $debe;
@@ -138,6 +145,18 @@ class AsientoContable extends Model{
             if (abs($totalDebe - $totalHaber) >= 0.01) {
                 throw new Exception("El asiento no está balanceado. Debe: \$" . number_format($totalDebe, 2) . " | Haber: \$" . number_format($totalHaber, 2));
             }
+
+            $this->db->prepare("
+                UPDATE asientos_contables
+                SET moneda_codigo = 'ARS', cotizacion = ?,
+                    total_debe_ars = ?, total_haber_ars = ?,
+                    total_debe_usd = ?, total_haber_usd = ?
+                WHERE id = ?
+            ")->execute([
+                $cotizacion, $totalDebe, $totalHaber,
+                round($totalDebe / $cotizacion, 2), round($totalHaber / $cotizacion, 2),
+                $asientoId,
+            ]);
 
             return $asientoId;
 
@@ -191,6 +210,7 @@ class AsientoContable extends Model{
             'origen_id'      => $asientoId,
             'usuario_id'     => $usuarioId,
             'observaciones'  => "Asiento inverso del #{$original['numero']}",
+            'cotizacion'     => (float)($original['cotizacion'] ?? 1),
         ], $lineasInversas);
     }
 

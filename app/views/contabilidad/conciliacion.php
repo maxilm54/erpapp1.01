@@ -62,7 +62,7 @@
                     <div class="p-3 bg-light rounded text-center">
                         <small class="text-muted d-block">Saldo Sistema</small>
                         <h4 class="mb-0 text-primary" id="saldoSistema">$ <?= number_format($saldoSistema, 2, ',', '.') ?></h4>
-                        <small class="text-muted">(movimientos no conciliados)</small>
+                        <small class="text-muted">(saldo real de la cuenta al día de hoy)</small>
                     </div>
                 </div>
                 <div class="col-md-3">

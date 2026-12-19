@@ -1,4 +1,9 @@
 <?php
+use Dompdf\Dompdf;
+use Dompdf\Options;
+
+require_once BASE_PATH . '/app/helpers/DocumentoBimonetario.php';
+require_once BASE_PATH . '/app/models/Moneda.php';
 
 class OrdenCompra extends Model
 {
@@ -32,32 +37,113 @@ class OrdenCompra extends Model
 
     public function create(array $data): int
     {
+        $cot = DocumentoBimonetario::cotizacion($data['cotizacion'] ?? null);
         $stmt = $this->db->prepare(
-            "INSERT INTO ordenes_compra (proveedor_id, observaciones, usuario_id, fecha_entrega)
-             VALUES (:p, :obs, :u, :fe)"
+            "INSERT INTO ordenes_compra
+                (proveedor_id, observaciones, usuario_id, fecha_entrega,
+                 moneda_codigo, cotizacion, cotizacion_id, total_ars, total_usd)
+             VALUES (:p, :obs, :u, :fe, 'ARS', :cot, :cot_id, 0, 0)"
         );
         $stmt->execute([
             'p' => $data['proveedor_id'],
             'obs' => $data['observaciones'] ?? null,
             'u' => $data['usuario_id'],
-            'fe' => $data['fecha_entrega'] ?? null
+            'fe' => $data['fecha_entrega'] ?? null,
+            'cot' => $cot['valor'],
+            'cot_id' => $cot['id'] ?: null,
         ]);
 
         return (int)$this->db->lastInsertId();
     }
 
-    public function addDetalle(int $ocId, ?int $mpId, ?int $productoId, float $cantidad, float $precioUnitario, int $moneda): void
-    {
+    public function addDetalle(
+        int $ocId,
+        ?int $mpId,
+        ?int $productoId,
+        float $cantidad,
+        float $precioUnitario,
+        int $moneda,
+        ?float $cotizacion = null,
+        float $alicuotaIva = 0
+    ): void {
+        $monedaModel = new Moneda();
+        $monedaCodigo = $monedaModel->codigoDesdeIdLegacy($moneda);
+
+        $cot = $cotizacion !== null && $cotizacion > 0
+            ? $cotizacion
+            : (float)DocumentoBimonetario::cotizacion()['valor'];
+        if ($cot <= 0) { $cot = 1; }
+
+        $precioArs = $monedaCodigo === 'USD' ? $precioUnitario * $cot : $precioUnitario;
+        $precioUsd = $monedaCodigo === 'USD' ? $precioUnitario : ($cot > 0 ? $precioUnitario / $cot : 0);
+        $importeArs = round($precioArs * $cantidad, 2);
+        $importeUsd = round($precioUsd * $cantidad, 2);
+        $alicuotaIva = max(0, min(100, $alicuotaIva));
+        $ivaArs = round($importeArs * $alicuotaIva / 100, 2);
+        $ivaUsd = round($importeUsd * $alicuotaIva / 100, 2);
+
         $sql = "INSERT INTO ordenes_compra_detalle
-             (orden_compra_id, materia_prima_id, producto_id, cantidad, precio_unitario, moneda)
-             VALUES (:o, :m, :p, :c, :pre, :mon)";
+             (orden_compra_id, materia_prima_id, producto_id, cantidad, precio_unitario, moneda,
+              moneda_codigo, cotizacion, cotizacion_id, precio_unitario_ars, precio_unitario_usd,
+              importe_ars, importe_usd, alicuota_iva, iva_ars, iva_usd)
+             VALUES (:o, :m, :p, :c, :pre, :mon,
+              :moneda_codigo, :cot, :cot_id, :pre_ars, :pre_usd,
+              :imp_ars, :imp_usd, :iva, :iva_ars, :iva_usd)";
         $this->db->prepare($sql)->execute([
             'o' => $ocId,
             'm' => $mpId,
             'p' => $productoId,
             'c' => $cantidad,
             'pre' => $precioUnitario,
-            'mon' => $moneda
+            'mon' => $moneda,
+            'moneda_codigo' => $monedaCodigo,
+            'cot' => $cot,
+            'cot_id' => null,
+            'pre_ars' => $precioArs,
+            'pre_usd' => $precioUsd,
+            'imp_ars' => $importeArs,
+            'imp_usd' => $importeUsd,
+            'iva' => $alicuotaIva,
+            'iva_ars' => $ivaArs,
+            'iva_usd' => $ivaUsd,
+        ]);
+
+        $this->recalcularTotales($ocId, $cot);
+    }
+
+    private function recalcularTotales(int $ocId, ?float $cotizacion = null): void
+    {
+        $stmt = $this->db->prepare("
+            SELECT COALESCE(SUM(importe_ars), 0), COALESCE(SUM(importe_usd), 0),
+                   COALESCE(SUM(iva_ars), 0), COALESCE(SUM(iva_usd), 0)
+            FROM ordenes_compra_detalle
+            WHERE orden_compra_id = ?
+        ");
+        $stmt->execute([$ocId]);
+        [$netoArs, $netoUsd, $ivaArs, $ivaUsd] = $stmt->fetch(PDO::FETCH_NUM);
+        $ars = round((float)$netoArs + (float)$ivaArs, 2);
+        $usd = round((float)$netoUsd + (float)$ivaUsd, 2);
+
+        $cot = $cotizacion;
+        if ($cot === null) {
+            $stmtCot = $this->db->prepare("SELECT cotizacion FROM ordenes_compra WHERE id = ?");
+            $stmtCot->execute([$ocId]);
+            $cot = (float)$stmtCot->fetchColumn();
+        }
+        if ($cot <= 0) { $cot = 1; }
+
+        $this->db->prepare("
+            UPDATE ordenes_compra
+            SET total_ars = ?, total_usd = ?,
+                total_neto_ars = ?, total_neto_usd = ?,
+                total_iva_ars = ?, total_iva_usd = ?,
+                cotizacion = ?
+            WHERE id = ?
+        ")->execute([
+            $ars, $usd,
+            $netoArs, $netoUsd,
+            $ivaArs, $ivaUsd,
+            $cot, $ocId,
         ]);
     }
 
@@ -118,6 +204,50 @@ class OrdenCompra extends Model
             throw $e;
         }
     }
+    public function renderPdfHtml(int $id): string
+    {
+        $orden = $this->findWithDetalle($id);
+        if (!$orden) {
+            throw new Exception('Orden de compra no encontrada.');
+        }
+
+        extract($data = ['orden' => $orden]);
+        $empresa = loadEmpresaFromDb();
+        $logoPath = empresaLogoPath();
+        $logo = ($logoPath && file_exists($logoPath))
+            ? 'data:image/png;base64,' . base64_encode(file_get_contents($logoPath))
+            : '';
+
+        ob_start();
+        require BASE_PATH . '/app/views/pdf/orden_compra.php';
+        return ob_get_clean();
+    }
+
+    public function generarYGuardarPdf(int $id): string
+    {
+        $html = $this->renderPdfHtml($id);
+
+        $options = new Options();
+        $options->set('defaultFont', 'DejaVu Sans');
+        $options->set('isRemoteEnabled', true);
+
+        $dompdf = new Dompdf($options);
+        $dompdf->loadHtml($html);
+        $dompdf->setPaper('A4');
+        $dompdf->render();
+
+        $dir = empresaStoragePath('ordenes_compra');
+        if (!is_dir($dir)) {
+            mkdir($dir, 0775, true);
+        }
+
+        $filename = sprintf('orden_compra_%09d.pdf', $id);
+        $path = $dir . '/' . $filename;
+        file_put_contents($path, $dompdf->output());
+
+        return $path;
+    }
+
     //Busca orden de compra con su detalle, pidiendo el id_oc
     public function findWithDetalle(int $id): ?array
     {
@@ -126,6 +256,10 @@ class OrdenCompra extends Model
             "SELECT
                 oc.*,
                 p.razon_social,
+                p.email AS proveedor_email,
+                p.telefono AS proveedor_telefono,
+                p.direccion AS proveedor_direccion,
+                p.cuit AS proveedor_cuit,
                 up.nombre AS aprobado_por_nombre
             FROM ordenes_compra oc
             JOIN proveedores p ON p.id = oc.proveedor_id
@@ -145,6 +279,7 @@ class OrdenCompra extends Model
                 d.materia_prima_id,
                 d.producto_id,
                 d.precio_unitario,
+                d.alicuota_iva, d.iva_ars, d.iva_usd, d.moneda_codigo,
                 mon.simbolo AS moneda,
                 COALESCE(mp.nombre, pr.nombre) AS nombre,
                 COALESCE(mp.id_unidadmedida, pr.unidad_medida) AS id_unidadmedida,
@@ -172,7 +307,8 @@ class OrdenCompra extends Model
                 AND (idt.materia_prima_id = d.materia_prima_id OR idt.producto_id = d.producto_id)
             LEFT JOIN monedas mon ON mon.id_moned = d.moneda
             WHERE d.orden_compra_id = ?
-            GROUP BY d.materia_prima_id, d.producto_id, d.precio_unitario, d.cantidad"
+            GROUP BY d.materia_prima_id, d.producto_id, d.precio_unitario, d.cantidad,
+                     d.alicuota_iva, d.iva_ars, d.iva_usd, d.moneda_codigo, mon.simbolo"
         );
         $stmt->execute([$id]);
         $orden['detalle'] = $stmt->fetchAll(PDO::FETCH_ASSOC);
@@ -184,15 +320,23 @@ class OrdenCompra extends Model
         try {
             $this->db->beginTransaction();
 
+            $cotInput = $data['cotizacion'] ?? $data['cotizacion_documento'] ?? null;
+            $cotData = DocumentoBimonetario::cotizacion($cotInput);
+            $cotValor = (float)$cotData['valor'];
+            if ($cotValor <= 0) { $cotValor = 1; }
+
             // 1️⃣ Actualizar cabecera
             $this->db->prepare(
                 "UPDATE ordenes_compra
-                SET proveedor_id = :p, observaciones = :obs, fecha_entrega = :fe
+                SET proveedor_id = :p, observaciones = :obs, fecha_entrega = :fe,
+                    cotizacion = :cot, cotizacion_id = :cot_id
                 WHERE id = :id AND estado = 'PENDIENTE'"
             )->execute([
                 'p'  => $data['proveedor_id'],
                 'obs' => $data['observaciones'] ?? null,
                 'fe' => $data['fecha_entrega'] ?? null,
+                'cot' => $cotData['valor'],
+                'cot_id' => $cotData['id'] ?: null,
                 'id' => $id
             ]);
 
@@ -204,25 +348,26 @@ class OrdenCompra extends Model
 
             // 3️⃣ Insertar nuevo detalle
             foreach ($data['items'] as $item) {
-                if ($item['cantidad'] <= 0) continue;
+                $cantidad = (float)($item['cantidad'] ?? 0);
+                if ($cantidad <= 0) continue;
 
-                $mpId = !empty($item['materia_prima_id']) ? $item['materia_prima_id'] : null;
-                $prodId = !empty($item['producto_id']) ? $item['producto_id'] : null;
+                $mpId = !empty($item['materia_prima_id']) ? (int)$item['materia_prima_id'] : null;
+                $prodId = !empty($item['producto_id']) ? (int)$item['producto_id'] : null;
+                $moneda = is_numeric($item['moneda'] ?? '') ? (int)$item['moneda'] : 4;
 
-                $this->db->prepare(
-                    "INSERT INTO ordenes_compra_detalle
-                    (orden_compra_id, materia_prima_id, producto_id, cantidad, precio_unitario, moneda)
-                    VALUES (:id, :mp, :prod, :cant, :pre, :mon)"
-                )->execute([
-                    'id' => $id,
-                    'mp' => $mpId,
-                    'prod' => $prodId,
-                    'cant' => $item['cantidad'],
-                    'pre' => $item['precio_unitario'] ?? 0,
-                    'mon' => $item['moneda'] ?? 1
-                ]);
+                $this->addDetalle(
+                    (int)$id,
+                    $mpId,
+                    $prodId,
+                    $cantidad,
+                    (float)($item['precio_unitario'] ?? 0),
+                    $moneda,
+                    $cotValor,
+                    (float)($item['alicuota_iva'] ?? 0)
+                );
             }
 
+            $this->recalcularTotales((int)$id, $cotValor);
             $this->db->commit();
             return true;
 

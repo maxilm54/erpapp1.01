@@ -252,6 +252,47 @@ class MailService
     }
 
     /**
+     * Enviar una orden de compra al proveedor, con el PDF adjunto.
+     */
+    public function enviarOrdenCompra(array $orden, string $email, int $usuarioId, string $pdfPath): void
+    {
+        $email = trim($email);
+        if ($email === '') {
+            throw new Exception('Indique el email del proveedor.');
+        }
+
+        $detalleHtml = '';
+        foreach (($orden['detalle'] ?? []) as $d) {
+            $cant = (float)($d['pedida'] ?? 0);
+            $precio = (float)($d['precio_unitario'] ?? 0);
+            $moneda = strtoupper((string)($d['moneda_codigo'] ?? 'ARS')) === 'USD' ? 'USD' : 'ARS';
+            $alicuota = (float)($d['alicuota_iva'] ?? 0);
+            $subtotal = round($cant * $precio, 2);
+            $iva = round($subtotal * $alicuota / 100, 2);
+            $detalleHtml .= '<tr>'
+                . '<td>' . htmlspecialchars((string)($d['nombre'] ?? 'Item')) . '</td>'
+                . '<td>' . number_format($cant, 3, ',', '.') . '</td>'
+                . '<td>' . htmlspecialchars($moneda) . ' ' . number_format($precio, 2, ',', '.') . '</td>'
+                . '<td>' . number_format($alicuota, 2, ',', '.') . '%</td>'
+                . '<td>' . htmlspecialchars($moneda) . ' ' . number_format($subtotal, 2, ',', '.') . '</td>'
+                . '<td>' . htmlspecialchars($moneda) . ' ' . number_format($iva, 2, ',', '.') . '</td>'
+                . '</tr>';
+        }
+
+        $this->enviar('ORDEN_COMPRA', (int)($orden['id'] ?? 0), $email, $usuarioId, [
+            'proveedor_nombre' => $orden['razon_social'] ?? '',
+            'cliente_nombre' => $orden['razon_social'] ?? '',
+            'numero' => (int)($orden['id'] ?? 0),
+            'fecha' => !empty($orden['created_at']) ? date('d/m/Y', strtotime($orden['created_at'])) : date('d/m/Y'),
+            'fecha_entrega' => !empty($orden['fecha_entrega']) ? date('d/m/Y', strtotime($orden['fecha_entrega'])) : '-',
+            'detalle_tabla' => $detalleHtml,
+            'total' => 'Ver PDF adjunto',
+        ], [
+            'attachments' => $pdfPath,
+        ]);
+    }
+
+    /**
      * Enviar comprobante de pago por email (método legacy, compatible con código existente).
      */
     public function enviarPago(int $pagoId): void
@@ -293,9 +334,10 @@ class MailService
     private function enviarLegacy(string $tipo, int $referenciaId, string $email, int $usuarioId, array $data, array $options): void
     {
         $templateMap = [
-            'REMITO'     => 'remito',
-            'PAGO'       => 'pago',
-            'DEVOLUCION' => 'devolucion',
+            'REMITO'       => 'remito',
+            'PAGO'         => 'pago',
+            'DEVOLUCION'   => 'devolucion',
+            'ORDEN_COMPRA' => 'orden_compra',
         ];
 
         $templateFile = $templateMap[$tipo] ?? null;

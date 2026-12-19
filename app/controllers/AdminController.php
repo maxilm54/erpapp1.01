@@ -110,8 +110,13 @@ class AdminController extends Controller{
                 }
             }
 
-            if (!$tenantModel->createDatabase($dbname)) {
-                $_SESSION['error'] = 'Error al crear la base de datos del tenant.';
+            try {
+                if (!$tenantModel->createDatabase($dbname)) {
+                    throw new RuntimeException('La creacion de la base de datos devolvio false.');
+                }
+            } catch (Throwable $e) {
+                error_log('[Admin] Error creando BD del tenant ' . $dbname . ': ' . $e->getMessage());
+                $_SESSION['error'] = 'Error al crear la base de datos del tenant: ' . $e->getMessage();
                 header('Location: ' . BASE_URL . '/admin/create');
                 exit;
             }
@@ -127,6 +132,15 @@ class AdminController extends Controller{
             ]);
 
             $tenantModel->crearDirectorios($tenantId);
+
+            // El tenant nace con el schema baseline completo: dejamos la version
+            // al dia para que Admin -> Migraciones no muestre las historicas.
+            try {
+                $mm = new MigrationManager();
+                $mm->setVersion($tenantId, $mm->getLatestVersion());
+            } catch (Throwable $e) {
+                error_log('[Admin] No se pudo fijar schema_version del tenant ' . $tenantId . ': ' . $e->getMessage());
+            }
 
             // Cuenta corriente: primer registro del mes para la empresa nueva.
             try {

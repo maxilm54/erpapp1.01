@@ -2,6 +2,7 @@
 
 require_once BASE_PATH.'/app/models/Ordencompra.php';
 require_once BASE_PATH.'/app/models/Materiaprima.php';
+require_once BASE_PATH.'/app/helpers/DocumentoBimonetario.php';
 class IngresoMercaderia extends Model
 {
     public function all()
@@ -127,17 +128,56 @@ class IngresoMercaderia extends Model
                     throw new Exception("Error al ingresar mercadería oc: $orden_id. No se puede ingresar $cantidad. Faltante: $faltante");
                 }
 
+                // Precio del item: viene del POST o se toma de la OC
+                $precioItem = isset($item['precio_unitario']) ? (float)$item['precio_unitario'] : 0;
+                $monedaItem = (string)($item['moneda_codigo'] ?? '');
+                $cotItem = (float)($item['cotizacion'] ?? 0);
+                if ($precioItem <= 0 || $monedaItem === '') {
+                    $stmtPrecio = $this->db->prepare("
+                        SELECT precio_unitario, moneda, moneda_codigo, cotizacion
+                        FROM ordenes_compra_detalle
+                        WHERE orden_compra_id = ?
+                          AND (materia_prima_id = ? OR producto_id = ?)
+                        LIMIT 1
+                    ");
+                    $stmtPrecio->execute([$orden_id, $mpId, $prodId]);
+                    $precioOc = $stmtPrecio->fetch(PDO::FETCH_ASSOC) ?: [];
+                    if ($precioItem <= 0) {
+                        $precioItem = (float)($precioOc['precio_unitario'] ?? 0);
+                    }
+                    if ($monedaItem === '') {
+                        $monedaItem = (string)($precioOc['moneda_codigo'] ?? '');
+                    }
+                    if ($cotItem <= 0) {
+                        $cotItem = (float)($precioOc['cotizacion'] ?? 0);
+                    }
+                }
+                $monedaItem = DocumentoBimonetario::moneda($monedaItem !== '' ? $monedaItem : 'ARS');
+                if ($cotItem <= 0) {
+                    $cotItem = (float)DocumentoBimonetario::cotizacion()['valor'];
+                }
+                if ($cotItem <= 0) { $cotItem = 1; }
+                $precioItemArs = $monedaItem === 'USD' ? $precioItem * $cotItem : $precioItem;
+                $precioItemUsd = $monedaItem === 'USD' ? $precioItem : ($cotItem > 0 ? $precioItem / $cotItem : 0);
+                $importeItemArs = round($precioItemArs * $cantidad, 2);
+                $importeItemUsd = round($precioItemUsd * $cantidad, 2);
+
                 // Insertar detalle ingreso (soporta ambos tipos)
                 $this->db->prepare(
                     "INSERT INTO ingresos_mercaderia_detalle
-                     (ingreso_id, materia_prima_id, producto_id, oc_id, cantidad)
-                     VALUES (?, ?, ?, ?, ?)"
+                     (ingreso_id, materia_prima_id, producto_id, oc_id, cantidad,
+                      moneda_codigo, cotizacion, precio_unitario, precio_unitario_ars, precio_unitario_usd,
+                      importe_ars, importe_usd)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
                 )->execute([
                     $ingreso_id,
                     $mpId,
                     $prodId,
                     $orden_id,
-                    $cantidad
+                    $cantidad,
+                    $monedaItem, $cotItem, $precioItem,
+                    $precioItemArs, $precioItemUsd,
+                    $importeItemArs, $importeItemUsd,
                 ]);
 
                 // Si controla serie, crear registro individual en tabla series

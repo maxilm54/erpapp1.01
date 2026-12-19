@@ -2,6 +2,12 @@
 
 <form method="POST" class="card p-4" enctype="multipart/form-data">
     <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(Csrf::generate()) ?>">
+
+    <?php
+    $cotizacionInputName = 'cotizacion_documento';
+    $cotizacionInputId = 'cotizacion_documento';
+    require BASE_PATH . '/app/views/cotizaciones/_campo.php';
+    ?>
     <div class="mb-3">
         <label class="form-label">Proveedor</label>
         <select name="proveedor_id" class="form-select" required>
@@ -55,6 +61,7 @@
                     <th>Cantidad</th>
                     <th>Precio Unitario</th>
                     <th>Moneda</th>
+                    <th>IVA</th>
                     <th></th>
                 </tr>
             </thead>
@@ -96,6 +103,7 @@
 let itemsCache = [];
 let itemSeleccionado = null;
 let itemCount = <?= isset($detalle) && is_array($detalle) ? count($detalle) : 0 ?>;
+const COTIZACION_OC = <?= json_encode((float)($cotizacionActual['valor'] ?? 1)) ?>;
 
 function escapeHtml(valor) {
     return String(valor ?? '')
@@ -104,6 +112,20 @@ function escapeHtml(valor) {
         .replace(/>/g, '&gt;')
         .replace(/"/g, '&quot;')
         .replace(/'/g, '&#39;');
+}
+
+function selectIva(selected, name) {
+    const valor = parseFloat(selected) || 0;
+    const opciones = [
+        [21, '21%'], [10.5, '10,5%'], [27, '27%'],
+        [5, '5%'], [2.5, '2,5%'], [0, '0%']
+    ];
+    let html = `<select name="${escapeHtml(name)}" class="form-select iva-select">`;
+    opciones.forEach(function (op) {
+        html += `<option value="${op[0]}" ${Math.abs(valor - op[0]) < 0.001 ? 'selected' : ''}>${op[1]}</option>`;
+    });
+    html += '</select>';
+    return html;
 }
 
 // Unidad de compra (si la MP se compra en otra unidad) y equivalencia con el stock.
@@ -144,6 +166,8 @@ function agregarLineaExistente(item) {
     const tipo = item.tipo || 'materia_prima';
     const tipoLabel = tipo === 'producto' ? 'Producto' : 'Materia Prima';
     const uniqueId = tipo + '-' + (item.materia_prima_id || item.producto_id);
+    const monedaExistente = String(item.moneda_codigo || item.moneda || 'ARS').toUpperCase();
+    const monedaDefault = monedaExistente === 'USD' ? 5 : (monedaExistente === 'EUR' ? 6 : 4);
 
     const tr = document.createElement('tr');
     tr.id = 'item-' + uniqueId;
@@ -161,11 +185,14 @@ function agregarLineaExistente(item) {
                 name="items[${itemCount}][precio_unitario]" value="${item.precio_unitario || ''}" required>
         </td>
         <td>
-            <select name="items[${itemCount}][moneda]" class="form-select">
-                <option value="4" ${(item.moneda || '$') === '$' ? 'selected' : ''}>$</option>
-                <option value="5" ${(item.moneda || '$') === 'USD' ? 'selected' : ''}>USD</option>
-                <option value="6" ${(item.moneda || '$') === '€' ? 'selected' : ''}>€</option>
+            <select name="items[${itemCount}][moneda]" class="form-select moneda-select" data-moneda-anterior="${monedaDefault}">
+                <option value="4" ${monedaDefault === 4 ? 'selected' : ''}>$</option>
+                <option value="5" ${monedaDefault === 5 ? 'selected' : ''}>USD</option>
+                <option value="6" ${monedaDefault === 6 ? 'selected' : ''}>€</option>
             </select>
+        </td>
+        <td>
+            ${selectIva(item.alicuota_iva ?? item.alicuota_iva_compra ?? 0, 'items[' + itemCount + '][alicuota_iva]')}
         </td>
         <td>
             <input type="hidden" name="items[${itemCount}][tipo]" value="${tipo}">
@@ -230,8 +257,11 @@ function mostrarResultados(items) {
             ? '<span class="badge bg-info">Producto</span>' 
             : '<span class="badge bg-warning">Materia Prima</span>';
         
+        const prov = item.proveedor_prioritario_nombre
+            ? `<small class="text-muted ms-2">Prov. prioritario: ${escapeHtml(item.proveedor_prioritario_nombre)}</small>`
+            : '';
         itemDiv.innerHTML = `
-            <span>${escapeHtml(item.nombre)}</span>
+            <span>${escapeHtml(item.nombre)}${prov}</span>
             ${tipoBadge}
         `;
 
@@ -246,6 +276,16 @@ function mostrarResultados(items) {
 function seleccionarItem(item) {
     itemSeleccionado = item;
     document.getElementById('buscador-item').value = item.nombre;
+
+    // Si el item tiene proveedor prioritario y todavia no se eligio uno,
+    // se preselecciona para agilizar la OC.
+    if (item.proveedor_prioritario_id) {
+        const selectProv = document.querySelector('select[name="proveedor_id"]');
+        if (selectProv && !selectProv.value) {
+            selectProv.value = String(item.proveedor_prioritario_id);
+        }
+    }
+
     cerrarResultados();
 }
 
@@ -270,8 +310,16 @@ function agregarLinea(item) {
     const esUnidadEntera = ['u', 'un', 'unidad', 'unidades'].includes(nombreMedida);
     const stepCantidad = esUnidadEntera ? '1' : '0.01';
     const minCantidad = esUnidadEntera ? '1' : '0.01';
-    const ultimoPrecio = parseFloat(item.ultimo_precio_compra ?? item.costo_compra ?? 0) || 0;
-    const monedaDefault = parseInt(item.ultimo_precio_moneda ?? 4, 10) || 4;
+    const precioCompra = parseFloat(item.precio_compra ?? item.costo_compra ?? item.ultimo_precio_compra ?? item.precio_actual ?? 0) || 0;
+    const monedaCompra = String(item.moneda_compra || item.moneda_venta_codigo || 'ARS').toUpperCase();
+    let monedaDefault = monedaCompra === 'USD' ? 5 : 4;
+    if (!item.precio_compra && item.ultimo_precio_moneda) {
+        monedaDefault = parseInt(item.ultimo_precio_moneda, 10) || monedaDefault;
+    }
+    const alicuotaDefault = parseFloat(item.alicuota_iva_compra ?? item.alicuota_iva ?? 0) || 0;
+    const provPrioritario = item.proveedor_prioritario_nombre
+        ? ` <span class="badge bg-secondary" title="Proveedor prioritario">${escapeHtml(item.proveedor_prioritario_nombre)}</span>`
+        : '';
 
     const tr = document.createElement('tr');
     tr.id = 'item-' + uniqueId;
@@ -279,21 +327,24 @@ function agregarLinea(item) {
     const unidad = datosUnidad(item);
     tr.innerHTML = `
         <td><span class="badge bg-${tipo === 'producto' ? 'info' : 'warning'}">${tipoLabel}</span></td>
-        <td>${escapeHtml(item.nombre)}</td>
+        <td>${escapeHtml(item.nombre)}${provPrioritario}</td>
         <td>${escapeHtml(unidad.unidad)}${unidad.detalle ? '<br><small class="text-muted">' + escapeHtml(unidad.detalle) + '</small>' : ''}</td>
         <td>
             <input type="number" step="${stepCantidad}" min="${minCantidad}" class="form-control cantidad-input" required>
         </td>
         <td>
             <input type="number" step="0.01" min="0" class="form-control precio-input"
-                   value="${ultimoPrecio > 0 ? ultimoPrecio : ''}" required>
+                   value="${precioCompra > 0 ? precioCompra : ''}" required>
         </td>
         <td>
-            <select class="form-select moneda-select">
+            <select class="form-select moneda-select" data-moneda-anterior="${monedaDefault}">
                 <option value="4" ${monedaDefault === 4 ? 'selected' : ''}>$</option>
                 <option value="5" ${monedaDefault === 5 ? 'selected' : ''}>USD</option>
-                <option value="3" ${monedaDefault === 3 ? 'selected' : ''}>€</option>
+                <option value="6" ${monedaDefault === 6 ? 'selected' : ''}>€</option>
             </select>
+        </td>
+        <td>
+            ${selectIva(alicuotaDefault, 'items[' + itemCount + '][alicuota_iva]')}
         </td>
         <td>
             <input type="hidden" name="items[${itemCount}][tipo]" value="${tipo}">
@@ -319,7 +370,7 @@ function agregarLinea(item) {
     function syncInputs() {
         if (cantidadHidden) cantidadHidden.value = cantidadInput ? cantidadInput.value : '';
         if (precioHidden) precioHidden.value = precioInput ? precioInput.value : '';
-        if (monedaHidden) monedaHidden.value = monedaSelect ? monedaSelect.value : '1';
+        if (monedaHidden) monedaHidden.value = monedaSelect ? monedaSelect.value : '4';
     }
 
     if (cantidadInput) cantidadInput.addEventListener('input', syncInputs);
@@ -347,6 +398,41 @@ document.getElementById('btn-agregar').addEventListener('click', function () {
 function eliminarLinea(uniqueId) {
     document.getElementById('item-' + uniqueId).remove();
 }
+
+// 💱 Al cambiar la moneda de una línea, convertir el precio unitario con la
+// cotización del dólar disponible en el formulario.
+document.getElementById('detalle').addEventListener('change', function (e) {
+    if (!e.target.classList || !e.target.classList.contains('moneda-select')) return;
+
+    const select = e.target;
+    const row = select.closest('tr');
+    if (!row) return;
+
+    const precioInput = row.querySelector('.precio-input')
+        || row.querySelector('input[name$="[precio_unitario]"]');
+    if (!precioInput) return;
+
+    const anterior = parseInt(select.dataset.monedaAnterior || '4', 10) || 4;
+    const nueva = parseInt(select.value || '4', 10) || 4;
+    if (anterior === nueva) return;
+
+    const quoteInput = document.getElementById('cotizacion_documento');
+    const cot = parseFloat(quoteInput ? quoteInput.value : COTIZACION_OC) || 1;
+    let precio = parseFloat(precioInput.value) || 0;
+
+    if (anterior === 4 && nueva === 5 && cot > 0) {
+        precio = precio / cot; // ARS -> USD
+    } else if (anterior === 5 && nueva === 4 && cot > 0) {
+        precio = precio * cot; // USD -> ARS
+    }
+
+    precioInput.value = precio ? precio.toFixed(2) : '';
+    select.dataset.monedaAnterior = nueva;
+
+    // Sincroniza los hidden de las filas nuevas.
+    precioInput.dispatchEvent(new Event('input', { bubbles: true }));
+    precioInput.dispatchEvent(new Event('change', { bubbles: true }));
+});
 
 // ❗ Validación antes de enviar
 document.querySelector('form').addEventListener('submit', function (e) {

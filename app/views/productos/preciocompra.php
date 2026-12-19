@@ -1,5 +1,5 @@
 <div class="d-flex justify-content-between mb-3">
-    <h3><i class="bi bi-tag"></i> Costos y Precios - <?= htmlspecialchars($producto['nombre']) ?></h3>
+    <h3><i class="bi bi-tag"></i> Costos y Precios - <?= e($producto['nombre']) ?></h3>
     <div>
         <a href="<?= BASE_URL ?>/productos" class="btn btn-secondary">
             <i class="bi bi-arrow-left"></i> Volver
@@ -15,33 +15,50 @@
                 <h5 class="mb-0"><i class="bi bi-pencil-square"></i> Ingresar Costos</h5>
             </div>
             <div class="card-body">
-                <form method="POST">
+                <div class="alert alert-light border small mb-3">
+                    <div>
+                        Moneda de venta del producto:
+                        <strong><?= e($calculo['moneda_venta'] ?? (strtoupper((string)($producto['moneda_venta_codigo'] ?? 'ARS')) === 'USD' ? 'USD' : 'ARS')) ?></strong>
+                    </div>
+                    <?php if (!empty($calculo['moneda_costo'])): ?>
+                    <div>
+                        Moneda del costo de compra:
+                        <strong><?= e($calculo['moneda_costo']) ?></strong>
+                        <?php if (!empty($calculo['conversion'])): ?>
+                            (se convierte con <?= fx($calculo['cotizacion']) ?>)
+                        <?php endif; ?>
+                    </div>
+                    <?php endif; ?>
+                </div>
+                <?php $mc = strtoupper((string)($calculo['moneda_costo'] ?? 'ARS')) === 'USD' ? 'USD' : 'ARS'; ?>
+                <form method="POST" action="<?= BASE_URL ?>/productos/preciocompra/<?= (int)$producto['id'] ?>">
                     <input type="hidden" name="csrf_token" value="<?= e($csrf) ?>">
+                    <input type="hidden" name="accion" value="guardar_costos">
 
                     <div class="mb-3">
                         <label class="form-label fw-bold">
-                            <i class="bi bi-cart"></i> Precio de Compra
+                            <i class="bi bi-cart"></i> Precio de Compra (<?= e($mc) ?>)
                         </label>
                         <div class="input-group">
-                            <span class="input-group-text">$</span>
+                            <span class="input-group-text"><?= e(moneda_simbolo($mc)) ?></span>
                             <input type="number" class="form-control" name="precio_compra"
-                                   value="<?= $costos['precio_compra'] ?? 0 ?>"
+                                   value="<?= e((string)($costos['precio_compra'] ?? 0)) ?>"
                                    step="0.01" min="0" required>
                         </div>
-                        <small class="text-muted">Precio unitario que paga al proveedor</small>
+                        <small class="text-muted">Precio unitario que paga al proveedor, en la moneda del costo</small>
                     </div>
 
                     <div class="mb-3">
                         <label class="form-label fw-bold">
-                            <i class="bi bi-building"></i> Costo Fijo
+                            <i class="bi bi-building"></i> Costo Fijo (<?= e($mc) ?>)
                         </label>
                         <div class="input-group">
-                            <span class="input-group-text">$</span>
+                            <span class="input-group-text"><?= e(moneda_simbolo($mc)) ?></span>
                             <input type="number" class="form-control" name="costo_fijo"
-                                   value="<?= $costos['costo_fijo'] ?? 0 ?>"
+                                   value="<?= e((string)($costos['costo_fijo'] ?? 0)) ?>"
                                    step="0.01" min="0">
                         </div>
-                        <small class="text-muted">Transporte, almacenaje, etc. (monto fijo por unidad)</small>
+                        <small class="text-muted">Transporte, almacenaje, etc. en la moneda del costo (monto fijo por unidad)</small>
                     </div>
 
                     <div class="mb-3">
@@ -50,7 +67,7 @@
                         </label>
                         <div class="input-group">
                             <input type="number" class="form-control" name="costo_variable_pct"
-                                   value="<?= $costos['costo_variable_pct'] ?? 0 ?>"
+                                   value="<?= e((string)($costos['costo_variable_pct'] ?? 0)) ?>"
                                    step="0.01" min="0" max="100">
                             <span class="input-group-text">%</span>
                         </div>
@@ -63,7 +80,7 @@
                         </label>
                         <div class="input-group">
                             <input type="number" class="form-control" name="margen_ganancia_pct"
-                                   value="<?= $costos['margen_ganancia_pct'] ?? 0 ?>"
+                                   value="<?= e((string)($costos['margen_ganancia_pct'] ?? 0)) ?>"
                                    step="0.01" min="0" max="500">
                             <span class="input-group-text">%</span>
                         </div>
@@ -84,17 +101,42 @@
     <!-- Panel derecho: Desglose visual del precio -->
     <div class="col-lg-7">
         <?php if ($calculo): ?>
+        <?php
+        $mv = $calculo['moneda_venta'];
+        $mc = $calculo['moneda_costo'];
+        $hayConversion = !empty($calculo['conversion']);
+        ?>
+        <?php if ($hayConversion): ?>
+        <div class="alert alert-info">
+            <i class="bi bi-currency-exchange"></i>
+            Costo en <strong><?= e($mc) ?></strong> convertido a <strong><?= e($mv) ?></strong>
+            con <?= fx($calculo['cotizacion']) ?>.
+            Costo total original: <?= money($calculo['costo_total_nativo'], $mc) ?>.
+        </div>
+        <?php endif; ?>
         <!-- Resumen del precio final -->
         <div class="card mb-4 border-success">
             <div class="card-body text-center">
-                <h6 class="text-muted mb-1">Precio de Venta Sugerido</h6>
+                <h6 class="text-muted mb-1">Precio de Venta Sugerido (<?= e($mv) ?>)</h6>
                 <h1 class="text-success mb-0">
-                    $ <?= number_format($calculo['precio_sugerido'], 2, ',', '.') ?>
+                    <?= money($calculo['precio_sugerido'], $mv) ?>
                 </h1>
                 <?php if ($calculo['precio_venta_actual'] > 0): ?>
-                <small class="text-muted">
-                    Precio actual: $ <?= number_format($calculo['precio_venta_actual'], 2, ',', '.') ?>
+                <small class="text-muted d-block">
+                    Precio actual: <?= money($calculo['precio_venta_actual'], $mv) ?>
                 </small>
+                <?php else: ?>
+                <small class="text-muted d-block">El producto todavía no tiene precio de venta cargado.</small>
+                <?php endif; ?>
+                <?php if ($calculo['precio_sugerido'] > 0): ?>
+                <form method="POST" action="<?= BASE_URL ?>/productos/preciocompra/<?= (int)$producto['id'] ?>"
+                      class="mt-3" onsubmit="return confirm('¿Aplicar este precio al producto?')">
+                    <input type="hidden" name="csrf_token" value="<?= e($csrf) ?>">
+                    <input type="hidden" name="accion" value="aplicar_precio">
+                    <button type="submit" class="btn btn-success btn-lg">
+                        <i class="bi bi-check2-circle"></i> Aplicar precio al producto
+                    </button>
+                </form>
                 <?php endif; ?>
             </div>
         </div>
@@ -114,8 +156,13 @@
                         <div class="fw-bold text-primary">Precio de Compra</div>
                         <small class="text-muted">Lo que paga al proveedor</small>
                     </div>
-                    <div class="fs-4 fw-bold text-primary">
-                        $ <?= number_format($calculo['precio_compra'], 2, ',', '.') ?>
+                    <div class="text-end">
+                        <div class="fs-4 fw-bold text-primary">
+                            <?= money($calculo['precio_compra_nativo'], $mc) ?>
+                        </div>
+                        <?php if ($hayConversion): ?>
+                        <small class="text-muted d-block">≈ <?= money($calculo['precio_compra'], $mv) ?></small>
+                        <?php endif; ?>
                     </div>
                 </div>
 
@@ -127,10 +174,15 @@
                     </div>
                     <div class="flex-grow-1">
                         <div class="fw-bold text-warning">Costo Variable</div>
-                        <small class="text-muted"><?= number_format($costos['costo_variable_pct'], 1) ?>% sobre precio de compra</small>
+                        <small class="text-muted"><?= number_format((float)($calculo['costo_variable_pct'] ?? 0), 1) ?>% sobre precio de compra</small>
                     </div>
-                    <div class="fs-4 fw-bold text-warning">
-                        + $ <?= number_format($calculo['costo_variable'], 2, ',', '.') ?>
+                    <div class="text-end">
+                        <div class="fs-4 fw-bold text-warning">
+                            + <?= money($calculo['costo_variable_nativo'], $mc) ?>
+                        </div>
+                        <?php if ($hayConversion): ?>
+                        <small class="text-muted d-block">≈ <?= money($calculo['costo_variable'], $mv) ?></small>
+                        <?php endif; ?>
                     </div>
                 </div>
                 <?php endif; ?>
@@ -145,8 +197,13 @@
                         <div class="fw-bold text-danger">Costo Fijo</div>
                         <small class="text-muted">Transporte, almacenaje, etc.</small>
                     </div>
-                    <div class="fs-4 fw-bold text-danger">
-                        + $ <?= number_format($calculo['costo_fijo'], 2, ',', '.') ?>
+                    <div class="text-end">
+                        <div class="fs-4 fw-bold text-danger">
+                            + <?= money($calculo['costo_fijo_nativo'], $mc) ?>
+                        </div>
+                        <?php if ($hayConversion): ?>
+                        <small class="text-muted d-block">≈ <?= money($calculo['costo_fijo'], $mv) ?></small>
+                        <?php endif; ?>
                     </div>
                 </div>
                 <?php endif; ?>
@@ -163,8 +220,13 @@
                         <div class="fw-bold text-info">Costo Total (inversion)</div>
                         <small class="text-muted">Compra + Costos</small>
                     </div>
-                    <div class="fs-4 fw-bold text-info">
-                        $ <?= number_format($calculo['costo_total'], 2, ',', '.') ?>
+                    <div class="text-end">
+                        <div class="fs-4 fw-bold text-info">
+                            <?= money($calculo['costo_total_nativo'], $mc) ?>
+                        </div>
+                        <?php if ($hayConversion): ?>
+                        <small class="text-muted d-block">≈ <?= money($calculo['costo_total'], $mv) ?></small>
+                        <?php endif; ?>
                     </div>
                 </div>
 
@@ -179,7 +241,7 @@
                         <small class="text-muted"><?= number_format($calculo['margen_ganancia_pct'], 1) ?>% sobre costo total</small>
                     </div>
                     <div class="fs-4 fw-bold text-success">
-                        + $ <?= number_format($calculo['ganancia_neta'], 2, ',', '.') ?>
+                        + <?= money($calculo['ganancia_neta'], $mv) ?>
                     </div>
                 </div>
                 <?php endif; ?>
@@ -196,7 +258,7 @@
                         </small>
                     </div>
                     <div class="fs-3 fw-bold text-success">
-                        $ <?= number_format($calculo['precio_sugerido'], 2, ',', '.') ?>
+                        <?= money($calculo['precio_sugerido'], $mv) ?>
                     </div>
                 </div>
             </div>
@@ -217,23 +279,23 @@
                 ?>
                 <div class="progress mb-3" style="height: 40px;">
                     <div class="progress-bar bg-primary" style="width: <?= e($pctCompra) ?>%"
-                         title="Compra: $<?= number_format($calculo['precio_compra'], 2) ?>">
+                         title="Compra (<?= e($mc) ?>): <?= e(money($calculo['precio_compra_nativo'], $mc)) ?><?= $hayConversion ? ' / ' . e(money($calculo['precio_compra'], $mv)) : '' ?>">
                         Compra
                     </div>
                     <?php if ($calculo['costo_variable'] > 0): ?>
                     <div class="progress-bar bg-warning" style="width: <?= e($pctCostoVar) ?>%"
-                         title="Costo Variable: $<?= number_format($calculo['costo_variable'], 2) ?>">
+                         title="Costo Variable (<?= e($mc) ?>): <?= e(money($calculo['costo_variable_nativo'], $mc)) ?><?= $hayConversion ? ' / ' . e(money($calculo['costo_variable'], $mv)) : '' ?>">
                         Var
                     </div>
                     <?php endif; ?>
                     <?php if ($calculo['costo_fijo'] > 0): ?>
                     <div class="progress-bar bg-danger" style="width: <?= e($pctCostoFijo) ?>%"
-                         title="Costo Fijo: $<?= number_format($calculo['costo_fijo'], 2) ?>">
+                         title="Costo Fijo (<?= e($mc) ?>): <?= e(money($calculo['costo_fijo_nativo'], $mc)) ?><?= $hayConversion ? ' / ' . e(money($calculo['costo_fijo'], $mv)) : '' ?>">
                         Fijo
                     </div>
                     <?php endif; ?>
                     <div class="progress-bar bg-success" style="width: <?= e($pctGanancia) ?>%"
-                         title="Ganancia: $<?= number_format($calculo['ganancia_neta'], 2) ?>">
+                         title="Ganancia (<?= e($mv) ?>): <?= e(money($calculo['ganancia_neta'], $mv)) ?>">
                         Ganancia
                     </div>
                 </div>
@@ -243,7 +305,10 @@
                     <div class="col">
                         <small>
                             <span class="badge bg-primary">&nbsp;</span> Compra
-                            <strong>$<?= number_format($calculo['precio_compra'], 2) ?></strong>
+                            <strong><?= money($calculo['precio_compra_nativo'], $mc) ?></strong>
+                            <?php if ($hayConversion): ?>
+                                <span class="text-muted d-block">≈ <?= money($calculo['precio_compra'], $mv) ?></span>
+                            <?php endif; ?>
                             (<?= number_format($pctCompra, 1) ?>%)
                         </small>
                     </div>
@@ -251,7 +316,10 @@
                     <div class="col">
                         <small>
                             <span class="badge bg-warning">&nbsp;</span> Variable
-                            <strong>$<?= number_format($calculo['costo_variable'], 2) ?></strong>
+                            <strong><?= money($calculo['costo_variable_nativo'], $mc) ?></strong>
+                            <?php if ($hayConversion): ?>
+                                <span class="text-muted d-block">≈ <?= money($calculo['costo_variable'], $mv) ?></span>
+                            <?php endif; ?>
                             (<?= number_format($pctCostoVar, 1) ?>%)
                         </small>
                     </div>
@@ -260,7 +328,10 @@
                     <div class="col">
                         <small>
                             <span class="badge bg-danger">&nbsp;</span> Fijo
-                            <strong>$<?= number_format($calculo['costo_fijo'], 2) ?></strong>
+                            <strong><?= money($calculo['costo_fijo_nativo'], $mc) ?></strong>
+                            <?php if ($hayConversion): ?>
+                                <span class="text-muted d-block">≈ <?= money($calculo['costo_fijo'], $mv) ?></span>
+                            <?php endif; ?>
                             (<?= number_format($pctCostoFijo, 1) ?>%)
                         </small>
                     </div>
@@ -268,7 +339,7 @@
                     <div class="col">
                         <small>
                             <span class="badge bg-success">&nbsp;</span> Ganancia
-                            <strong>$<?= number_format($calculo['ganancia_neta'], 2) ?></strong>
+                            <strong><?= money($calculo['ganancia_neta'], $mv) ?></strong>
                             (<?= number_format($pctGanancia, 1) ?>%)
                         </small>
                     </div>

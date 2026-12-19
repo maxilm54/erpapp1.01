@@ -15,7 +15,7 @@ if (!isset($soloRecetaLibre)) {
         && !empty($npProduccion['evaluacion']['elegible']);
 }
 ?>
-<h1>Nota de Pedido #<?= (int)$np['id'] ?></h1>
+<h1>Nota de Pedido <?= e($np['numero_comprobante'] ?? numero_comprobante('NOTA_PEDIDO', (int)$np['id'])) ?></h1>
 
 <p><strong>Cliente:</strong> <?= e($np['razon_social']) ?></p>
 <p>
@@ -80,16 +80,33 @@ if (!isset($soloRecetaLibre)) {
                 <th>Producto</th>
                 <th>Cantidad</th>
                 <th>Precio</th>
+                <th>Moneda</th>
                 <th>Subtotal</th>
                 <th>Acciones</th>
             </tr>
         </thead>
         <tbody>
-            <?php 
-            $total = 0;
-            foreach ($np['detalle'] as $d): 
-                $sub = $d['cantidad'] * $d['precio'];
-                $total += $sub;
+            <?php
+            $totalArs = 0;
+            $totalUsd = 0;
+            $cotDoc = (float)($np['cotizacion'] ?? 1);
+            if ($cotDoc <= 0) { $cotDoc = 1; }
+            require_once BASE_PATH . '/app/helpers/FiscalVenta.php';
+            $fiscalTributosNp = FiscalVenta::tributosDeDocumento('NOTA_PEDIDO', (int)($np['id'] ?? 0));
+            $resumenMonedas = Totalizador::resumenPorMoneda($np['detalle'] ?? [], $fiscalTributosNp);
+            foreach ($np['detalle'] as $d):
+                $mon = strtoupper((string)($d['moneda_codigo'] ?? 'ARS'));
+                $cot = (float)($d['cotizacion'] ?? $cotDoc);
+                if ($cot <= 0) { $cot = $cotDoc; }
+                $sub = (float)$d['cantidad'] * (float)$d['precio'];
+                $subArs = (float)($d['importe_ars'] ?? 0);
+                $subUsd = (float)($d['importe_usd'] ?? 0);
+                if ($subArs == 0.0 && $subUsd == 0.0 && $sub != 0.0) {
+                    if ($mon === 'USD') { $subUsd = $sub; $subArs = $sub * $cot; }
+                    else { $subArs = $sub; $subUsd = $cot > 0 ? $sub / $cot : 0; }
+                }
+                $totalArs += $subArs;
+                $totalUsd += $subUsd;
             ?>
             <tr>
                 <td>
@@ -101,8 +118,9 @@ if (!isset($soloRecetaLibre)) {
                     <?php endif; ?>
                 </td>
                 <td><?= number_format($d['cantidad'], 3) ?></td>
-                <td><?= number_format($d['precio'], 2) ?></td>
-                <td><?= number_format($sub, 2) ?></td>
+                <td><?= money($d['precio'], $mon) ?></td>
+                <td><span class="badge <?= $mon === 'USD' ? 'bg-success' : 'bg-secondary' ?>"><?= e($mon) ?></span></td>
+                <td><?= money($sub, $mon) ?></td>
                 <td>
                     <?php if (!empty($d['materia_prima_id'])): ?>
                         <span class="text-muted small">Materia prima</span>
@@ -151,13 +169,30 @@ if (!isset($soloRecetaLibre)) {
             <?php endforeach ?>
         </tbody>
         <tfoot>
+            <?php
+            $mostrarArs = !empty($resumenMonedas['ARS']['presente']);
+            $mostrarUsd = !empty($resumenMonedas['USD']['presente']);
+            if (!$mostrarArs && !$mostrarUsd) { $mostrarArs = true; }
+            ?>
+            <?php if ($mostrarArs): ?>
+                <tr><th colspan="5" class="text-end">Subtotal ARS</th><th><?= money($resumenMonedas['ARS']['subtotal'] ?? 0, 'ARS') ?></th></tr>
+                <tr><th colspan="5" class="text-end">IVA ARS</th><th><?= money($resumenMonedas['ARS']['iva'] ?? 0, 'ARS') ?></th></tr>
+                <tr><th colspan="5" class="text-end">Total ARS</th><th><?= money($resumenMonedas['ARS']['total'] ?? 0, 'ARS') ?></th></tr>
+            <?php endif; ?>
+            <?php if ($mostrarUsd): ?>
+                <tr><th colspan="5" class="text-end">Subtotal USD</th><th><?= money($resumenMonedas['USD']['subtotal'] ?? 0, 'USD') ?></th></tr>
+                <tr><th colspan="5" class="text-end">IVA USD</th><th><?= money($resumenMonedas['USD']['iva'] ?? 0, 'USD') ?></th></tr>
+                <tr><th colspan="5" class="text-end">Total USD</th><th><?= money($resumenMonedas['USD']['total'] ?? 0, 'USD') ?></th></tr>
+            <?php endif; ?>
             <tr>
-                <th colspan="4" class="text-end">Total</th>
-                <th>$<?= number_format($total, 2) ?></th>
+                <th colspan="5" class="text-end">Cotizacion aplicada</th>
+                <th><?= fx($cotDoc) ?></th>
             </tr>
         </tfoot>
     </table>
 </div>
+
+<?php $fiscalResumenModulo = 'NOTA_PEDIDO'; $fiscalResumenDocId = (int)($np['id'] ?? 0); require BASE_PATH . '/app/views/fiscal/tributos_detalle.php'; ?>
 
 <?php if (!empty($usarRecetasLibres) && !empty($recetasLibres)): ?>
     <?php foreach ($np['detalle'] as $lineaNp): ?>

@@ -75,11 +75,12 @@
                 </div>
             </td>
             <td class="hdr-centro">
-                <div class="remito-badge">R</div>
+                <?php $letraRemito = $remito['letra'] ?? 'R'; ?>
+<div class="remito-badge"><?= e($letraRemito) ?></div>
                 <div class="remito-titulo">REMITO</div>
             </td>
             <td class="hdr-der">
-                <div class="remito-numero">N° <?= (int)$remito['numero'] ?></div>
+                <div class="remito-numero">N° <?= e(numero_comprobante('REMITO', (int)$remito['numero'])) ?></div>
                 <div class="remito-fecha">Fecha: <?= date('d/m/Y', strtotime($remito['created_at'])) ?></div>
             </td>
         </tr>
@@ -120,13 +121,25 @@
 <!-- DETALLE DE PRODUCTOS -->
 <div class="seccion-titulo">Detalle de Mercadería Remitida</div>
 <?php
-    $totalGeneral = 0;
+    $cotDoc = (float)($remito['cotizacion'] ?? 1);
+    if ($cotDoc <= 0) { $cotDoc = 1; }
+    $lineasResumen = [];
     foreach ($remito['detalle'] as $d) {
-        $precio = (float)($d['precio_unitario'] ?? $d['precioremitado'] ?? 0);
-        $cant = (float)$d['cantidad'];
-        $subtotal = $precio * $cant;
-        $totalGeneral += $subtotal;
+        $lineasResumen[] = [
+            'cantidad' => $d['cantidad'] ?? 0,
+            'precio' => $d['precio_unitario'] ?? $d['precioremitado'] ?? 0,
+            'moneda_codigo' => $d['moneda_codigo'] ?? 'ARS',
+            'alicuota_iva' => $d['alicuota_iva'] ?? 0,
+            'tratamiento_iva' => $d['tratamiento_iva'] ?? null,
+            'descuento_pct' => 0,
+        ];
     }
+    require_once BASE_PATH . '/app/helpers/FiscalVenta.php';
+    $fiscalTributosPdf = FiscalVenta::tributosDeDocumento('REMITO_SALIDA', (int)($remito['NumRem'] ?? 0));
+    $resumenMonedas = Totalizador::resumenPorMoneda($lineasResumen, $fiscalTributosPdf);
+    $mostrarArs = !empty($resumenMonedas['ARS']['presente']);
+    $mostrarUsd = !empty($resumenMonedas['USD']['presente']);
+    if (!$mostrarArs && !$mostrarUsd) { $mostrarArs = true; }
 ?>
 <table class="productos-tabla">
     <thead>
@@ -135,11 +148,15 @@
             <th>Concepto</th>
             <th class="col-cant">Cantidad</th>
             <th class="col-prec">P. Unitario</th>
+            <th>Moneda</th>
             <th class="col-sub">Subtotal</th>
         </tr>
     </thead>
     <tbody>
         <?php $i = 1; foreach ($remito['detalle'] as $d):
+            $mon = strtoupper((string)($d['moneda_codigo'] ?? 'ARS'));
+            $cot = (float)($d['cotizacion'] ?? $cotDoc);
+            if ($cot <= 0) { $cot = $cotDoc; }
             $precio = (float)($d['precio_unitario'] ?? $d['precioremitado'] ?? 0);
             $cant = (float)$d['cantidad'];
             $sub = $precio * $cant;
@@ -149,16 +166,30 @@
             <td class="num"><?= $i++ ?></td>
             <td><?= htmlspecialchars($nombre) ?></td>
             <td class="num-col"><?= number_format($cant, 2, ',', '.') ?></td>
-            <td class="num-col">$ <?= number_format($precio, 2, ',', '.') ?></td>
-            <td class="num-col">$ <?= number_format($sub, 2, ',', '.') ?></td>
+            <td class="num-col"><?= money($precio, $mon) ?></td>
+            <td><?= e($mon) ?></td>
+            <td class="num-col"><?= money($sub, $mon) ?></td>
         </tr>
         <?php endforeach ?>
-        <tr class="total-row">
-            <td colspan="4" style="text-align:right; padding-right:10px;">TOTAL:</td>
-            <td class="num-col">$ <?= number_format($totalGeneral, 2, ',', '.') ?></td>
+        <?php if ($mostrarArs): ?>
+            <tr><td colspan="5" style="text-align:right; padding-right:10px;">SUBTOTAL ARS:</td><td class="num-col"><?= money($resumenMonedas['ARS']['subtotal'] ?? 0, 'ARS') ?></td></tr>
+            <tr><td colspan="5" style="text-align:right; padding-right:10px;">IVA ARS:</td><td class="num-col"><?= money($resumenMonedas['ARS']['iva'] ?? 0, 'ARS') ?></td></tr>
+            <tr class="total-row"><td colspan="5" style="text-align:right; padding-right:10px;">TOTAL ARS:</td><td class="num-col"><?= money($resumenMonedas['ARS']['total'] ?? 0, 'ARS') ?></td></tr>
+        <?php endif; ?>
+        <?php if ($mostrarUsd): ?>
+            <tr><td colspan="5" style="text-align:right; padding-right:10px;">SUBTOTAL USD:</td><td class="num-col"><?= money($resumenMonedas['USD']['subtotal'] ?? 0, 'USD') ?></td></tr>
+            <tr><td colspan="5" style="text-align:right; padding-right:10px;">IVA USD:</td><td class="num-col"><?= money($resumenMonedas['USD']['iva'] ?? 0, 'USD') ?></td></tr>
+            <tr class="total-row"><td colspan="5" style="text-align:right; padding-right:10px;">TOTAL USD:</td><td class="num-col"><?= money($resumenMonedas['USD']['total'] ?? 0, 'USD') ?></td></tr>
+        <?php endif; ?>
+        <tr>
+            <td colspan="6" style="text-align:right; padding-right:10px; font-size:8px; color:#555;">
+                Cotizacion aplicada: <?= fx($cotDoc) ?> ARS por 1 USD
+            </td>
         </tr>
     </tbody>
 </table>
+
+<?php require BASE_PATH . '/app/views/pdf/tributos_detalle.php'; ?>
 
 <!-- INFORMACION ADICIONAL (campos personalizados) -->
 <?php if (!empty($remito['campos_personalizados'])): ?>

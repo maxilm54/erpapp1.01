@@ -27,7 +27,7 @@
                     : ($n['estado'] === 'ANULADA' ? 'danger' : 'secondary');
             ?>
             <tr>
-                <td><?= (int)$n['id'] ?></td>
+                <td><?= e($n['numero_comprobante'] ?? numero_comprobante('NOTA_PEDIDO', (int)$n['id'])) ?></td>
                 <td><?= htmlspecialchars($n['razon_social']) ?></td>
                 <td>
                     <span class="badge bg-<?= e($badgeEstado) ?>"><?= htmlspecialchars($n['estado']) ?></span>

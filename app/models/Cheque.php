@@ -155,12 +155,20 @@ class Cheque extends Model
             throw new Exception('El monto del cheque debe ser mayor a cero.');
         }
 
+        $moneda = strtoupper((string)($data['moneda_codigo'] ?? 'ARS')) === 'USD' ? 'USD' : 'ARS';
+        $cotizacion = (float)($data['cotizacion'] ?? 1);
+        if ($cotizacion <= 0) { $cotizacion = 1; }
+        $monto = (float)$data['monto'];
+        $montoArs = isset($data['monto_ars']) ? (float)$data['monto_ars'] : ($moneda === 'USD' ? $monto * $cotizacion : $monto);
+        $montoUsd = isset($data['monto_usd']) ? (float)$data['monto_usd'] : ($moneda === 'USD' ? $monto : $monto / $cotizacion);
+
         $stmt = $this->db->prepare("
             INSERT INTO cheques
                 (pago_id, cliente_id, cliente_nombre, tipo, numero, banco, sucursal,
                  titular, cuit, fecha_emision, fecha_vencimiento, monto, estado,
-                 observaciones, caja_banco_id, usuario_id)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'EN_CARTERA', ?, ?, ?)
+                 observaciones, caja_banco_id, usuario_id,
+                 moneda_codigo, cotizacion, cotizacion_id, monto_ars, monto_usd)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'EN_CARTERA', ?, ?, ?, ?, ?, ?, ?, ?)
         ");
 
         $stmt->execute([
@@ -175,10 +183,15 @@ class Cheque extends Model
             !empty($data['cuit']) ? trim((string)$data['cuit']) : null,
             !empty($data['fecha_emision']) ? $data['fecha_emision'] : null,
             $fechaVencimiento,
-            (float)$data['monto'],
+            $monto,
             !empty($data['observaciones']) ? trim((string)$data['observaciones']) : null,
             !empty($data['caja_banco_id']) ? (int)$data['caja_banco_id'] : null,
             (int)$data['usuario_id'],
+            $moneda,
+            $cotizacion,
+            $data['cotizacion_id'] ?? null,
+            $montoArs,
+            $montoUsd,
         ]);
 
         $chequeId = (int)$this->db->lastInsertId();
@@ -186,7 +199,7 @@ class Cheque extends Model
         // El cheque entra como activo en cartera, no como caja/banco.
         $asientoId = $this->asientoAuto->chequeEnCartera(
             (int)$data['cliente_id'],
-            (float)$data['monto'],
+            $montoArs,
             $chequeId,
             (int)$data['usuario_id'],
             !empty($data['cliente_nombre']) ? (string)$data['cliente_nombre'] : null
@@ -208,7 +221,7 @@ class Cheque extends Model
                    pv.razon_social AS proveedor_nombre,
                    DATEDIFF(ch.fecha_vencimiento, CURDATE()) AS dias_restantes
             FROM cheques ch
-            LEFT JOIN cajas_bancos cb ON cb.id = ch.caja_banco_id
+            LEFT JOIN tesoreria_cuentas cb ON cb.id = ch.caja_banco_id
             LEFT JOIN proveedores pv ON pv.id = ch.proveedor_id
             WHERE ch.pago_id = ?
             LIMIT 1
@@ -236,7 +249,7 @@ class Cheque extends Model
                    DATEDIFF(ch.fecha_vencimiento, CURDATE()) AS dias_restantes
             FROM cheques ch
             LEFT JOIN clientes c ON c.id = ch.cliente_id
-            LEFT JOIN cajas_bancos cb ON cb.id = ch.caja_banco_id
+            LEFT JOIN tesoreria_cuentas cb ON cb.id = ch.caja_banco_id
             LEFT JOIN proveedores pv ON pv.id = ch.proveedor_id
             LEFT JOIN pagos p ON p.id = ch.pago_id
             WHERE ch.id = ?
@@ -308,7 +321,7 @@ class Cheque extends Model
                    DATEDIFF(ch.fecha_vencimiento, CURDATE()) AS dias_restantes
             FROM cheques ch
             LEFT JOIN clientes c ON c.id = ch.cliente_id
-            LEFT JOIN cajas_bancos cb ON cb.id = ch.caja_banco_id
+            LEFT JOIN tesoreria_cuentas cb ON cb.id = ch.caja_banco_id
             LEFT JOIN proveedores pv ON pv.id = ch.proveedor_id
         ";
         if ($where) {
@@ -546,6 +559,8 @@ class Cheque extends Model
             'tipo'            => 'ENDOSO',
             'descripcion'     => $descripcion,
             'monto'           => (float)$cheque['monto'],
+            'moneda_codigo'   => (string)($cheque['moneda_codigo'] ?? 'ARS'),
+            'cotizacion'      => (float)($cheque['cotizacion'] ?? 1),
             'fecha'           => $fecha . ' 00:00:00',
             'proveedor_id'    => $proveedorId,
             'referencia_id'   => $id,
@@ -590,7 +605,10 @@ class Cheque extends Model
             $id,
             $usuarioId,
             "Cheque rechazado {$cheque['banco']} Nº {$cheque['numero']}",
-            !empty($cheque['cliente_nombre']) ? (string)$cheque['cliente_nombre'] : null
+            !empty($cheque['cliente_nombre']) ? (string)$cheque['cliente_nombre'] : null,
+            (string)($cheque['moneda_codigo'] ?? 'ARS'),
+            (float)($cheque['cotizacion'] ?? 1),
+            (float)($cheque['monto_usd'] ?? 0)
         );
 
         $this->setEstado($id, 'RECHAZADO');
@@ -611,7 +629,10 @@ class Cheque extends Model
             $id,
             $usuarioId,
             "Reversión rechazo cheque {$cheque['banco']} Nº {$cheque['numero']}",
-            !empty($cheque['cliente_nombre']) ? (string)$cheque['cliente_nombre'] : null
+            !empty($cheque['cliente_nombre']) ? (string)$cheque['cliente_nombre'] : null,
+            (string)($cheque['moneda_codigo'] ?? 'ARS'),
+            (float)($cheque['cotizacion'] ?? 1),
+            (float)($cheque['monto_usd'] ?? 0)
         );
 
         $asientoId = $this->asientoAuto->chequeEnCartera(
@@ -664,6 +685,7 @@ class Cheque extends Model
                 'referencia_tipo'     => 'REVERSO_COBRO',
                 'referencia_id'       => $id,
                 'usuario_id'          => $usuarioId,
+                'cotizacion'          => (float)($cheque['cotizacion'] ?? 1),
             ]);
         }
 

@@ -70,3 +70,34 @@ function validateStringLength(string $value, int $min, int $max, string $fieldNa
     }
     return null;
 }
+
+/**
+ * Formatea un numero de comprobante con el formato unico del sistema:
+ * prefijo + punto de venta (5) + "-" + numero (8), por ejemplo
+ * R-00001-00000023. Si se pasan punto de venta y prefijo se usan esos;
+ * si no, se leen del numerador configurado para el tipo.
+ */
+function numero_comprobante(string $tipo, int $numero, ?int $puntoVenta = null, ?string $prefijo = null): string {
+    static $config = [];
+
+    if (!class_exists('Numerador')) {
+        require_once BASE_PATH . '/app/models/Numerador.php';
+    }
+
+    $tipo = strtoupper(trim($tipo));
+    if ($puntoVenta === null || $prefijo === null) {
+        if (!array_key_exists($tipo, $config)) {
+            try {
+                $row = (new Numerador())->findByTipo($tipo);
+                $config[$tipo] = $row ?: [];
+            } catch (Throwable $e) {
+                $config[$tipo] = [];
+            }
+        }
+        $row = $config[$tipo];
+        $puntoVenta = $puntoVenta ?? (int)($row['punto_venta'] ?? 0);
+        $prefijo = $prefijo ?? (string)($row['prefijo'] ?? '');
+    }
+
+    return Numerador::formatearNumero($numero, (int)$puntoVenta, (string)$prefijo);
+}

@@ -18,7 +18,7 @@ $metodos = [
 ];
 ?>
 
-<h3><i class="bi bi-arrow-return-left"></i> Devolución #<?= (int)$devolucion['numero'] ?></h3>
+<h3><i class="bi bi-arrow-return-left"></i> Devolución <?= e(numero_comprobante('DEVOLUCION', (int)$devolucion['numero'])) ?></h3>
 
 <div class="mb-3">
     <?php
@@ -79,7 +79,7 @@ $metodos = [
                 <table class="table table-sm table-borderless mb-0">
                     <tr>
                         <td class="text-muted" style="width:130px"><strong>Número:</strong></td>
-                        <td>DEV-<?= str_pad((string)(int)$devolucion['numero'], 6, '0', STR_PAD_LEFT) ?></td>
+                        <td><?= e(numero_comprobante('DEVOLUCION', (int)$devolucion['numero'])) ?></td>
                     </tr>
                     <tr>
                         <td class="text-muted"><strong>Fecha:</strong></td>

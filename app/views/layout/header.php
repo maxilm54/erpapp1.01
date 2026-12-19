@@ -53,6 +53,15 @@
 <ul class="navbar-nav">
 <?php if (Auth::check()): ?>
 <?php if (Auth::hasTenant()): ?>
+<?php if (Access::puede('cotizaciones.ver')): ?>
+<!-- Cotizacion del dolar (MonedAPI) -->
+<li class="nav-item d-none d-lg-block">
+    <a class="nav-link" href="<?= BASE_URL ?>/cotizaciones" id="cotizacionHeader" title="Cotizacion del dolar">
+        <i class="bi bi-currency-dollar"></i>
+        <span id="cotizacionHeaderValor" class="small">USD ...</span>
+    </a>
+</li>
+<?php endif; ?>
 <!-- Campana de notificaciones (badge + centro en Mi Perfil) -->
 <li class="nav-item">
     <a class="nav-link position-relative" href="<?= BASE_URL ?>/perfil#notificaciones"
@@ -89,5 +98,27 @@
 </div>
 </div>
 </nav>
+
+<?php if (Auth::check() && Auth::hasTenant() && Access::puede('cotizaciones.ver')): ?>
+<script>
+(function () {
+    const el = document.getElementById('cotizacionHeaderValor');
+    if (!el) return;
+    fetch(<?= json_encode(BASE_URL . '/cotizaciones/actual', JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>, {
+        headers: { 'Accept': 'application/json' },
+        credentials: 'same-origin'
+    })
+        .then(function (r) { return r.json(); })
+        .then(function (d) {
+            if (!d || !d.ok) return;
+            const nombre = d.fuente === 'BLUE' ? 'Blue' : (d.fuente === 'OFICIAL' ? 'Oficial' : d.fuente);
+            el.textContent = 'USD ' + nombre + ' $' + d.valor_txt;
+            el.title = 'Cotizacion ' + nombre + ' ' + (d.lado || '') + ' - ' + (d.fecha || '') + ' ' + (d.hora || '');
+        })
+        .catch(function () { /* la cotizacion no bloquea la navegacion */ });
+})();
+</script>
+<?php endif; ?>
+
 <div class="container-fluid">
 <div class="page-container">

@@ -1,5 +1,6 @@
 <?php
 require_once BASE_PATH . '/app/core/Model.php';
+require_once BASE_PATH . '/app/helpers/DocumentoBimonetario.php';
 
 class Gasto extends Model{
 
@@ -75,10 +76,71 @@ class Gasto extends Model{
         return $result ?: null;
     }
 
+    /**
+     * Calcula los importes duales del gasto a partir de la moneda original.
+     */
+    private function montosBimonetarios(array $data): array
+    {
+        $cot = DocumentoBimonetario::cotizacion($data['cotizacion'] ?? null);
+        $cotRef = (float)$cot['valor'];
+        if ($cotRef <= 0) { $cotRef = 1; }
+        $moneda = DocumentoBimonetario::moneda((string)($data['moneda_codigo'] ?? 'ARS'));
+
+        $total = (float)($data['monto_total'] ?? 0);
+        $base = (float)($data['monto_base'] ?? 0);
+        $impuesto = (float)($data['monto_impuesto'] ?? 0);
+
+        $conv = static function (float $monto) use ($moneda, $cotRef): array {
+            return $moneda === 'USD'
+                ? ['ars' => round($monto * $cotRef, 2), 'usd' => round($monto, 2)]
+                : ['ars' => round($monto, 2), 'usd' => round($monto / $cotRef, 2)];
+        };
+
+        $t = $conv($total);
+        $b = $conv($base);
+        $i = $conv($impuesto);
+
+        $letra = strtoupper(trim((string)($data['letra'] ?? $data['tipo_fiscal'] ?? '')));
+        if (!in_array($letra, ['A', 'B', 'C', 'M', 'E'], true)) {
+            $letra = null;
+        }
+        $codigoAfip = match ($letra) {
+            'A' => 1,
+            'B' => 6,
+            'C' => 11,
+            'M' => 51,
+            'E' => 19,
+            default => null,
+        };
+
+        return [
+            'moneda_codigo' => $moneda,
+            'cotizacion' => $cotRef,
+            'cotizacion_id' => $cot['id'] ?: null,
+            'monto_total' => $total,
+            'monto_base' => $base,
+            'monto_impuesto' => $impuesto,
+            'monto_total_ars' => $t['ars'],
+            'monto_total_usd' => $t['usd'],
+            'monto_base_ars' => $b['ars'],
+            'monto_base_usd' => $b['usd'],
+            'monto_impuesto_ars' => $i['ars'],
+            'monto_impuesto_usd' => $i['usd'],
+            'letra' => $letra,
+            'codigo_afip' => $codigoAfip,
+            'estado_fiscal' => $letra !== null ? 'EMITIDO' : 'NO_FISCAL',
+        ];
+    }
+
     public function create(array $data): int{
+        $m = $this->montosBimonetarios($data);
         $sql = "INSERT INTO gastos
-                (fecha, categoria, descripcion, orden_compra_id, monto_total, medio_pago, comprobante, estado, usuario_id, observaciones, impuesto_id, monto_base, monto_impuesto, caja_banco_id)
-                VALUES (:fecha, :categoria, :descripcion, :orden_compra_id, :monto_total, :medio_pago, :comprobante, :estado, :usuario_id, :observaciones, :impuesto_id, :monto_base, :monto_impuesto, :caja_banco_id)";
+                (fecha, categoria, descripcion, orden_compra_id, monto_total, medio_pago, comprobante, estado, usuario_id, observaciones, impuesto_id, monto_base, monto_impuesto, caja_banco_id,
+                 moneda_codigo, cotizacion, cotizacion_id, monto_total_ars, monto_total_usd, monto_base_ars, monto_base_usd, monto_impuesto_ars, monto_impuesto_usd,
+                 letra, codigo_afip, numero_comprobante, estado_fiscal)
+                VALUES (:fecha, :categoria, :descripcion, :orden_compra_id, :monto_total, :medio_pago, :comprobante, :estado, :usuario_id, :observaciones, :impuesto_id, :monto_base, :monto_impuesto, :caja_banco_id,
+                 :moneda_codigo, :cotizacion, :cotizacion_id, :monto_total_ars, :monto_total_usd, :monto_base_ars, :monto_base_usd, :monto_impuesto_ars, :monto_impuesto_usd,
+                 :letra, :codigo_afip, :numero_comprobante, :estado_fiscal)";
         $stmt = $this->db->prepare($sql);
         $stmt->execute([
             ':fecha'           => $data['fecha'],
@@ -95,11 +157,25 @@ class Gasto extends Model{
             ':monto_base'      => $data['monto_base'] ?: null,
             ':monto_impuesto'  => $data['monto_impuesto'] ?: null,
             ':caja_banco_id'   => $data['caja_banco_id'] ?: null,
+            ':moneda_codigo'   => $m['moneda_codigo'],
+            ':cotizacion'      => $m['cotizacion'],
+            ':cotizacion_id'   => $m['cotizacion_id'],
+            ':monto_total_ars' => $m['monto_total_ars'],
+            ':monto_total_usd' => $m['monto_total_usd'],
+            ':monto_base_ars'  => $m['monto_base_ars'],
+            ':monto_base_usd'  => $m['monto_base_usd'],
+            ':monto_impuesto_ars' => $m['monto_impuesto_ars'],
+            ':monto_impuesto_usd' => $m['monto_impuesto_usd'],
+            ':letra'           => $m['letra'],
+            ':codigo_afip'     => $m['codigo_afip'],
+            ':numero_comprobante' => $data['comprobante'] ?: null,
+            ':estado_fiscal'   => $m['estado_fiscal'],
         ]);
         return (int)$this->db->lastInsertId();
     }
 
     public function update(int $id, array $data): bool{
+        $m = $this->montosBimonetarios($data);
         $sql = "UPDATE gastos SET
                     fecha = :fecha,
                     categoria = :categoria,
@@ -112,7 +188,20 @@ class Gasto extends Model{
                     impuesto_id = :impuesto_id,
                     monto_base = :monto_base,
                     monto_impuesto = :monto_impuesto,
-                    caja_banco_id = :caja_banco_id
+                    caja_banco_id = :caja_banco_id,
+                    moneda_codigo = :moneda_codigo,
+                    cotizacion = :cotizacion,
+                    cotizacion_id = :cotizacion_id,
+                    monto_total_ars = :monto_total_ars,
+                    monto_total_usd = :monto_total_usd,
+                    monto_base_ars = :monto_base_ars,
+                    monto_base_usd = :monto_base_usd,
+                    monto_impuesto_ars = :monto_impuesto_ars,
+                    monto_impuesto_usd = :monto_impuesto_usd,
+                    letra = :letra,
+                    codigo_afip = :codigo_afip,
+                    numero_comprobante = :numero_comprobante,
+                    estado_fiscal = :estado_fiscal
                 WHERE id = :id";
         $stmt = $this->db->prepare($sql);
         return $stmt->execute([
@@ -129,6 +218,19 @@ class Gasto extends Model{
             ':monto_base'      => $data['monto_base'] ?: null,
             ':monto_impuesto'  => $data['monto_impuesto'] ?: null,
             ':caja_banco_id'   => $data['caja_banco_id'] ?: null,
+            ':moneda_codigo'   => $m['moneda_codigo'],
+            ':cotizacion'      => $m['cotizacion'],
+            ':cotizacion_id'   => $m['cotizacion_id'],
+            ':monto_total_ars' => $m['monto_total_ars'],
+            ':monto_total_usd' => $m['monto_total_usd'],
+            ':monto_base_ars'  => $m['monto_base_ars'],
+            ':monto_base_usd'  => $m['monto_base_usd'],
+            ':monto_impuesto_ars' => $m['monto_impuesto_ars'],
+            ':monto_impuesto_usd' => $m['monto_impuesto_usd'],
+            ':letra'           => $m['letra'],
+            ':codigo_afip'     => $m['codigo_afip'],
+            ':numero_comprobante' => $data['comprobante'] ?: null,
+            ':estado_fiscal'   => $m['estado_fiscal'],
         ]);
     }
 

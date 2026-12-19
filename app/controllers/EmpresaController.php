@@ -4,7 +4,10 @@ require_once BASE_PATH.'/app/models/Tenant.php';
 require_once BASE_PATH.'/app/models/User.php';
 require_once BASE_PATH.'/app/core/Csrf.php';
 require_once BASE_PATH.'/app/helpers/PasswordPolicy.php';
+require_once BASE_PATH.'/app/helpers/Fiscal.php';
 require_once BASE_PATH.'/app/models/AuditLog.php';
+require_once BASE_PATH.'/app/helpers/FiscalVenta.php';
+require_once BASE_PATH.'/app/models/Configuracion.php';
 
 /**
  * Controller para gestion de empresa por parte del tenant admin/usuario.
@@ -109,10 +112,34 @@ class EmpresaController extends Controller{
 
         $empresaConfig = $tenantModel->getEmpresaConfig($tenantId);
 
+        $condicionesIva = [];
+        $provincias = [];
+        try {
+            $db = Database::getInstance();
+            $condicionesIva = $db->query("SELECT id, nombre FROM condiciones_iva WHERE activo = 1 ORDER BY id")->fetchAll(PDO::FETCH_ASSOC);
+            $provincias = $db->query("SELECT id, nombre FROM jurisdicciones ORDER BY id")->fetchAll(PDO::FETCH_ASSOC);
+        } catch (Throwable $e) {
+            // Migraciones fiscales aun no aplicadas.
+        }
+
+        $impuestosVenta = [];
+        $impuestosVentaDefault = [];
+        try {
+            $impuestosVenta = FiscalVenta::impuestosDisponibles(true);
+            $impuestosVentaDefault = FiscalVenta::idsDefaultVenta();
+        } catch (Throwable $e) {
+            $impuestosVenta = [];
+            $impuestosVentaDefault = [];
+        }
+
         $this->view('empresa/edit', [
             'title' => 'Editar Mi Empresa',
             'tenant' => $tenant,
             'empresaConfig' => $empresaConfig,
+            'condicionesIva' => $condicionesIva,
+            'provincias' => $provincias,
+            'impuestosVenta' => $impuestosVenta,
+            'impuestosVentaDefault' => $impuestosVentaDefault,
             'csrf' => Csrf::generate()
         ]);
     }
@@ -144,12 +171,42 @@ class EmpresaController extends Controller{
             exit;
         }
 
+        $ambiente = strtoupper(trim((string)($_POST['ambiente_arca'] ?? 'HOMOLOGACION')));
+        if (!in_array($ambiente, ['HOMOLOGACION', 'PRODUCCION'], true)) {
+            $ambiente = 'HOMOLOGACION';
+        }
+
+        $inicioActividades = trim((string)($_POST['inicio_actividades'] ?? ''));
+        if ($inicioActividades !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $inicioActividades)) {
+            $inicioActividades = null;
+        }
+
+        $cuitNormalizado = Fiscal::normalizarNumero((string)($_POST['cuit'] ?? ''));
+        $condicionIva = !empty($_POST['condicion_iva_id']) ? (int)$_POST['condicion_iva_id'] : null;
+        if ($cuitNormalizado !== '' && !Fiscal::validarCuit($cuitNormalizado)) {
+            $_SESSION['error'] = 'El CUIT de la empresa no es válido (verifique los 11 dígitos y el dígito verificador).';
+            header('Location: ' . BASE_URL . '/empresa/edit');
+            exit;
+        }
+        if ($condicionIva !== null && !isset(Fiscal::CONDICIONES[$condicionIva])) {
+            $_SESSION['error'] = 'La condición frente al IVA seleccionada no es válida.';
+            header('Location: ' . BASE_URL . '/empresa/edit');
+            exit;
+        }
+
         $data = [
-            'cuit'       => trim($_POST['cuit'] ?? ''),
+            'cuit'       => $cuitNormalizado !== '' ? $cuitNormalizado : null,
             'email'      => trim($_POST['email'] ?? ''),
             'telefono'   => trim($_POST['telefono'] ?? ''),
             'direccion'  => trim($_POST['direccion'] ?? ''),
             'responsable' => trim($_POST['responsable'] ?? ''),
+            'condicion_iva_id'   => $condicionIva,
+            'ingresos_brutos'    => trim((string)($_POST['ingresos_brutos'] ?? '')),
+            'inicio_actividades' => $inicioActividades !== '' ? $inicioActividades : null,
+            'provincia_id'       => isset($_POST['provincia_id']) && $_POST['provincia_id'] !== '' ? (int)$_POST['provincia_id'] : null,
+            'domicilio_fiscal'   => trim((string)($_POST['domicilio_fiscal'] ?? '')),
+            'codigo_postal'      => trim((string)($_POST['codigo_postal'] ?? '')),
+            'ambiente_arca'      => $ambiente,
         ];
 
         // Handle logo upload
@@ -207,6 +264,13 @@ class EmpresaController extends Controller{
         }
 
         $tenantModel->update($tenantId, $data);
+
+        if (isset($_POST['impuestos_venta_default_present'])) {
+            $ids = FiscalVenta::normalizarIds($_POST['impuestos_venta_default'] ?? []);
+            $disponibles = array_map(static fn($row) => (int)$row['id'], FiscalVenta::impuestosDisponibles(true));
+            $ids = array_values(array_intersect($ids, $disponibles));
+            (new Configuracion())->set('impuestos_venta_default', implode(',', $ids));
+        }
 
         // Crear directorios si no existen
         $tenantModel->crearDirectorios($tenantId);

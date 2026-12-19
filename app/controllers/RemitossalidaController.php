@@ -9,6 +9,7 @@ require_once BASE_PATH.'/app/models/Campopersonalizado.php';
 require_once BASE_PATH.'/app/models/Configuracion.php';
 require_once BASE_PATH.'/app/models/ListaPrecio.php';
 require_once BASE_PATH.'/app/services/MailService.php';
+require_once BASE_PATH.'/app/helpers/DocumentoBimonetario.php';
 class RemitosSalidaController extends Controller
 {
     private RemitoSalida $model;
@@ -297,7 +298,11 @@ class RemitosSalidaController extends Controller
                     $itemsNormalizados,
                     $_POST['observaciones'] ?? null,
                     $itemsManuales,
-                    $itemsMpNormalizados
+                    $itemsMpNormalizados,
+                    [
+                        'impuestos_venta_present' => isset($_POST['impuestos_venta_present']),
+                        'impuestos_venta' => $_POST['impuestos_venta'] ?? [],
+                    ]
                 );
                 error_log('Remito de Salida creado con ID: ' . $id . ' - ' . __FILE__ . ':' . __LINE__);
 
@@ -383,10 +388,25 @@ class RemitosSalidaController extends Controller
             $listaPrecioNombre = $listaPrecio['nombre'] ?? null;
         }
 
+        $comprobanteFiscal = null;
+        try {
+            $stCf = Database::getInstance()->prepare("
+                SELECT id, letra, punto_venta, numero, estado
+                FROM comprobantes_fiscales
+                WHERE origen_modulo = 'REMITO_SALIDA' AND origen_id = ? AND clase = 'FACTURA'
+                ORDER BY id DESC LIMIT 1
+            ");
+            $stCf->execute([(int)$id]);
+            $comprobanteFiscal = $stCf->fetch(PDO::FETCH_ASSOC) ?: null;
+        } catch (Throwable $e) {
+            $comprobanteFiscal = null;
+        }
+
         $this->view('remitos_salida/show', [
             'remito' => $remito,
             'csrf' => Csrf::generate(),
-            'listaPrecioNombre' => $listaPrecioNombre
+            'listaPrecioNombre' => $listaPrecioNombre,
+            'comprobanteFiscal' => $comprobanteFiscal
         ]);
     }
 
@@ -437,7 +457,9 @@ class RemitosSalidaController extends Controller
             'clientes' => $clientes,
             'productos' => $productos,
             'usarVentaMp' => $usarVentaMp,
-            'depositos' => (new Deposito())->allSeleccionables(false)
+            'depositos' => (new Deposito())->allSeleccionables(false),
+            'cotizacionActual' => DocumentoBimonetario::cotizacion(),
+            'cotizacionesRecientes' => (new CotizacionService())->recientes(15),
         ], (new ListaPrecio())->contextoFormulario()));
     }
 
@@ -580,7 +602,12 @@ class RemitosSalidaController extends Controller
                 $clienteData,
                 $_POST['observaciones'] ?? null,
                 $this->listaPrecioManualDesdePost(),
-                $itemsMpNormalizados
+                $itemsMpNormalizados,
+                DocumentoBimonetario::cotizacionDesdePost($_POST),
+                [
+                    'impuestos_venta_present' => isset($_POST['impuestos_venta_present']),
+                    'impuestos_venta' => $_POST['impuestos_venta'] ?? [],
+                ]
             );
 
             $this->model->generarYGuardarPdf($id);

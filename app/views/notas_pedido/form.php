@@ -141,6 +141,12 @@ $action = $isEdit
         </div>
     </div>
 
+    <?php
+    $cotizacionInputName = 'cotizacion_documento';
+    $cotizacionInputId = 'cotizacion_documento';
+    require BASE_PATH . '/app/views/cotizaciones/_campo.php';
+    ?>
+
     <div class="table-scroll mt-3">
         <table class="table table-striped mt-3">
             <thead>
@@ -148,6 +154,7 @@ $action = $isEdit
                     <th>Producto</th>
                     <th width="120">Cantidad</th>
                     <th width="150">Precio</th>
+                    <th width="110">Moneda</th>
                     <th width="50"></th>
                 </tr>
             </thead>
@@ -189,7 +196,16 @@ $action = $isEdit
                             <td>
                                 <input type="number" step="0.01" min="0"
                                        name="<?= e($prefijoEdit) ?>[precio]"
-                                       value="<?= (float)$itemEdit['precio'] ?>" class="form-control" required>
+                                       value="<?= (float)$itemEdit['precio'] ?>" class="form-control precio-linea" required>
+                                <input type="hidden" name="<?= e($prefijoEdit) ?>[alicuota_iva]" value="<?= (float)($itemEdit['alicuota_iva'] ?? 0) ?>">
+                                <input type="hidden" name="<?= e($prefijoEdit) ?>[tratamiento_iva]" value="<?= e($itemEdit['tratamiento_iva'] ?? '') ?>">
+                            </td>
+                            <td>
+                                <?php $monedaEdit = strtoupper((string)($itemEdit['moneda_codigo'] ?? 'ARS')); ?>
+                                <select name="<?= e($prefijoEdit) ?>[moneda_codigo]" class="form-select form-select-sm moneda-linea" data-moneda="<?= e($monedaEdit) ?>">
+                                    <option value="ARS" <?= $monedaEdit !== 'USD' ? 'selected' : '' ?>>$ ARS</option>
+                                    <option value="USD" <?= $monedaEdit === 'USD' ? 'selected' : '' ?>>US$ USD</option>
+                                </select>
                             </td>
                             <td class="text-center">
                                 <button type="button" class="btn btn-danger btn-sm"
@@ -201,7 +217,34 @@ $action = $isEdit
             </tbody>
         </table>
     </div>
+    <div class="d-flex justify-content-end mt-2">
+        <div class="border rounded bg-light px-3 py-2" style="min-width: 320px;">
+            <div class="small text-muted mb-1">Totales de la NP</div>
+            <div id="preview_ars" class="d-none">
+                <span class="badge bg-secondary">ARS</span>
+                Subtotal <strong id="preview_ars_subtotal">$ 0,00</strong> ·
+                <span id="preview_ars_iva_wrap">IVA <strong id="preview_ars_iva">$ 0,00</strong> ·</span>
+                <span id="preview_ars_otros_wrap" class="d-none">Otros impuestos <strong id="preview_ars_otros">$ 0,00</strong> ·</span>
+                Total <strong id="preview_ars_total">$ 0,00</strong>
+            </div>
+            <div id="preview_usd" class="d-none">
+                <span class="badge bg-success">USD</span>
+                Subtotal <strong id="preview_usd_subtotal">US$ 0,00</strong> ·
+                <span id="preview_usd_iva_wrap">IVA <strong id="preview_usd_iva">US$ 0,00</strong> ·</span>
+                <span id="preview_usd_otros_wrap" class="d-none">Otros impuestos <strong id="preview_usd_otros">US$ 0,00</strong> ·</span>
+                Total <strong id="preview_usd_total">US$ 0,00</strong>
+            </div>
+        </div>
+    </div>
     <br><br>
+    <?php
+        $fiscalModulo = 'NOTA_PEDIDO';
+        $fiscalDocId = (int)($notaPedido['id'] ?? 0);
+        $fiscalOrigenModulo = !empty($notaPedido['presupuesto_id']) ? 'PRESUPUESTO' : null;
+        $fiscalOrigenId = !empty($notaPedido['presupuesto_id']) ? (int)$notaPedido['presupuesto_id'] : 0;
+        $fiscalSoloLectura = !empty($notaPedido['presupuesto_id']);
+        require BASE_PATH . '/app/views/fiscal/impuestos_form.php';
+    ?>
     <div class="mb-3">
         <label>Observaciones</label>
         <textarea name="observaciones" class="form-control"><?= $isEdit ? htmlspecialchars((string)($notaPedido['observaciones'] ?? '')) : '' ?></textarea>
@@ -367,7 +410,7 @@ function agregarLineaPresupuesto(p) {
 
     // Línea libre (sin producto en la base): ya viene resuelta desde el PR
     if (!p.producto_id) {
-        agregarLineaLibre(p.nombre, p.cantidad, p.precio, false, true, p.receta_id);
+        agregarLineaLibre(p.nombre, p.cantidad, p.precio, false, true, p.receta_id, p.moneda_codigo, p.alicuota_iva);
         return;
     }
 
@@ -402,10 +445,18 @@ function agregarLineaPresupuesto(p) {
         </td>
         <td>
             <input type="number"
-                   class="form-control"
+                   class="form-control precio-linea"
                    name="items[${parseInt(p.producto_id, 10) || ''}][precio]"
                    value="${p.precio}"
                    readonly>
+            <input type="hidden" name="items[${parseInt(p.producto_id, 10) || ''}][alicuota_iva]" value="${Number(p.alicuota_iva ?? 0)}">
+            <input type="hidden" name="items[${parseInt(p.producto_id, 10) || ''}][tratamiento_iva]" value="${String(p.tratamiento_iva || '').replace(/[^A-Z_]/g, '')}">
+        </td>
+        <td>
+            <select name="items[${parseInt(p.producto_id, 10) || ''}][moneda_codigo]" class="form-select form-select-sm moneda-linea" data-moneda="${escapeHtml(p.moneda_codigo || 'ARS')}">
+                <option value="ARS" ${(p.moneda_codigo || 'ARS') !== 'USD' ? 'selected' : ''}>$ ARS</option>
+                <option value="USD" ${(p.moneda_codigo || 'ARS') === 'USD' ? 'selected' : ''}>US$ USD</option>
+            </select>
         </td>
         <td></td>
     `;
@@ -424,7 +475,9 @@ function escapeHtml(texto) {
         .replace(/"/g, '&quot;');
 }
 
-function agregarLineaLibre(nombre, cantidad, precio, crear, readonly, recetaId) {
+function agregarLineaLibre(nombre, cantidad, precio, crear, readonly, recetaId, moneda, alicuota) {
+    const monedaLibre = (moneda || 'ARS').toUpperCase() === 'USD' ? 'USD' : 'ARS';
+    const alicuotaLibre = Number(alicuota ?? 0);
     const tbody = document.getElementById('detalle');
     const key = 'libre_' + (++libreIndex);
     const conNom = crear && !readonly && document.getElementById('libre_nomenclador').checked;
@@ -452,8 +505,16 @@ function agregarLineaLibre(nombre, cantidad, precio, crear, readonly, recetaId) 
                    name="items[${key}][cantidad]" value="${cantidad}" ${readonly ? 'readonly' : 'required'}>
         </td>
         <td>
-            <input type="number" class="form-control" step="0.01" min="0"
+            <input type="number" class="form-control precio-linea" step="0.01" min="0"
                    name="items[${key}][precio]" value="${precio}" ${readonly ? 'readonly' : 'required'}>
+            <input type="hidden" name="items[${key}][alicuota_iva]" value="${alicuotaLibre}">
+            <input type="hidden" name="items[${key}][tratamiento_iva]" value="">
+        </td>
+        <td>
+            <select name="items[${key}][moneda_codigo]" class="form-select form-select-sm moneda-linea" data-moneda="${monedaLibre}">
+                <option value="ARS" ${monedaLibre !== 'USD' ? 'selected' : ''}>$ ARS</option>
+                <option value="USD" ${monedaLibre === 'USD' ? 'selected' : ''}>US$ USD</option>
+            </select>
         </td>
         <td class="text-center">
             <button type="button" class="btn btn-danger btn-sm" onclick="this.closest('tr').remove()">×</button>
@@ -626,10 +687,18 @@ function agregarLinea(p) {
         <td>
             <input type="number" step="0.01" min="0"
                    name="items[${productoId}][precio]"
-                   class="form-control"
+                   class="form-control precio-linea"
                    value="${precioDeLista(p)}"
                    data-producto-id="${productoId}"
                    required>
+            <input type="hidden" name="items[${productoId}][alicuota_iva]" value="${Number(p.alicuota_iva ?? 0)}">
+            <input type="hidden" name="items[${productoId}][tratamiento_iva]" value="${String(p.tratamiento_iva || '').replace(/[^A-Z_]/g, '')}">
+        </td>
+        <td>
+            <select name="items[${productoId}][moneda_codigo]" class="form-select form-select-sm moneda-linea" data-moneda="${escapeHtml(p.moneda_venta_codigo || 'ARS')}">
+                <option value="ARS" ${(p.moneda_venta_codigo || 'ARS') !== 'USD' ? 'selected' : ''}>$ ARS</option>
+                <option value="USD" ${(p.moneda_venta_codigo || 'ARS') === 'USD' ? 'selected' : ''}>US$ USD</option>
+            </select>
         </td>
         <td class="text-center">
             <button type="button" class="btn btn-danger btn-sm" onclick="eliminarLinea(${productoId})">×</button>
@@ -754,7 +823,15 @@ function agregarLineaMp(mp, readonly) {
         <td>
             <input type="number" step="0.01" min="0"
                    name="items_mp[${id}][precio]"
-                   class="form-control" value="${precio}" ${readonly ? 'readonly' : 'required'}>
+                   class="form-control precio-linea" value="${precio}" ${readonly ? 'readonly' : 'required'}>
+            <input type="hidden" name="items_mp[${id}][alicuota_iva]" value="${Number(mp.alicuota_iva ?? 0)}">
+            <input type="hidden" name="items_mp[${id}][tratamiento_iva]" value="${String(mp.tratamiento_iva || '').replace(/[^A-Z_]/g, '')}">
+        </td>
+        <td>
+            <select name="items_mp[${id}][moneda_codigo]" class="form-select form-select-sm moneda-linea" data-moneda="${escapeHtml(mp.moneda_precio_codigo || mp.moneda_codigo || 'ARS')}">
+                <option value="ARS" ${(mp.moneda_precio_codigo || mp.moneda_codigo || 'ARS') !== 'USD' ? 'selected' : ''}>$ ARS</option>
+                <option value="USD" ${(mp.moneda_precio_codigo || mp.moneda_codigo || 'ARS') === 'USD' ? 'selected' : ''}>US$ USD</option>
+            </select>
         </td>
         <td class="text-center">
             <button type="button" class="btn btn-danger btn-sm" ${readonly ? 'disabled' : ''}
@@ -763,4 +840,129 @@ function agregarLineaMp(mp, readonly) {
     `;
     tbody.appendChild(tr);
 }
+
+// --- Preview bimonetario -------------------------------------------------
+function recalcularTotalesNp() {
+    const tbody = document.getElementById('detalle');
+    if (!tbody) return;
+    const selector = document.getElementById('fiscal_venta_selector');
+    const discrimina = selector ? selector.dataset.discriminaIva === '1' : true;
+    const impuestos = [];
+    if (selector) {
+        selector.querySelectorAll('.fiscal-impuesto-check:checked').forEach(function (chk) {
+            impuestos.push({
+                porcentaje: parseFloat(chk.dataset.porcentaje) || 0,
+                sobre: (chk.dataset.sobre || 'NETO').toUpperCase(),
+                modo: (chk.dataset.modo || 'AGREGAR').toUpperCase(),
+                baseMinima: parseFloat(chk.dataset.baseMinima) || 0
+            });
+        });
+    }
+
+    const res = {
+        ARS: { subtotal: 0, iva: 0, gravado: 0, otros: 0, total: 0, presente: false },
+        USD: { subtotal: 0, iva: 0, gravado: 0, otros: 0, total: 0, presente: false }
+    };
+
+    tbody.querySelectorAll('tr').forEach(function (tr) {
+        const cant = parseFloat((tr.querySelector('input[name$="[cantidad]"]') || {}).value) || 0;
+        const prec = parseFloat((tr.querySelector('input[name$="[precio]"]') || {}).value) || 0;
+        const monSel = tr.querySelector('select[name$="[moneda_codigo]"]');
+        const mon = monSel && monSel.value === 'USD' ? 'USD' : 'ARS';
+        const aliInput = tr.querySelector('input[name$="[alicuota_iva]"]');
+        const aliRaw = aliInput ? (parseFloat(aliInput.value) || 0) : 0;
+        const ali = discrimina ? aliRaw : 0;
+        const tratInput = tr.querySelector('input[name$="[tratamiento_iva]"]');
+        const trat = tratInput ? (tratInput.value || '').toUpperCase() : '';
+        const gravado = discrimina && (trat ? trat === 'GRAVADO' : ali > 0);
+        const neto = cant * prec;
+        const iva = gravado ? neto * ali / 100 : 0;
+
+        res[mon].presente = true;
+        res[mon].subtotal += neto;
+        res[mon].iva += iva;
+        if (gravado) res[mon].gravado += neto;
+        res[mon].total += neto + iva;
+    });
+
+    ['ARS', 'USD'].forEach(function (mon) {
+        if (!res[mon].presente) return;
+        const baseTotal = res[mon].subtotal + res[mon].iva;
+        impuestos.forEach(function (imp) {
+            let base = res[mon].subtotal;
+            if (imp.sobre === 'TOTAL') base = baseTotal;
+            else if (imp.sobre === 'GRAVADO') base = res[mon].gravado;
+            if (imp.baseMinima > 0 && base < imp.baseMinima) return;
+            const monto = Math.round(base * imp.porcentaje) / 100;
+            if (imp.modo === 'AGREGAR') {
+                res[mon].otros += monto;
+                res[mon].total += monto;
+            }
+        });
+    });
+
+    const fmt = function (n) {
+        return n.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    };
+    ['ARS', 'USD'].forEach(function (mon) {
+        const key = mon.toLowerCase();
+        const box = document.getElementById('preview_' + key);
+        if (!box) return;
+        box.classList.toggle('d-none', !res[mon].presente);
+        if (!res[mon].presente) return;
+        const pref = mon === 'USD' ? 'US$ ' : '$ ';
+        const sub = document.getElementById('preview_' + key + '_subtotal');
+        const iva = document.getElementById('preview_' + key + '_iva');
+        const ivaWrap = document.getElementById('preview_' + key + '_iva_wrap');
+        const otros = document.getElementById('preview_' + key + '_otros');
+        const otrosWrap = document.getElementById('preview_' + key + '_otros_wrap');
+        const tot = document.getElementById('preview_' + key + '_total');
+        if (sub) sub.textContent = pref + fmt(res[mon].subtotal);
+        if (iva) iva.textContent = pref + fmt(res[mon].iva);
+        if (ivaWrap) ivaWrap.style.display = discrimina ? '' : 'none';
+        if (otros) otros.textContent = pref + fmt(res[mon].otros);
+        if (otrosWrap) otrosWrap.classList.toggle('d-none', res[mon].otros <= 0.0001);
+        if (tot) tot.textContent = pref + fmt(res[mon].total);
+    });
+}
+
+const detalleConversion = document.getElementById('detalle');
+if (detalleConversion) {
+    detalleConversion.addEventListener('change', function (e) {
+        if (!e.target.classList || !e.target.classList.contains('moneda-linea')) return;
+        const tr = e.target.closest('tr');
+        const precioInput = tr ? tr.querySelector('.precio-linea') : null;
+        if (!precioInput) return;
+
+        const anterior = (e.target.dataset.moneda || 'ARS').toUpperCase();
+        const nueva = (e.target.value || 'ARS').toUpperCase();
+        if (anterior === nueva) return;
+
+        const quoteInput = document.getElementById('cotizacion_documento');
+        const cot = Math.max(parseFloat(quoteInput ? quoteInput.value : 1) || 1, 0.000001);
+        let precio = parseFloat(precioInput.value) || 0;
+        if (anterior === 'ARS' && nueva === 'USD') {
+            precio = precio / cot;
+        } else if (anterior === 'USD' && nueva === 'ARS') {
+            precio = precio * cot;
+        }
+        precioInput.value = precio.toFixed(2);
+        e.target.dataset.moneda = nueva;
+    }, true);
+}
+
+const detalleNp = document.getElementById('detalle');
+if (detalleNp) {
+    detalleNp.addEventListener('input', recalcularTotalesNp);
+    detalleNp.addEventListener('change', recalcularTotalesNp);
+    new MutationObserver(recalcularTotalesNp).observe(detalleNp, { childList: true });
+}
+const cotNp = document.getElementById('cotizacion_documento');
+if (cotNp) cotNp.addEventListener('input', recalcularTotalesNp);
+document.addEventListener('DOMContentLoaded', recalcularTotalesNp);
+document.addEventListener('change', function (e) {
+    if (e.target && e.target.classList && e.target.classList.contains('fiscal-impuesto-check')) {
+        recalcularTotalesNp();
+    }
+});
 </script>

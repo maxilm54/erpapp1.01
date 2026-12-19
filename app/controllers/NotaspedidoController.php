@@ -3,6 +3,7 @@
 require_once BASE_PATH.'/app/core/Controller.php';
 require_once BASE_PATH.'/app/models/Materiaprima.php';
 require_once BASE_PATH.'/app/models/Notapedido.php';
+require_once BASE_PATH.'/app/helpers/DocumentoBimonetario.php';
 require_once BASE_PATH.'/app/models/Presupuesto.php';
 require_once BASE_PATH.'/app/models/Configuracion.php';
 require_once BASE_PATH.'/app/models/Campopersonalizado.php';
@@ -45,6 +46,8 @@ class NotasPedidoController extends Controller
             'materiasPrimas' => $usarVentaMp ? (new MateriaPrima())->allParaVenta() : [],
             'cpCampos'     => (new Campopersonalizado())->porModulo('NOTA_PEDIDO'),
             'cpValores'    => [],
+            'cotizacionActual' => DocumentoBimonetario::cotizacion(),
+            'cotizacionesRecientes' => (new CotizacionService())->recientes(15),
         ], (new ListaPrecio())->contextoFormulario()));
     }
 
@@ -98,7 +101,10 @@ class NotasPedidoController extends Controller
                     'items_mp'     => $_POST['items_mp'] ?? [],
                     'observaciones' => $_POST['observaciones'] ?? '',
                     'fecha_entrega' => $fechaEntrega,
-                    'lista_precio_id' => $this->listaPrecioManualDesdePost()
+                    'lista_precio_id' => $this->listaPrecioManualDesdePost(),
+                    'cotizacion'   => DocumentoBimonetario::cotizacionDesdePost($_POST),
+                    'impuestos_venta_present' => isset($_POST['impuestos_venta_present']),
+                    'impuestos_venta' => $_POST['impuestos_venta'] ?? [],
                 ]);
 
                 // Campos personalizados: primero heredar los del presupuesto elegido
@@ -183,6 +189,16 @@ class NotasPedidoController extends Controller
             'materiasPrimas' => $usarVentaMp ? (new MateriaPrima())->allParaVenta() : [],
             'cpCampos'       => (new Campopersonalizado())->porModulo('NOTA_PEDIDO'),
             'cpValores'      => (new Campopersonalizado())->valoresMapa('NOTA_PEDIDO', (int)$id),
+            'cotizacionActual' => [
+                'valor' => $np['cotizacion'] ?? DocumentoBimonetario::cotizacion()['valor'],
+                'fuente' => 'DOCUMENTO',
+                'lado' => 'VENTA',
+                'fecha' => date('Y-m-d'),
+                'hora' => date('H:i'),
+                'origen_dato' => 'DOCUMENTO',
+                'id' => 0,
+            ],
+            'cotizacionesRecientes' => (new CotizacionService())->recientes(15),
         ], $datosListas));
     }
 
@@ -229,6 +245,9 @@ class NotasPedidoController extends Controller
                     'observaciones'   => $_POST['observaciones'] ?? '',
                     'fecha_entrega'   => $fechaEntrega,
                     'lista_precio_id' => $listaPrecioPost,
+                    'cotizacion'      => DocumentoBimonetario::cotizacionDesdePost($_POST),
+                    'impuestos_venta_present' => isset($_POST['impuestos_venta_present']),
+                    'impuestos_venta' => $_POST['impuestos_venta'] ?? [],
                 ]);
 
                 try {

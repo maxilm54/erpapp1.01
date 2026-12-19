@@ -4,12 +4,17 @@ use Dompdf\Dompdf;
 use Dompdf\Options;
 
 require_once BASE_PATH . '/app/models/Producto.php';
+require_once BASE_PATH . '/app/models/Materiaprima.php';
+require_once BASE_PATH . '/app/models/Numerador.php';
 require_once BASE_PATH . '/app/models/Cliente.php';
 require_once BASE_PATH . '/app/models/Configuracion.php';
 require_once BASE_PATH . '/app/models/Campopersonalizado.php';
 require_once BASE_PATH . '/app/models/Ordenproduccion.php';
 require_once BASE_PATH . '/app/models/Deposito.php';
 require_once BASE_PATH . '/app/models/Reservaproductonp.php';
+require_once BASE_PATH . '/app/helpers/DocumentoBimonetario.php';
+require_once BASE_PATH . '/app/helpers/FiscalVenta.php';
+require_once BASE_PATH . '/app/services/FiscalService.php';
 
 class NotaPedido extends Model
 {
@@ -97,94 +102,88 @@ class NotaPedido extends Model
         if (!empty($data['items_mp']) && !(new Configuracion())->activa('usar_venta_mp', false)) {
             throw new Exception('La venta de materias primas no está habilitada en Configuraciones.');
         }
-        if (empty($data['presupuesto_id'])) {
-            $presupuestoId = null;
-        }else{
-            $presupuestoId = $data['presupuesto_id'];
+
+        $cot = DocumentoBimonetario::cotizacion($data['cotizacion'] ?? null);
+        $items = $this->prepararItems($data);
+        $presupuestoId = empty($data['presupuesto_id']) ? null : (int)$data['presupuesto_id'];
+        $definicionesFiscales = FiscalVenta::resolverDefiniciones(
+            $data,
+            'NOTA_PEDIDO',
+            null,
+            $presupuestoId ? 'PRESUPUESTO' : null,
+            $presupuestoId
+        );
+        $calc = DocumentoBimonetario::calcular(array_column($items, 'item'), $cot['valor'], false, [], [
+            'definiciones' => $definicionesFiscales,
+        ]);
+        if (empty($calc['lineas'])) {
+            throw new Exception('La nota de pedido no tiene lineas validas.');
         }
+
         $this->db->beginTransaction();
 
         try {
-        $stmt = $this->db->prepare("
-            INSERT INTO notas_pedido
-            (cliente_id, presupuesto_id, lista_precio_id, usuario_id, observaciones, fecha_entrega)
-            VALUES (:c, :p, :lp, :u, :o, :fe)
-        ");
+            $cab = DocumentoBimonetario::columnasCabecera($calc['totales'], 'ARS', $cot);
+            $fiscal = new FiscalService();
+            $fiscal->marcarInterno($cab, 'N');
+            $num = (new Numerador())->siguienteConFormato('NOTA_PEDIDO');
+            $cab['punto_venta'] = $num['punto_venta'];
+            $cab['numero_comprobante'] = $num['formateado'];
 
-        $stmt->execute([
-            'c' => $data['cliente_id'],
-            'p' => $presupuestoId,
-            'lp' => !empty($data['lista_precio_id']) ? (int)$data['lista_precio_id'] : null,
-            'u' => $data['usuario_id'],
-            'o' => $data['observaciones'],
-            'fe' => $data['fecha_entrega'] ?? null
-        ]);
-
-        $id = (int)$this->db->lastInsertId();
-
-        foreach (($data['items'] ?? []) as $item) {
-
-            $cantidad = (float)($item['cantidad'] ?? 0);
-            $precio   = (float)($item['precio'] ?? 0);
-            if ($cantidad <= 0) continue;
-
-            $productoId  = !empty($item['producto_id']) ? (int)$item['producto_id'] : null;
-            $descripcion = mb_substr(trim((string)($item['descripcion'] ?? '')), 0, 255);
-
-            // Nomenclador del cliente: variante existente o producto libre con sufijo
-            $productoId = $this->resolverNomencladorLinea($item, $productoId, (int)$data['cliente_id']);
-
-            // Producto libre marcado para agregarse a la base (sin nomenclador)
-            if ($productoId === null && $descripcion !== '' && !empty($item['crear_producto'])) {
-                $productoId  = (new Producto())->crearDesdeLinea($descripcion, $precio);
-                $descripcion = null;
-            }
-
-            if ($productoId === null && $descripcion === '') continue;
-
-            $recetaId = null;
-            if ($productoId === null && !empty($item['receta_id'])) {
-                $stmtReceta = $this->db->prepare(
-                    "SELECT id FROM recetas WHERE id = ? AND producto_id IS NULL AND activa = '1'"
-                );
-                $stmtReceta->execute([(int)$item['receta_id']]);
-                if ($stmtReceta->fetchColumn() !== false) {
-                    $recetaId = (int)$item['receta_id'];
-                }
-            }
-
-            $this->db->prepare("
-                INSERT INTO notas_pedido_detalle
-                (nota_pedido_id, producto_id, materia_prima_id, receta_id, descripcion, cantidad, precio)
-                VALUES (?, ?, NULL, ?, ?, ?, ?)
-            ")->execute([
-                $id,
-                $productoId,
-                $recetaId,
-                $productoId === null ? $descripcion : null,
-                $cantidad,
-                $precio
+            $stmt = $this->db->prepare("
+                INSERT INTO notas_pedido
+                    (cliente_id, presupuesto_id, lista_precio_id, usuario_id, observaciones, fecha_entrega,
+                     moneda_codigo, cotizacion, cotizacion_id, total_ars, total_usd,
+                     total_neto_ars, total_neto_usd, total_iva_ars, total_iva_usd,
+                     total_percepciones_ars, total_percepciones_usd, total_retenciones_ars, total_retenciones_usd,
+                     tipo_comprobante_id, letra, codigo_afip, estado_fiscal,
+                     punto_venta, numero_comprobante)
+                VALUES
+                    (:c, :p, :lp, :u, :o, :fe,
+                     :moneda, :cot, :cot_id, :t_ars, :t_usd,
+                     :tn_ars, :tn_usd, :ti_ars, :ti_usd,
+                     :tp_ars, :tp_usd, :tr_ars, :tr_usd,
+                     :tipo_id, :letra, :codigo_afip, :estado_fiscal,
+                     :punto_venta, :numero_comprobante)
+            ");
+            $stmt->execute([
+                ':c' => $data['cliente_id'],
+                ':p' => $presupuestoId,
+                ':lp' => !empty($data['lista_precio_id']) ? (int)$data['lista_precio_id'] : null,
+                ':u' => $data['usuario_id'],
+                ':o' => $data['observaciones'] ?? '',
+                ':fe' => $data['fecha_entrega'] ?? null,
+                ':moneda' => $cab['moneda_codigo'],
+                ':cot' => $cot['valor'],
+                ':cot_id' => $cot['id'] ?: null,
+                ':t_ars' => $cab['total_ars'],
+                ':t_usd' => $cab['total_usd'],
+                ':tn_ars' => $cab['total_neto_ars'],
+                ':tn_usd' => $cab['total_neto_usd'],
+                ':ti_ars' => $cab['total_iva_ars'],
+                ':ti_usd' => $cab['total_iva_usd'],
+                ':tp_ars' => $cab['total_percepciones_ars'],
+                ':tp_usd' => $cab['total_percepciones_usd'],
+                ':tr_ars' => $cab['total_retenciones_ars'],
+                ':tr_usd' => $cab['total_retenciones_usd'],
+                ':tipo_id' => $cab['tipo_comprobante_id'],
+                ':letra' => $cab['letra'],
+                ':codigo_afip' => $cab['codigo_afip'],
+                ':estado_fiscal' => $cab['estado_fiscal'],
+                ':punto_venta' => $cab['punto_venta'],
+                ':numero_comprobante' => $cab['numero_comprobante'],
             ]);
-        }
 
-        // Lineas de materias primas (config usar_venta_mp)
-        foreach (($data['items_mp'] ?? []) as $item) {
-            $cantidad = (float)($item['cantidad'] ?? 0);
-            $precio   = (float)($item['precio'] ?? 0);
-            $mpId     = !empty($item['materia_prima_id']) ? (int)$item['materia_prima_id'] : 0;
-            if ($cantidad <= 0 || $mpId <= 0) {
-                continue;
+            $id = (int)$this->db->lastInsertId();
+
+            foreach ($items as $i => $row) {
+                $this->insertarDetalle($id, $row, $calc['lineas'][$i], $cot);
             }
 
-            $this->db->prepare("
-                INSERT INTO notas_pedido_detalle
-                (nota_pedido_id, producto_id, materia_prima_id, receta_id, descripcion, cantidad, precio)
-                VALUES (?, NULL, ?, NULL, NULL, ?, ?)
-            ")->execute([$id, $mpId, $cantidad, $precio]);
-        }
+            FiscalVenta::persistirTributos('NOTA_PEDIDO', $id, $calc['tributos'] ?? []);
 
-        $this->db->commit();
-        return $id;
+            $this->db->commit();
+            return $id;
         } catch (Exception $e) {
             $this->db->rollBack();
             throw $e;
@@ -202,6 +201,23 @@ class NotaPedido extends Model
         }
         if (!empty($data['items_mp']) && !(new Configuracion())->activa('usar_venta_mp', false)) {
             throw new Exception('La venta de materias primas no está habilitada en Configuraciones.');
+        }
+
+        $cot = DocumentoBimonetario::cotizacion($data['cotizacion'] ?? null);
+        $items = $this->prepararItems($data);
+        $presupuestoOrigen = !empty($data['presupuesto_id']) ? (int)$data['presupuesto_id'] : null;
+        $definicionesFiscales = FiscalVenta::resolverDefiniciones(
+            $data,
+            'NOTA_PEDIDO',
+            (int)$id,
+            $presupuestoOrigen ? 'PRESUPUESTO' : null,
+            $presupuestoOrigen
+        );
+        $calc = DocumentoBimonetario::calcular(array_column($items, 'item'), $cot['valor'], false, [], [
+            'definiciones' => $definicionesFiscales,
+        ]);
+        if (empty($calc['lineas'])) {
+            throw new Exception('La nota de pedido no tiene lineas validas.');
         }
 
         $this->db->beginTransaction();
@@ -229,10 +245,19 @@ class NotaPedido extends Model
                 ? (!empty($data['lista_precio_id']) ? (int)$data['lista_precio_id'] : null)
                 : (!empty($nota['lista_precio_id']) ? (int)$nota['lista_precio_id'] : null);
 
+            $cab = DocumentoBimonetario::columnasCabecera($calc['totales'], 'ARS', $cot);
+            $fiscal = new FiscalService();
+            $fiscal->marcarInterno($cab, 'N');
+
             $this->db->prepare(
                 "UPDATE notas_pedido
                  SET cliente_id = ?, presupuesto_id = ?, lista_precio_id = ?,
-                     observaciones = ?, fecha_entrega = ?
+                     observaciones = ?, fecha_entrega = ?,
+                     moneda_codigo = ?, cotizacion = ?, cotizacion_id = ?,
+                     total_ars = ?, total_usd = ?, total_neto_ars = ?, total_neto_usd = ?,
+                     total_iva_ars = ?, total_iva_usd = ?, total_percepciones_ars = ?, total_percepciones_usd = ?,
+                     total_retenciones_ars = ?, total_retenciones_usd = ?,
+                     tipo_comprobante_id = ?, letra = ?, codigo_afip = ?, estado_fiscal = ?
                  WHERE id = ? AND estado = 'BORRADOR'"
             )->execute([
                 (int)$data['cliente_id'],
@@ -240,6 +265,12 @@ class NotaPedido extends Model
                 $listaPrecioId,
                 $data['observaciones'] ?? '',
                 $data['fecha_entrega'] ?? null,
+                $cab['moneda_codigo'], $cot['valor'], $cot['id'] ?: null,
+                $cab['total_ars'], $cab['total_usd'], $cab['total_neto_ars'], $cab['total_neto_usd'],
+                $cab['total_iva_ars'], $cab['total_iva_usd'],
+                $cab['total_percepciones_ars'], $cab['total_percepciones_usd'],
+                $cab['total_retenciones_ars'], $cab['total_retenciones_usd'],
+                $cab['tipo_comprobante_id'], $cab['letra'], $cab['codigo_afip'], $cab['estado_fiscal'],
                 $id
             ]);
 
@@ -247,62 +278,11 @@ class NotaPedido extends Model
                 "DELETE FROM notas_pedido_detalle WHERE nota_pedido_id = ?"
             )->execute([$id]);
 
-            foreach (($data['items'] ?? []) as $item) {
-                $cantidad = (float)($item['cantidad'] ?? 0);
-                $precio   = (float)($item['precio'] ?? 0);
-                if ($cantidad <= 0) continue;
-
-                $productoId  = !empty($item['producto_id']) ? (int)$item['producto_id'] : null;
-                $descripcion = mb_substr(trim((string)($item['descripcion'] ?? '')), 0, 255);
-
-                // Nomenclador del cliente: variante existente o producto libre con sufijo
-                $productoId = $this->resolverNomencladorLinea($item, $productoId, (int)$data['cliente_id']);
-
-                // Producto libre marcado para agregarse a la base (sin nomenclador)
-                if ($productoId === null && $descripcion !== '' && !empty($item['crear_producto'])) {
-                    $productoId  = (new Producto())->crearDesdeLinea($descripcion, $precio);
-                    $descripcion = null;
-                }
-
-                if ($productoId === null && $descripcion === '') continue;
-
-                $recetaId = null;
-                if ($productoId === null && !empty($item['receta_id'])) {
-                    $stmtReceta = $this->db->prepare(
-                        "SELECT id FROM recetas WHERE id = ? AND producto_id IS NULL AND activa = '1'"
-                    );
-                    $stmtReceta->execute([(int)$item['receta_id']]);
-                    if ($stmtReceta->fetchColumn() !== false) {
-                        $recetaId = (int)$item['receta_id'];
-                    }
-                }
-
-                $this->db->prepare(
-                    "INSERT INTO notas_pedido_detalle
-                     (nota_pedido_id, producto_id, materia_prima_id, receta_id, descripcion, cantidad, precio)
-                     VALUES (?, ?, NULL, ?, ?, ?, ?)"
-                )->execute([
-                    $id,
-                    $productoId,
-                    $recetaId,
-                    $productoId === null ? $descripcion : null,
-                    $cantidad,
-                    $precio
-                ]);
+            foreach ($items as $i => $row) {
+                $this->insertarDetalle($id, $row, $calc['lineas'][$i], $cot);
             }
 
-            foreach (($data['items_mp'] ?? []) as $item) {
-                $cantidad = (float)($item['cantidad'] ?? 0);
-                $precio   = (float)($item['precio'] ?? 0);
-                $mpId     = !empty($item['materia_prima_id']) ? (int)$item['materia_prima_id'] : 0;
-                if ($cantidad <= 0 || $mpId <= 0) continue;
-
-                $this->db->prepare(
-                    "INSERT INTO notas_pedido_detalle
-                     (nota_pedido_id, producto_id, materia_prima_id, receta_id, descripcion, cantidad, precio)
-                     VALUES (?, NULL, ?, NULL, NULL, ?, ?)"
-                )->execute([$id, $mpId, $cantidad, $precio]);
-            }
+            FiscalVenta::persistirTributos('NOTA_PEDIDO', $id, $calc['tributos'] ?? []);
 
             $this->db->commit();
             return true;
@@ -310,6 +290,161 @@ class NotaPedido extends Model
             $this->db->rollBack();
             throw $e;
         }
+    }
+
+    private function prepararItems(array $data): array
+    {
+        $items = [];
+        $cacheProductos = [];
+        $cacheMp = [];
+
+        foreach (($data['items'] ?? []) as $item) {
+            $cantidad = Dinero::normalizar((string)($item['cantidad'] ?? '0'));
+            if (bccomp($cantidad, '0', 6) <= 0) continue;
+
+            $productoId = !empty($item['producto_id']) ? (int)$item['producto_id'] : null;
+            $descripcion = mb_substr(trim((string)($item['descripcion'] ?? '')), 0, 255);
+            $productoId = $this->resolverNomencladorLinea($item, $productoId, (int)$data['cliente_id']);
+
+            $fiscal = null;
+            if ($productoId) {
+                if (!array_key_exists($productoId, $cacheProductos)) {
+                    $cacheProductos[$productoId] = (new Producto())->datosFacturacion($productoId);
+                }
+                $fiscal = $cacheProductos[$productoId];
+            }
+
+            $precioRaw = $item['precio'] ?? null;
+            if (($precioRaw === null || trim((string)$precioRaw) === '') && $fiscal) {
+                $precioRaw = $fiscal['precio_venta'] ?? '0';
+            }
+            $precio = Dinero::normalizar((string)($precioRaw ?? '0'));
+
+            if ($productoId === null && $descripcion !== '' && !empty($item['crear_producto'])) {
+                $productoId = (new Producto())->crearDesdeLinea($descripcion, (float)$precio);
+                $descripcion = null;
+            }
+            if ($productoId === null && $descripcion === '') continue;
+
+            $recetaId = null;
+            if ($productoId === null && !empty($item['receta_id'])) {
+                $stmtReceta = $this->db->prepare(
+                    "SELECT id FROM recetas WHERE id = ? AND producto_id IS NULL AND activa = '1'"
+                );
+                $stmtReceta->execute([(int)$item['receta_id']]);
+                if ($stmtReceta->fetchColumn() !== false) {
+                    $recetaId = (int)$item['receta_id'];
+                }
+            }
+
+            $moneda = $item['moneda_codigo'] ?? null;
+            if ($moneda === null || trim((string)$moneda) === '') {
+                $moneda = $fiscal['moneda_venta_codigo'] ?? 'ARS';
+            }
+            $alicuota = $item['alicuota_iva'] ?? null;
+            if ($alicuota === null || trim((string)$alicuota) === '') {
+                $alicuota = $fiscal['alicuota_iva'] ?? '0';
+            }
+            $tratamientoIva = $item['tratamiento_iva'] ?? ($fiscal['tratamiento_iva'] ?? null);
+
+            $items[] = [
+                'tipo' => 'producto',
+                'producto_id' => $productoId,
+                'materia_prima_id' => null,
+                'receta_id' => $recetaId,
+                'descripcion' => $productoId === null ? $descripcion : null,
+                'cantidad' => $cantidad,
+                'precio' => $precio,
+                'item' => [
+                    'cantidad' => $cantidad,
+                    'precio' => $precio,
+                    'moneda_codigo' => DocumentoBimonetario::moneda((string)$moneda),
+                    'cotizacion' => $item['cotizacion'] ?? null,
+                    'alicuota_iva' => $alicuota,
+                    'tratamiento_iva' => $tratamientoIva,
+                    'descuento_pct' => $item['descuento_pct'] ?? '0',
+                ],
+            ];
+        }
+
+        foreach (($data['items_mp'] ?? []) as $item) {
+            $cantidad = Dinero::normalizar((string)($item['cantidad'] ?? '0'));
+            $mpId = !empty($item['materia_prima_id']) ? (int)$item['materia_prima_id'] : 0;
+            if (bccomp($cantidad, '0', 6) <= 0 || $mpId <= 0) continue;
+
+            if (!array_key_exists($mpId, $cacheMp)) {
+                $cacheMp[$mpId] = (new MateriaPrima())->datosFacturacion($mpId);
+            }
+            $fiscalMp = $cacheMp[$mpId];
+
+            $precioRaw = $item['precio'] ?? null;
+            if (($precioRaw === null || trim((string)$precioRaw) === '') && $fiscalMp) {
+                $precioRaw = $fiscalMp['precio_actual'] ?? '0';
+            }
+            $precio = Dinero::normalizar((string)($precioRaw ?? '0'));
+
+            $moneda = $item['moneda_codigo'] ?? null;
+            if ($moneda === null || trim((string)$moneda) === '') {
+                $moneda = $fiscalMp['moneda_precio_codigo'] ?? 'ARS';
+            }
+            $alicuota = $item['alicuota_iva'] ?? null;
+            if ($alicuota === null || trim((string)$alicuota) === '') {
+                $alicuota = $fiscalMp['alicuota_iva'] ?? '0';
+            }
+            $tratamientoIva = $item['tratamiento_iva'] ?? ($fiscalMp['tratamiento_iva'] ?? null);
+
+            $items[] = [
+                'tipo' => 'mp',
+                'producto_id' => null,
+                'materia_prima_id' => $mpId,
+                'receta_id' => null,
+                'descripcion' => null,
+                'cantidad' => $cantidad,
+                'precio' => $precio,
+                'item' => [
+                    'cantidad' => $cantidad,
+                    'precio' => $precio,
+                    'moneda_codigo' => DocumentoBimonetario::moneda((string)$moneda),
+                    'cotizacion' => $item['cotizacion'] ?? null,
+                    'alicuota_iva' => $alicuota,
+                    'tratamiento_iva' => $tratamientoIva,
+                    'descuento_pct' => $item['descuento_pct'] ?? '0',
+                ],
+            ];
+        }
+
+        return $items;
+    }
+
+    private function insertarDetalle(int $notaPedidoId, array $row, array $linea, array $cot): void
+    {
+        $this->db->prepare(
+            "INSERT INTO notas_pedido_detalle
+                (nota_pedido_id, producto_id, materia_prima_id, receta_id, descripcion, cantidad, precio,
+                 moneda_codigo, cotizacion, cotizacion_id, precio_ars, precio_usd,
+                 importe_ars, importe_usd, alicuota_iva, tratamiento_iva, iva_ars, iva_usd, descuento_pct)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+        )->execute([
+            $notaPedidoId,
+            $row['producto_id'],
+            $row['materia_prima_id'],
+            $row['receta_id'],
+            $row['descripcion'],
+            $row['cantidad'],
+            $row['precio'],
+            $linea['moneda_codigo'],
+            $linea['cotizacion'],
+            $cot['id'] ?: null,
+            $linea['precio_ars'],
+            $linea['precio_usd'],
+            $linea['importe_ars'],
+            $linea['importe_usd'],
+            $linea['alicuota_iva'],
+            $linea['tratamiento_iva'] ?? 'GRAVADO',
+            $linea['iva_ars'],
+            $linea['iva_usd'],
+            $linea['descuento_pct'] ?? '0',
+        ]);
     }
 
     // 👁 NP con detalle
@@ -1021,6 +1156,9 @@ class NotaPedido extends Model
     {
         $stmt = $this->db->prepare("
             SELECT np.id, np.created_at, np.observaciones, np.estado, np.fecha_entrega,
+                np.moneda_codigo, np.cotizacion, np.total_ars, np.total_usd,
+                np.total_neto_ars, np.total_neto_usd, np.total_iva_ars, np.total_iva_usd,
+                np.letra, np.codigo_afip, np.estado_fiscal,
                 c.razon_social AS cliente, c.direccion, c.cuit
             FROM notas_pedido np
             LEFT JOIN clientes c ON c.id = np.cliente_id
@@ -1034,7 +1172,10 @@ class NotaPedido extends Model
         }
 
         $stmt = $this->db->prepare("
-            SELECT d.cantidad, d.precio, COALESCE(pr.nombre, mp.nombre, d.descripcion) AS nombre
+            SELECT d.cantidad, d.precio, d.moneda_codigo, d.cotizacion,
+                   d.precio_ars, d.precio_usd, d.importe_ars, d.importe_usd,
+                   d.alicuota_iva, d.tratamiento_iva, d.iva_ars, d.iva_usd,
+                   COALESCE(pr.nombre, mp.nombre, d.descripcion) AS nombre
             FROM notas_pedido_detalle d
             LEFT JOIN productos pr ON pr.id = d.producto_id
             LEFT JOIN materias_primas mp ON mp.id = d.materia_prima_id

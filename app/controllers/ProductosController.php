@@ -163,6 +163,9 @@ public function index(): void
                 'sku' => htmlspecialchars(trim($_POST['sku'])),
                 'descripcion' => htmlspecialchars(trim($_POST['descripcion'])),
                 'precio_venta' => (float)$_POST['precio_venta'],
+                'moneda_venta_codigo' => strtoupper((string)($_POST['moneda_venta_codigo'] ?? 'ARS')) === 'USD' ? 'USD' : 'ARS',
+                'alicuota_iva' => (float)($_POST['alicuota_iva'] ?? 21),
+                'tratamiento_iva' => strtoupper((string)($_POST['tratamiento_iva'] ?? 'GRAVADO')),
                 'imagen' => $imagen,
                 'user_create' => $_SESSION['user_id'],
                 'unidad_medida' => (int)$_POST['unidad_medida'],
@@ -598,31 +601,63 @@ public function index(): void
 
         $costosModel = new Productocostos();
         $costos = $costosModel->getByProducto($idprod);
+        $monedaVentaProducto = \DocumentoBimonetario::moneda((string)($producto['moneda_venta_codigo'] ?? 'ARS'));
         $calculo = null;
 
         if ($costos) {
-            $calculo = Productocostos::calcularPrecioVenta($costos, (float)$producto['precio_venta']);
+            $calculo = Productocostos::calcularPrecioVenta($costos, (float)$producto['precio_venta'], $monedaVentaProducto);
         }
 
         if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-            if (!Csrf::validate($_POST['csrf_token'])) {
+            if (!Csrf::validate($_POST['csrf_token'] ?? '')) {
                 $_SESSION['error'] = 'Token CSRF invalido.';
                 header('Location: ' . BASE_URL . '/productos/preciocompra/' . $idprod);
                 exit;
             }
 
+            $accion = (string)($_POST['accion'] ?? 'guardar_costos');
+
+            if ($accion === 'aplicar_precio') {
+                $costosActuales = $costosModel->getByProducto((int)$idprod);
+                if (!$costosActuales) {
+                    $_SESSION['error'] = 'No hay costos cargados para calcular el precio de venta.';
+                    header('Location: ' . BASE_URL . '/productos/preciocompra/' . $idprod);
+                    exit;
+                }
+
+                $calculoActual = Productocostos::calcularPrecioVenta($costosActuales, (float)$producto['precio_venta'], $monedaVentaProducto);
+                $precioNuevo = round((float)$calculoActual['precio_sugerido'], 2);
+                if ($precioNuevo <= 0) {
+                    $_SESSION['error'] = 'El precio sugerido debe ser mayor a cero.';
+                    header('Location: ' . BASE_URL . '/productos/preciocompra/' . $idprod);
+                    exit;
+                }
+
+                $precioAnterior = (float)$producto['precio_venta'];
+                if (!$this->producto->actualizarPrecioVenta((int)$idprod, $precioNuevo, $monedaVentaProducto)) {
+                    $_SESSION['error'] = 'No se pudo actualizar el precio de venta del producto.';
+                    header('Location: ' . BASE_URL . '/productos/preciocompra/' . $idprod);
+                    exit;
+                }
+
+                $_SESSION['success'] = 'Precio de venta actualizado a ' . money($precioNuevo, $monedaVentaProducto)
+                    . ' (antes ' . money($precioAnterior, $monedaVentaProducto) . ').';
+                header('Location: ' . BASE_URL . '/productos/preciocompra/' . $idprod);
+                exit;
+            }
+
             $data = [
-                'precio_compra'       => (float)($_POST['precio_compra'] ?? 0),
-                'costo_fijo'          => (float)($_POST['costo_fijo'] ?? 0),
-                'costo_variable_pct'  => (float)($_POST['costo_variable_pct'] ?? 0),
-                'margen_ganancia_pct' => (float)($_POST['margen_ganancia_pct'] ?? 0),
+                'precio_compra'       => max(0, (float)($_POST['precio_compra'] ?? 0)),
+                'costo_fijo'          => max(0, (float)($_POST['costo_fijo'] ?? 0)),
+                'costo_variable_pct'  => max(0, (float)($_POST['costo_variable_pct'] ?? 0)),
+                'margen_ganancia_pct' => max(0, (float)($_POST['margen_ganancia_pct'] ?? 0)),
             ];
 
             $costosModel->createOrUpdate((int)$idprod, $data);
 
             // Recalcular despues de guardar
             $costos = $costosModel->getByProducto($idprod);
-            $calculo = Productocostos::calcularPrecioVenta($costos, (float)$producto['precio_venta']);
+            $calculo = Productocostos::calcularPrecioVenta($costos, (float)$producto['precio_venta'], $monedaVentaProducto);
 
             $_SESSION['success'] = 'Costos del producto actualizados.';
             header('Location: ' . BASE_URL . '/productos/preciocompra/' . $idprod);

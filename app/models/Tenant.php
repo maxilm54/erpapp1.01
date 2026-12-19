@@ -29,6 +29,9 @@ class Tenant extends Model{
     /** @var bool|null Cache de si la migracion master 013 ya agrego mfa_habilitado. */
     private static ?bool $columnaMfa = null;
 
+    /** @var bool|null Cache de si la migracion master 014 agrego los datos fiscales. */
+    private static ?bool $columnaFiscal = null;
+
     /**
      * Indica si la tabla tenants ya tiene mfa_habilitado (migracion master 013).
      * Antes de aplicarla se asume el comportamiento historico: MFA exigido.
@@ -47,6 +50,25 @@ class Tenant extends Model{
         }
 
         return self::$columnaMfa;
+    }
+
+    /**
+     * Indica si la tabla tenants ya tiene las columnas fiscales (migracion 014).
+     */
+    public function tieneColumnasFiscales(): bool
+    {
+        if (self::$columnaFiscal !== null) {
+            return self::$columnaFiscal;
+        }
+
+        try {
+            $stmt = $this->db->query("SHOW COLUMNS FROM tenants LIKE 'condicion_iva_id'");
+            self::$columnaFiscal = $stmt !== false && $stmt->fetch(PDO::FETCH_ASSOC) !== false;
+        } catch (Throwable $e) {
+            self::$columnaFiscal = false;
+        }
+
+        return self::$columnaFiscal;
     }
 
     /**
@@ -135,8 +157,17 @@ class Tenant extends Model{
         $params = [':id' => $id];
 
         // Solo actualizar campos que vienen en $data
-        $allFields = ['nombre', 'host', 'activo', 'dbname', 'cuit', 'email', 'telefono', 'direccion', 'logo'];
+        $allFields = [
+            'nombre', 'host', 'activo', 'dbname', 'cuit', 'email', 'telefono', 'direccion', 'logo',
+            'condicion_iva_id', 'ingresos_brutos', 'inicio_actividades', 'provincia_id',
+            'domicilio_fiscal', 'codigo_postal', 'ambiente_arca',
+        ];
+        $fiscales = ['condicion_iva_id', 'ingresos_brutos', 'inicio_actividades', 'provincia_id', 'domicilio_fiscal', 'codigo_postal', 'ambiente_arca'];
+        $tieneFiscales = $this->tieneColumnasFiscales();
         foreach ($allFields as $field) {
+            if (in_array($field, $fiscales, true) && !$tieneFiscales) {
+                continue;
+            }
             if (array_key_exists($field, $data)) {
                 $sets[] = "{$field} = :{$field}";
                 $params[":{$field}"] = $data[$field] ?? null;
@@ -177,13 +208,20 @@ class Tenant extends Model{
         }
 
         return [
-            'nombre'    => $tenant['nombre'] ?? 'Empresa',
-            'cuit'      => $tenant['cuit'] ?? '',
-            'email'     => $tenant['email'] ?? '',
-            'telefono'  => $tenant['telefono'] ?? '',
-            'direccion' => $tenant['direccion'] ?? '',
-            'logo'      => $logoUrl,
-            'logo_file' => $tenant['logo'] ?? null,
+            'nombre'             => $tenant['nombre'] ?? 'Empresa',
+            'cuit'               => $tenant['cuit'] ?? '',
+            'email'              => $tenant['email'] ?? '',
+            'telefono'           => $tenant['telefono'] ?? '',
+            'direccion'          => $tenant['direccion'] ?? '',
+            'logo'               => $logoUrl,
+            'logo_file'          => $tenant['logo'] ?? null,
+            'condicion_iva_id'   => $tenant['condicion_iva_id'] ?? null,
+            'ingresos_brutos'    => $tenant['ingresos_brutos'] ?? '',
+            'inicio_actividades' => $tenant['inicio_actividades'] ?? null,
+            'provincia_id'       => $tenant['provincia_id'] ?? null,
+            'domicilio_fiscal'   => $tenant['domicilio_fiscal'] ?? '',
+            'codigo_postal'      => $tenant['codigo_postal'] ?? '',
+            'ambiente_arca'      => $tenant['ambiente_arca'] ?? 'HOMOLOGACION',
         ];
     }
 
@@ -192,13 +230,20 @@ class Tenant extends Model{
      */
     public function getEmpresaDefaults(): array{
         return [
-            'nombre'    => 'Empresa',
-            'cuit'      => '',
-            'email'     => '',
-            'telefono'  => '',
-            'direccion' => '',
-            'logo'      => null,
-            'logo_file' => null,
+            'nombre'             => 'Empresa',
+            'cuit'               => '',
+            'email'              => '',
+            'telefono'           => '',
+            'direccion'          => '',
+            'logo'               => null,
+            'logo_file'          => null,
+            'condicion_iva_id'   => null,
+            'ingresos_brutos'    => '',
+            'inicio_actividades' => null,
+            'provincia_id'       => null,
+            'domicilio_fiscal'   => '',
+            'codigo_postal'      => '',
+            'ambiente_arca'      => 'HOMOLOGACION',
         ];
     }
 
@@ -248,8 +293,35 @@ class Tenant extends Model{
      * Crea una nueva BD para un tenant clonando el esquema template.
      */
     public function createDatabase(string $dbname): bool{
+        if (!preg_match('/^[a-zA-Z0-9_]+$/', $dbname)) {
+            throw new InvalidArgumentException('Nombre de base de datos invalido.');
+        }
+
         $host = 'localhost';
         $config = require BASE_PATH . '/app/config/database.php';
+
+        $existia = false;
+        try {
+            $stmt = $this->db->prepare(
+                "SELECT COUNT(*) FROM information_schema.SCHEMATA WHERE SCHEMA_NAME = ?"
+            );
+            $stmt->execute([$dbname]);
+            $existia = (int)$stmt->fetchColumn() > 0;
+        } catch (Throwable $e) {
+            // Si no se puede consultar, seguimos con el CREATE IF NOT EXISTS.
+        }
+
+        if ($existia) {
+            $stmtTablas = $this->db->prepare(
+                "SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = ?"
+            );
+            $stmtTablas->execute([$dbname]);
+            if ((int)$stmtTablas->fetchColumn() > 0) {
+                throw new RuntimeException(
+                    "La base de datos '{$dbname}' ya existe y no esta vacia. Elija otro nombre."
+                );
+            }
+        }
 
         $this->db->exec("CREATE DATABASE IF NOT EXISTS `{$dbname}` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
 
@@ -258,29 +330,39 @@ class Tenant extends Model{
             PDO::ATTR_ERRMODE            => PDO::ERRMODE_EXCEPTION,
             PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
             PDO::ATTR_EMULATE_PREPARES   => false,
-            PDO::MYSQL_ATTR_MULTI_STATEMENTS => true,
             PDO::MYSQL_ATTR_INIT_COMMAND => "SET time_zone = '-03:00'", // hora argentina fija
         ]);
 
         $schemaFile = BASE_PATH . '/app/helpers/squemadb/tenant_schema.sql';
         if (!file_exists($schemaFile)) {
-            error_log("Archivo de esquema no encontrado: {$schemaFile}");
-            return false;
+            throw new RuntimeException("Archivo de esquema no encontrado: {$schemaFile}");
         }
 
         $sql = file_get_contents($schemaFile);
         $statements = self::parseSqlStatements($sql);
 
-        foreach ($statements as $statement) {
-            $trimmed = ltrim($statement);
-            if (empty($trimmed) || $trimmed[0] === '-' || $trimmed === '') {
-                continue;
-            }
-            try {
+        try {
+            foreach ($statements as $statement) {
+                $trimmed = trim($statement);
+                if ($trimmed === '') {
+                    continue;
+                }
                 $newDb->exec($statement);
-            } catch (PDOException $e) {
-                error_log("Error ejecutando SQL en tenant {$dbname}: " . $e->getMessage() . " | SQL: " . substr($statement, 0, 200));
             }
+        } catch (PDOException $e) {
+            error_log("Error ejecutando el schema del tenant {$dbname}: " . $e->getMessage()
+                . " | SQL: " . substr($statement, 0, 300));
+
+            // Si la base la creamos nosotros, no dejamos un tenant a medio crear.
+            if (!$existia) {
+                try {
+                    $this->db->exec("DROP DATABASE IF EXISTS `{$dbname}`");
+                } catch (Throwable $dropError) {
+                    error_log("No se pudo borrar la BD fallida {$dbname}: " . $dropError->getMessage());
+                }
+            }
+
+            throw new RuntimeException('No se pudo crear la base de datos del tenant: ' . $e->getMessage(), 0, $e);
         }
 
         return true;
@@ -343,52 +425,80 @@ class Tenant extends Model{
         return $stmt->execute([':user_id' => $userId, ':tenant_id' => $tenantId]);
     }
 
+    /**
+     * Divide el SQL en statements respetando strings, identificadores y
+     * bloques BEGIN/END (triggers). No interpreta `--` dentro de una linea;
+     * el schema generado agrupa los comentarios con el statement siguiente,
+     * que es valido para MySQL/MariaDB.
+     */
     private static function parseSqlStatements(string $sql): array{
         $statements = [];
         $current = '';
-        $inBlock = 0;
-        $lines = explode("\n", $sql);
+        $inSingle = false;
+        $inDouble = false;
+        $inBacktick = false;
+        $blockDepth = 0;
+        $len = strlen($sql);
 
-        foreach ($lines as $line) {
-            $upper = strtoupper(trim($line));
+        for ($i = 0; $i < $len; $i++) {
+            $char = $sql[$i];
 
-            if (preg_match('/\bBEGIN\b/', $upper)) {
-                $inBlock++;
-                $current .= $line . "\n";
-                continue;
-            }
-
-            if (preg_match('/\bEND\b/', $upper) && $inBlock > 0) {
-                $current .= $line . "\n";
-                $inBlock--;
-                if ($inBlock === 0) {
-                    $statements[] = trim($current);
-                    $current = '';
+            if (!$inDouble && !$inBacktick && $char === "'") {
+                if ($inSingle && $i + 1 < $len && $sql[$i + 1] === "'") {
+                    $current .= "''";
+                    $i++;
+                    continue;
                 }
+                $inSingle = !$inSingle;
+                $current .= $char;
                 continue;
             }
 
-            if ($inBlock > 0) {
-                $current .= $line . "\n";
+            if (!$inSingle && !$inBacktick && $char === '"') {
+                $inDouble = !$inDouble;
+                $current .= $char;
                 continue;
             }
 
-            $trimmedLine = ltrim($line);
-            if (empty($trimmedLine) || $trimmedLine[0] === '-' || $trimmedLine === '') {
+            if (!$inSingle && !$inDouble && $char === '`') {
+                $inBacktick = !$inBacktick;
+                $current .= $char;
                 continue;
             }
 
-            $current .= $line . "\n";
+            if (!$inSingle && !$inDouble && !$inBacktick) {
+                $rest = substr($sql, $i);
 
-            if (substr(trim($current), -1) === ';') {
-                $statements[] = trim($current);
-                $current = '';
+                if (preg_match('/^BEGIN\b/i', $rest)) {
+                    $blockDepth++;
+                    $current .= 'BEGIN';
+                    $i += 4;
+                    continue;
+                }
+
+                if ($blockDepth > 0 && preg_match('/^END\b/i', $rest)) {
+                    $blockDepth--;
+                    $current .= 'END';
+                    $i += 2;
+                    continue;
+                }
+
+                if ($char === ';' && $blockDepth === 0) {
+                    $trimmed = trim($current);
+                    if ($trimmed !== '') {
+                        $statements[] = $trimmed;
+                    }
+                    $current = '';
+                    continue;
+                }
             }
+
+            $current .= $char;
         }
 
-        $current = trim($current);
-        if (!empty($current)) {
-            $statements[] = $current;
+        $trimmed = trim($current);
+        if ($trimmed !== '') {
+            $statements[] = $trimmed;
         }
 
         return $statements;

@@ -5,7 +5,42 @@
         <input class="form-control mb-2" name="nombre" placeholder="Nombre" required>
         <input class="form-control mb-2" name="sku" placeholder="SKU" required>
         <textarea class="form-control mb-2" name="descripcion" placeholder="Descripción"></textarea>
-        <input class="form-control mb-2" name="precio_venta" type="number" step="0.01" required placeholder="Precio de Venta ($)">
+        <div class="row g-2 mb-2">
+            <div class="col-md-4">
+                <label class="form-label">Moneda del precio</label>
+                <select class="form-select" name="moneda_venta_codigo">
+                    <option value="ARS" selected>$ ARS</option>
+                    <option value="USD">US$ USD</option>
+                </select>
+            </div>
+            <div class="col-md-4">
+                <label class="form-label">Precio de venta</label>
+                <input class="form-control" name="precio_venta" type="number" step="0.01" required placeholder="Precio de Venta">
+            </div>
+            <div class="col-md-4">
+                <label class="form-label">IVA</label>
+                <select class="form-select" name="alicuota_iva">
+                    <option value="21" selected>21%</option>
+                    <option value="10.5">10,5%</option>
+                    <option value="27">27%</option>
+                    <option value="5">5%</option>
+                    <option value="2.5">2,5%</option>
+                    <option value="0">0%</option>
+                </select>
+            </div>
+            <div class="col-md-4">
+                <label class="form-label">Tratamiento IVA</label>
+                <select class="form-select" name="tratamiento_iva">
+                    <option value="GRAVADO" selected>Gravado</option>
+                    <option value="EXENTO">Exento</option>
+                    <option value="NO_GRAVADO">No gravado</option>
+                    <option value="EXPORTACION">Exportación</option>
+                </select>
+            </div>
+        </div>
+        <div class="form-text mb-3">
+            El precio se guarda en la moneda elegida y el sistema calcula el equivalente ARS/USD con la cotización del día.
+        </div>
 
         <div class="form-check mb-3">
             <input class="form-check-input" type="checkbox" name="usa_serie" value="1" id="usaSerie">

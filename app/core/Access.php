@@ -181,6 +181,8 @@ class Access
                 'asientocreate' => 'crear', 'cajacreate' => 'crear',
                 'cajasave' => 'editar', 'cuentasave' => 'editar',
                 'impuestosave' => 'editar', 'conciliacionstore' => 'crear',
+                'movimientomanualstore' => 'mover', 'transferenciastore' => 'mover',
+                'movimientoanular' => 'anular', 'transferenciaanular' => 'anular',
             ],
             'ImpuestosController' => ['save' => 'editar', 'toggle' => 'editar'],
             'AjustesstockController' => [

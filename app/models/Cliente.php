@@ -1,6 +1,7 @@
 <?php
 
 require_once BASE_PATH . '/app/core/Model.php';
+require_once BASE_PATH . '/app/helpers/Fiscal.php';
 class Cliente extends Model
 {
     public function all(): array
@@ -52,12 +53,15 @@ class Cliente extends Model
     public function create(array $data): int
     {
         try {
+            $f = $this->datosFiscales($data);
             $sql = "INSERT INTO clientes 
-            (razon_social, cuit, email, telefono, localidad, direccion, contacto, es_distribuidor, nomenclador, observaciones_gral, obs_financieras) 
-            VALUES (:razon, :cuit, :email, :telefono, :localidad, :direccion, :contacto, :es_distribuidor, :nomenclador, :observaciones_gral, :obs_financieras)";
+            (razon_social, cuit, email, telefono, localidad, direccion, contacto, es_distribuidor, nomenclador, observaciones_gral, obs_financieras,
+             condicion_iva_id, tipo_documento, numero_documento, ingresos_brutos, jurisdiccion_iibb, agente_percepcion, agente_retencion)
+            VALUES (:razon, :cuit, :email, :telefono, :localidad, :direccion, :contacto, :es_distribuidor, :nomenclador, :observaciones_gral, :obs_financieras,
+                    :condicion_iva_id, :tipo_documento, :numero_documento, :ingresos_brutos, :jurisdiccion_iibb, :agente_percepcion, :agente_retencion)";
 
             $stmt = $this->db->prepare($sql);
-            $stmt->execute([
+            $stmt->execute(array_merge([
                 'razon' => $data['razon_social'],
                 'cuit' => $data['cuit'],
                 'email' => $data['email'],
@@ -69,7 +73,7 @@ class Cliente extends Model
                 'nomenclador' => $data['nomenclador'] ?? null,
                 'observaciones_gral' => $data['observaciones_gral'] ?? null,
                 'obs_financieras' => $data['obs_financieras'] ?? null,
-            ]);
+            ], $f));
             $_SESSION['success'] = "Cliente creado correctamente.";
             error_log('Cliente creado con ID '.$this->db->lastInsertId().' y data: '.print_r($data, true).' - '.__FILE__.':'.__LINE__);
             return (int)$this->db->lastInsertId();
@@ -84,12 +88,16 @@ class Cliente extends Model
     public function update(int $id, array $data): bool
     {
         try {
+            $f = $this->datosFiscales($data);
             $sql = "UPDATE clientes SET razon_social = :razon, cuit = :cuit, email = :email, telefono = :telefono, direccion = :direccion,
             localidad = :localidad, contacto = :contacto, es_distribuidor = :es_distribuidor, nomenclador = :nomenclador, observaciones_gral = :observaciones_gral,
-            obs_financieras = :obs_financieras
+            obs_financieras = :obs_financieras,
+            condicion_iva_id = :condicion_iva_id, tipo_documento = :tipo_documento, numero_documento = :numero_documento,
+            ingresos_brutos = :ingresos_brutos, jurisdiccion_iibb = :jurisdiccion_iibb,
+            agente_percepcion = :agente_percepcion, agente_retencion = :agente_retencion
             WHERE id = :id";
             $stmt = $this->db->prepare($sql);
-            $stmt->execute([
+            $stmt->execute(array_merge([
                 'id' => $id,
                 'razon' => $data['razon_social'],
                 'cuit' => $data['cuit'],
@@ -102,7 +110,7 @@ class Cliente extends Model
                 'nomenclador' => $data['nomenclador'] ?? null,
                 'observaciones_gral' => $data['observaciones_gral'] ?? null,
                 'obs_financieras' => $data['obs_financieras'] ?? null,
-            ]);
+            ], $f));
             $_SESSION['success'] = "Cliente actualizado correctamente.";
             error_log('Cliente actualizado con ID '.$id.' y data: '.print_r($data, true).' - '.__FILE__.':'.__LINE__);
             return true;
@@ -111,6 +119,40 @@ class Cliente extends Model
             error_log('Error updating client: ' . $th->getMessage().' - '.__FILE__.':'.__LINE__);
             return false;
         }
+    }
+
+    /**
+     * Normaliza los campos fiscales para persistirlos.
+     */
+    private function datosFiscales(array $data): array
+    {
+        $tipoDoc = !empty($data['tipo_documento']) ? (int)$data['tipo_documento'] : null;
+        $numero = Fiscal::normalizarNumero((string)($data['numero_documento'] ?? $data['cuit'] ?? ''));
+        if ($tipoDoc === null || $tipoDoc <= 0) {
+            $tipoDoc = $numero !== '' ? 80 : 99;
+        }
+        if ($tipoDoc === 99) {
+            $numero = '';
+        }
+        $condicion = !empty($data['condicion_iva_id']) ? (int)$data['condicion_iva_id'] : Fiscal::COND_CONSUMIDOR_FINAL;
+        $jurisdiccion = !empty($data['jurisdiccion_iibb']) ? (int)$data['jurisdiccion_iibb'] : null;
+        return [
+            'condicion_iva_id' => $condicion,
+            'tipo_documento' => $tipoDoc,
+            'numero_documento' => $numero !== '' ? $numero : null,
+            'ingresos_brutos' => trim((string)($data['ingresos_brutos'] ?? '')) ?: null,
+            'jurisdiccion_iibb' => $jurisdiccion,
+            'agente_percepcion' => !empty($data['agente_percepcion']) ? 1 : 0,
+            'agente_retencion' => !empty($data['agente_retencion']) ? 1 : 0,
+        ];
+    }
+
+    public function fiscalDe(int $id): ?array
+    {
+        $stmt = $this->db->prepare("SELECT * FROM clientes WHERE id = :id LIMIT 1");
+        $stmt->execute(['id' => $id]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        return $row ?: null;
     }
 
     public function delete(int $id): bool

@@ -6,6 +6,7 @@ require_once BASE_PATH . '/app/models/CajaBanco.php';
 require_once BASE_PATH . '/app/models/Lote.php';
 require_once BASE_PATH . '/app/models/Serie.php';
 require_once BASE_PATH . '/app/helpers/AsientoAutomatico.php';
+require_once BASE_PATH . '/app/helpers/DocumentoBimonetario.php';
 
 class Devolucion extends Model
 {
@@ -58,7 +59,7 @@ class Devolucion extends Model
         $stmt = $this->db->prepare("
             SELECT dr.*, cb.nombre AS caja_nombre
             FROM devoluciones_reembolsos dr
-            LEFT JOIN cajas_bancos cb ON cb.id = dr.caja_banco_id
+            LEFT JOIN tesoreria_cuentas cb ON cb.id = dr.caja_banco_id
             WHERE dr.devolucion_id = ?
         ");
         $stmt->execute([$id]);
@@ -156,6 +157,12 @@ class Devolucion extends Model
             $cc = new CuentaCorrienteCliente();
             $numero = (new Numerador())->siguiente('DEVOLUCION');
 
+            $cotDev = DocumentoBimonetario::cotizacion($data['cotizacion'] ?? null);
+            $cotDefault = (float)$cotDev['valor'];
+            if ($cotDefault <= 0) { $cotDefault = 1; }
+            $totalArs = 0.0;
+            $totalUsd = 0.0;
+
             $clienteId = (int)$data['cliente_id'];
             $usuarioId = (int)$data['usuario_id'];
             $remitoId = (int)$data['remito_id'];
@@ -201,10 +208,13 @@ class Devolucion extends Model
             }
 
             $stmt = $this->db->prepare("
-                INSERT INTO devoluciones (numero, remito_id, cliente_id, usuario_id, motivo, estado)
-                VALUES (?, ?, ?, ?, ?, 'PENDIENTE')
+                INSERT INTO devoluciones
+                    (numero, remito_id, cliente_id, usuario_id, motivo, estado,
+                     moneda_codigo, cotizacion, cotizacion_id, total_ars, total_usd,
+                     letra, estado_fiscal)
+                VALUES (?, ?, ?, ?, ?, 'PENDIENTE', 'ARS', ?, ?, 0, 0, 'X', 'NO_FISCAL')
             ");
-            $stmt->execute([$numero, $remitoId, $clienteId, $usuarioId, $motivo]);
+            $stmt->execute([$numero, $remitoId, $clienteId, $usuarioId, $motivo, $cotDefault, $cotDev['id'] ?: null]);
             $devolucionId = (int)$this->db->lastInsertId();
 
             $clienteNombre = $data['cliente_nombre'] ?? null;
@@ -215,6 +225,8 @@ class Devolucion extends Model
             }
 
             $totalDevolucion = 0;
+            $totalIvaArs = 0;
+            $totalIvaUsd = 0;
 
             foreach ($items as $item) {
                 $productoId = (int)$item['producto_id'];
@@ -284,18 +296,54 @@ class Devolucion extends Model
                     }
                 }
 
+                $monedaItem = strtoupper((string)($item['moneda_codigo'] ?? 'ARS'));
+                $cotItem = (float)($item['cotizacion'] ?? $cotDefault);
+                if ($cotItem <= 0) { $cotItem = $cotDefault; }
+                $precioItemArs = (float)($item['precio_unitario_ars'] ?? 0);
+                $precioItemUsd = (float)($item['precio_unitario_usd'] ?? 0);
+                if ($precioItemArs == 0.0 && $precioItemUsd == 0.0) {
+                    $precioItemArs = $monedaItem === 'USD' ? $precioUnitario * $cotItem : $precioUnitario;
+                    $precioItemUsd = $monedaItem === 'USD' ? $precioUnitario : ($cotItem > 0 ? $precioUnitario / $cotItem : 0);
+                }
+                $subtotal = round($precioItemArs * $cantidadTotal, 2);
+                $subtotalUsd = round($precioItemUsd * $cantidadTotal, 2);
+
+                $alicuotaItem = isset($item['alicuota_iva']) && $item['alicuota_iva'] !== ''
+                    ? (float)$item['alicuota_iva']
+                    : null;
+                if ($alicuotaItem === null) {
+                    $stmtAlic = $this->db->prepare(
+                        "SELECT alicuota_iva FROM remitos_salida_detalle
+                         WHERE remito_id = ? AND producto_id = ? LIMIT 1"
+                    );
+                    $stmtAlic->execute([$remitoId, $productoId]);
+                    $alicuotaItem = (float)($stmtAlic->fetchColumn() ?: 0);
+                }
+                $ivaItemArs = round($subtotal * $alicuotaItem / 100, 2);
+                $ivaItemUsd = round($subtotalUsd * $alicuotaItem / 100, 2);
+
                 $this->db->prepare("
                     INSERT INTO devoluciones_detalle
-                    (devolucion_id, producto_id, cantidad_total, cantidad_reingresa, cantidad_descarta, condicion, precio_unitario, observaciones)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                        (devolucion_id, producto_id, cantidad_total, cantidad_reingresa, cantidad_descarta,
+                         condicion, precio_unitario, observaciones,
+                         moneda_codigo, cotizacion, cotizacion_id,
+                         precio_unitario_ars, precio_unitario_usd, importe_ars, importe_usd,
+                         alicuota_iva, iva_ars, iva_usd)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ")->execute([
                     $devolucionId, $productoId, $cantidadTotal,
                     $cantidadReingresa, $cantidadDescarta,
-                    $condicion, $precioUnitario, $observacionesItem
+                    $condicion, $precioUnitario, $observacionesItem,
+                    $monedaItem, $cotItem, $cotDev['id'] ?: null,
+                    $precioItemArs, $precioItemUsd, $subtotal, $subtotalUsd,
+                    $alicuotaItem, $ivaItemArs, $ivaItemUsd,
                 ]);
 
-                $subtotal = $precioUnitario * $cantidadTotal;
-                $totalDevolucion += $subtotal;
+                $totalArs += $subtotal + $ivaItemArs;
+                $totalUsd += $subtotalUsd + $ivaItemUsd;
+                $totalIvaArs += $ivaItemArs;
+                $totalIvaUsd += $ivaItemUsd;
+                $totalDevolucion += $subtotal + $ivaItemArs;
 
 if ($cantidadReingresa > 0) {
                     if ($usaSerie && !empty($seriesData)) {
@@ -365,14 +413,18 @@ if ($cantidadReingresa > 0) {
                     }
                 }
 
+                $montoCreditoOriginal = $monedaItem === 'USD' ? $subtotalUsd : $subtotal;
                 $cc->registrarCredito(
                     $clienteId,
-                    $subtotal,
+                    $montoCreditoOriginal,
                     'DEVOLUCION',
                     $devolucionId,
                     $usuarioId,
                     'Devolución #DEV-' . str_pad($numero, 6, '0', STR_PAD_LEFT) . ' - ' . ($item['producto_nombre'] ?? ''),
-                    $clienteNombre
+                    $clienteNombre,
+                    $monedaItem,
+                    $cotItem,
+                    $subtotalUsd
                 );
 
                 try {
@@ -393,7 +445,7 @@ if ($cantidadReingresa > 0) {
 
                 if (in_array($metodo, ['EFECTIVO', 'TRANSFERENCIA']) && $cajaBancoId) {
                     $stmtCaja = $this->db->prepare("
-                        SELECT nombre, saldo_actual FROM cajas_bancos WHERE id = ? FOR UPDATE
+                        SELECT nombre, saldo_actual FROM tesoreria_cuentas WHERE id = ? FOR UPDATE
                     ");
                     $stmtCaja->execute([$cajaBancoId]);
                     $cajaRow = $stmtCaja->fetch(PDO::FETCH_ASSOC);
@@ -411,9 +463,13 @@ if ($cantidadReingresa > 0) {
 
                 $this->db->prepare("
                     INSERT INTO devoluciones_reembolsos
-                    (devolucion_id, metodo, monto, caja_banco_id, observaciones)
-                    VALUES (?, ?, ?, ?, ?)
-                ")->execute([$devolucionId, $metodo, $monto, $cajaBancoId, $obsReembolso]);
+                    (devolucion_id, metodo, monto, caja_banco_id, observaciones,
+                     moneda_codigo, cotizacion, monto_ars, monto_usd)
+                    VALUES (?, ?, ?, ?, ?, 'ARS', ?, ?, ?)
+                ")->execute([
+                    $devolucionId, $metodo, $monto, $cajaBancoId, $obsReembolso,
+                    $cotDefault, $monto, $cotDefault > 0 ? round($monto / $cotDefault, 2) : 0,
+                ]);
 
                 if (in_array($metodo, ['EFECTIVO', 'TRANSFERENCIA']) && $cajaBancoId) {
                     $cajaModel = new CajaBanco();
@@ -438,7 +494,18 @@ if ($cantidadReingresa > 0) {
                 }
             }
 
-            $this->db->prepare("UPDATE devoluciones SET estado = 'PROCESADA' WHERE id = ?")->execute([$devolucionId]);
+            $this->db->prepare("
+                UPDATE devoluciones
+                SET estado = 'PROCESADA', total_ars = ?, total_usd = ?,
+                    total_neto_ars = ?, total_neto_usd = ?,
+                    total_iva_ars = ?, total_iva_usd = ?
+                WHERE id = ?
+            ")->execute([
+                round($totalArs, 2), round($totalUsd, 2),
+                round($totalArs - $totalIvaArs, 2), round($totalUsd - $totalIvaUsd, 2),
+                round($totalIvaArs, 2), round($totalIvaUsd, 2),
+                $devolucionId,
+            ]);
 
             $this->db->commit();
             return $devolucionId;

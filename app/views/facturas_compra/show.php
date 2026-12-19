@@ -7,6 +7,11 @@ $esAnulada = $estadoActual === 'ANULADA';
 $esRegistrada = $estadoActual === 'REGISTRADA';
 $saldo = (float)($factura['saldo'] ?? 0);
 $tipoFiscal = ($factura['tipo_fiscal'] ?? '') !== '' ? $factura['tipo_fiscal'] . ' ' : '';
+$claseFactura = strtoupper((string)($factura['clase_comprobante'] ?? 'FACTURA'));
+$esNotaCompra = $claseFactura !== 'FACTURA';
+$claseLabel = $claseFactura === 'NOTA_CREDITO' ? 'Nota de Crédito' : ($claseFactura === 'NOTA_DEBITO' ? 'Nota de Débito' : 'Factura');
+$detalle = $detalle ?? [];
+$tributos = $tributos ?? [];
 ?>
 
 <div class="mb-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
@@ -15,17 +20,35 @@ $tipoFiscal = ($factura['tipo_fiscal'] ?? '') !== '' ? $factura['tipo_fiscal'] .
     </a>
 </div>
 
-<div class="d-flex align-items-center gap-2 mb-3">
-    <h3 class="mb-0"><i class="bi bi-receipt"></i> Factura <?= htmlspecialchars($tipoFiscal) ?>Nº <?= htmlspecialchars($factura['numero']) ?></h3>
-    <span class="badge <?= $esAnulada ? 'bg-secondary' : 'bg-success' ?> fs-6 align-middle">
+<div class="d-flex align-items-center gap-2 mb-3 flex-wrap">
+    <h3 class="mb-0"><i class="bi bi-receipt"></i> <?= e($claseLabel) ?> <?= htmlspecialchars($tipoFiscal) ?>Nº <?= htmlspecialchars($factura['numero']) ?></h3>
+    <span class="badge <?= $esAnulada ? 'bg-secondary' : ($esNotaCompra ? 'bg-warning text-dark' : 'bg-success') ?> fs-6 align-middle">
         <?= htmlspecialchars(FacturaCompra::ESTADOS[$estadoActual] ?? $estadoActual) ?>
     </span>
+    <?php if ($esRegistrada && !$esNotaCompra): ?>
+        <a href="<?= BASE_URL ?>/facturascompra/create?original=<?= (int)$factura['id'] ?>&clase=NOTA_CREDITO" class="btn btn-sm btn-outline-warning">
+            <i class="bi bi-arrow-return-left"></i> Nota de crédito
+        </a>
+        <a href="<?= BASE_URL ?>/facturascompra/create?original=<?= (int)$factura['id'] ?>&clase=NOTA_DEBITO" class="btn btn-sm btn-outline-info">
+            <i class="bi bi-arrow-up-right"></i> Nota de débito
+        </a>
+    <?php endif; ?>
 </div>
 
 <?php if ($esAnulada): ?>
 <div class="alert alert-secondary d-flex align-items-center gap-2">
     <i class="bi bi-info-circle-fill fs-5"></i>
-    <div>Esta factura está anulada: su asiento de compra fue revertido y no genera deuda.</div>
+    <div>Este comprobante está anulado: su asiento de compra fue revertido y no genera deuda.</div>
+</div>
+<?php endif; ?>
+
+<?php if (!empty($factura['factura_original_id'])): ?>
+<div class="alert alert-light border">
+    Imputada a la factura original
+    <a href="<?= BASE_URL ?>/facturascompra/show/<?= (int)$factura['factura_original_id'] ?>">
+        <?= e(($factura['factura_original_tipo'] ?? '') . ' ' . ($factura['factura_original_numero'] ?? '')) ?>
+    </a>
+    <?php if (!empty($factura['factura_original_fecha'])): ?>del <?= date('d/m/Y', strtotime($factura['factura_original_fecha'])) ?><?php endif; ?>.
 </div>
 <?php endif; ?>
 
@@ -75,11 +98,28 @@ $tipoFiscal = ($factura['tipo_fiscal'] ?? '') !== '' ? $factura['tipo_fiscal'] .
                     </div>
                     <div class="col-md-4 mb-3">
                         <small class="text-muted d-block">Registrada por</small>
-                        <strong><?= htmlspecialchars($factura['usuario_nombre'] ?? 'N/D') ?></strong>
+                        <strong><?= e($factura['usuario_nombre'] ?? 'N/D') ?></strong>
                     </div>
 
+                    <div class="col-md-3 mb-3">
+                        <small class="text-muted d-block">Condición IVA proveedor</small>
+                        <strong><?= e(Fiscal::nombreCondicion((int)($factura['condicion_iva_emisor_id'] ?? 0))) ?></strong>
+                    </div>
+                    <div class="col-md-3 mb-3">
+                        <small class="text-muted d-block">Punto de venta - Número</small>
+                        <strong><?= e(str_pad((string)($factura['punto_venta'] ?? 0), 4, '0', STR_PAD_LEFT) . '-' . ($factura['numero_comprobante'] ?? $factura['numero'] ?? '')) ?></strong>
+                    </div>
+                    <div class="col-md-3 mb-3">
+                        <small class="text-muted d-block">CAE / CAEA</small>
+                        <strong><?= e($factura['cae'] ?? '-') ?></strong>
+                        <?php if (!empty($factura['cae_vencimiento'])): ?><small class="d-block text-muted">Vto: <?= e($factura['cae_vencimiento']) ?></small><?php endif; ?>
+                    </div>
+                    <div class="col-md-3 mb-3">
+                        <small class="text-muted d-block">Código ARCA / clase</small>
+                        <strong><?= e(($factura['codigo_afip'] ?? '-') . ' / ' . ($factura['clase_comprobante'] ?? 'FACTURA')) ?></strong>
+                    </div>
                     <div class="col-md-4 mb-3">
-                        <small class="text-muted d-block">Neto gravado</small>
+                        <small class="text-muted d-block">Neto / base</small>
                         <strong>$ <?= number_format((float)$factura['monto_base'], 2, ',', '.') ?></strong>
                     </div>
                     <div class="col-md-4 mb-3">
@@ -87,8 +127,20 @@ $tipoFiscal = ($factura['tipo_fiscal'] ?? '') !== '' ? $factura['tipo_fiscal'] .
                         <strong>$ <?= number_format((float)$factura['monto_iva'], 2, ',', '.') ?></strong>
                     </div>
                     <div class="col-md-4 mb-3">
-                        <small class="text-muted d-block">Total</small>
+                        <small class="text-muted d-block">Percepciones</small>
+                        <strong>$ <?= number_format((float)($factura['percepcion_iva_ars'] ?? 0) + (float)($factura['percepcion_iibb_ars'] ?? 0), 2, ',', '.') ?></strong>
+                    </div>
+                    <div class="col-md-4 mb-3">
+                        <small class="text-muted d-block">Total (<?= e($factura['moneda_codigo'] ?? 'ARS') ?>)</small>
                         <strong class="fs-5">$ <?= number_format((float)$factura['monto_total'], 2, ',', '.') ?></strong>
+                    </div>
+                    <div class="col-md-4 mb-3">
+                        <small class="text-muted d-block">Total ARS</small>
+                        <strong>$ <?= number_format((float)($factura['monto_total_ars'] ?? $factura['total_ars'] ?? 0), 2, ',', '.') ?></strong>
+                    </div>
+                    <div class="col-md-4 mb-3">
+                        <small class="text-muted d-block">Fecha de registración</small>
+                        <strong><?= e($factura['fecha_registracion'] ?? '') ?></strong>
                     </div>
 
                     <div class="col-md-6 mb-3">
@@ -111,6 +163,57 @@ $tipoFiscal = ($factura['tipo_fiscal'] ?? '') !== '' ? $factura['tipo_fiscal'] .
                 </div>
             </div>
         </div>
+
+        <?php if (!empty($detalle)): ?>
+        <div class="card mb-4">
+            <div class="card-header"><h5 class="mb-0"><i class="bi bi-list-ul"></i> Detalle de conceptos</h5></div>
+            <div class="table-responsive">
+                <table class="table table-sm align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Descripción</th><th class="text-end">Cantidad</th><th class="text-end">P. Unitario</th>
+                            <th>Alícuota</th><th>Tratamiento</th><th class="text-end">Neto ARS</th>
+                            <th class="text-end">IVA ARS</th><th class="text-end">Total ARS</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                    <?php foreach ($detalle as $d): ?>
+                        <tr>
+                            <td><?= e($d['descripcion'] ?? '') ?></td>
+                            <td class="text-end"><?= number_format((float)$d['cantidad'], 3, ',', '.') ?></td>
+                            <td class="text-end">$ <?= number_format((float)$d['precio_unitario'], 2, ',', '.') ?></td>
+                            <td><?= number_format((float)$d['alicuota_iva'], 2, ',', '.') ?>%</td>
+                            <td><?= e(Fiscal::descripcionTratamiento((string)($d['tratamiento_iva'] ?? 'GRAVADO'))) ?></td>
+                            <td class="text-end">$ <?= number_format((float)$d['neto_ars'], 2, ',', '.') ?></td>
+                            <td class="text-end">$ <?= number_format((float)$d['iva_ars'], 2, ',', '.') ?></td>
+                            <td class="text-end">$ <?= number_format((float)$d['total_ars'], 2, ',', '.') ?></td>
+                        </tr>
+                    <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        <?php endif; ?>
+
+        <?php if (!empty($tributos)): ?>
+        <div class="card mb-4">
+            <div class="card-header"><h5 class="mb-0"><i class="bi bi-percent"></i> Percepciones / tributos</h5></div>
+            <div class="table-responsive">
+                <table class="table table-sm mb-0">
+                    <thead class="table-light"><tr><th>Tributo</th><th>Base</th><th>Importe</th></tr></thead>
+                    <tbody>
+                    <?php foreach ($tributos as $t): ?>
+                        <tr>
+                            <td><?= e($t['tributo_nombre'] ?? $t['descripcion'] ?? '') ?></td>
+                            <td>$ <?= number_format((float)$t['base_imponible'], 2, ',', '.') ?></td>
+                            <td>$ <?= number_format((float)$t['importe'], 2, ',', '.') ?></td>
+                        </tr>
+                    <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        <?php endif; ?>
 
         <div class="card mb-4">
             <div class="card-header d-flex justify-content-between align-items-center">

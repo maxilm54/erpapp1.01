@@ -27,6 +27,25 @@
     </div>
 </div>
 
+<div class="d-flex gap-2 align-items-end flex-wrap mb-3">
+    <a href="<?= BASE_URL ?>/ordenescompra/pdf/<?= (int)$orden['id'] ?>" target="_blank" class="btn btn-outline-danger">
+        <i class="bi bi-file-pdf"></i> Descargar PDF
+    </a>
+
+    <form method="POST" action="<?= BASE_URL ?>/ordenescompra/enviar/<?= (int)$orden['id'] ?>" class="d-flex gap-2 align-items-end">
+        <input type="hidden" name="csrf_token" value="<?= e(Csrf::generate()) ?>">
+        <div>
+            <label class="form-label mb-0 small">Enviar por mail a</label>
+            <input type="email" name="email" class="form-control form-control-sm"
+                   value="<?= e($orden['proveedor_email'] ?? '') ?>"
+                   placeholder="proveedor@email.com" required>
+        </div>
+        <button type="submit" class="btn btn-outline-primary btn-sm">
+            <i class="bi bi-envelope"></i> Enviar OC
+        </button>
+    </form>
+</div>
+
 <?php $adjModulo = 'ORDEN_COMPRA'; $adjDocId = (int)$orden['id'];
       require BASE_PATH . '/app/views/adjuntos/panel.php'; ?>
 
@@ -46,13 +65,14 @@
                 <th>Unidad</th>
                 <th>Precio Unitario</th>
                 <th>Subtotal</th>
+                <th>IVA</th>
                 <th>Moneda</th>
             </tr>
         </thead>
         <tbody>
         <?php
             $total = 0; // inicializacion: sin esto el total queda indefinido si no hay detalle
-            $totalesPorMoneda = [];
+            $lineasResumen = [];
         ?>
         <?php foreach ($orden['detalle'] as $d): ?>
         <?php
@@ -80,26 +100,55 @@
                 // Subtotal de lo PEDIDO (independiente de lo recibido): siempre visible
                 $Subtotal = (float)$d['pedida'] * (float)$d['precio_unitario'];
                 $moneda = (string)($d['moneda'] ?? '');
-                $totalesPorMoneda[$moneda] = ($totalesPorMoneda[$moneda] ?? 0) + $Subtotal;
+                $alicuotaIva = (float)($d['alicuota_iva'] ?? 0);
+                $ivaLinea = round($Subtotal * $alicuotaIva / 100, 2);
+                $lineasResumen[] = [
+                    'cantidad' => $d['pedida'] ?? 0,
+                    'precio' => $d['precio_unitario'] ?? 0,
+                    'moneda_codigo' => $d['moneda_codigo'] ?? 'ARS',
+                    'alicuota_iva' => $alicuotaIva,
+                    'descuento_pct' => $d['descuento_pct'] ?? 0,
+                ];
             ?>
             <td class="fw-semibold"><?= number_format($Subtotal, 2,',','.') ?></td>
+            <td><?= number_format($ivaLinea, 2,',','.') ?> <small class="text-muted">(<?= number_format($alicuotaIva, 2, ',', '.') ?>%)</small></td>
             <td><?= htmlspecialchars($moneda) ?></td>
         </tr>
         <?php endforeach; ?>
-        <tr>
-            <th colspan="7" class="text-end">Total:</th>
-            <?php if (count($totalesPorMoneda) > 1): ?>
-                <th colspan="2">
-                    <?php foreach ($totalesPorMoneda as $moneda => $tot): ?>
-                        <div><?= htmlspecialchars($moneda !== '' ? $moneda : '$') ?> <?= number_format($tot, 2,',','.') ?></div>
-                    <?php endforeach; ?>
-                </th>
-            <?php else: ?>
-                <?php $total = reset($totalesPorMoneda) ?: 0; ?>
-                <th class="fw-bold"><?= number_format($total, 2,',','.') ?></th>
-            <?php endif; ?>
-            <th></th>
-        </tr>
+        <?php
+            $resumenMonedas = Totalizador::resumenPorMoneda($lineasResumen);
+            $mostrarArs = !empty($resumenMonedas['ARS']['presente']);
+            $mostrarUsd = !empty($resumenMonedas['USD']['presente']);
+            if (!$mostrarArs && !$mostrarUsd) { $mostrarArs = true; }
+        ?>
+        <?php if ($mostrarArs): ?>
+            <tr>
+                <th colspan="9" class="text-end">Subtotal ARS:</th>
+                <th><?= number_format((float)($resumenMonedas['ARS']['subtotal'] ?? 0), 2, ',', '.') ?></th>
+            </tr>
+            <tr>
+                <th colspan="9" class="text-end">IVA ARS:</th>
+                <th><?= number_format((float)($resumenMonedas['ARS']['iva'] ?? 0), 2, ',', '.') ?></th>
+            </tr>
+            <tr class="table-light">
+                <th colspan="9" class="text-end">Total ARS:</th>
+                <th class="fw-bold"><?= number_format((float)($resumenMonedas['ARS']['total'] ?? 0), 2, ',', '.') ?></th>
+            </tr>
+        <?php endif; ?>
+        <?php if ($mostrarUsd): ?>
+            <tr>
+                <th colspan="9" class="text-end">Subtotal USD:</th>
+                <th><?= number_format((float)($resumenMonedas['USD']['subtotal'] ?? 0), 2, ',', '.') ?></th>
+            </tr>
+            <tr>
+                <th colspan="9" class="text-end">IVA USD:</th>
+                <th><?= number_format((float)($resumenMonedas['USD']['iva'] ?? 0), 2, ',', '.') ?></th>
+            </tr>
+            <tr class="table-light">
+                <th colspan="9" class="text-end">Total USD:</th>
+                <th class="fw-bold"><?= number_format((float)($resumenMonedas['USD']['total'] ?? 0), 2, ',', '.') ?></th>
+            </tr>
+        <?php endif; ?>
         </tbody>
     </table>
 </div>
@@ -142,7 +191,8 @@
             }
             $totalOcMostrar = 0.0;
             foreach ($orden['detalle'] as $d) {
-                $totalOcMostrar += (float)$d['pedida'] * (float)$d['precio_unitario'];
+                $base = (float)$d['pedida'] * (float)$d['precio_unitario'];
+                $totalOcMostrar += $base * (1 + ((float)($d['alicuota_iva'] ?? 0) / 100));
             }
             $ocCubierta = $totalOcMostrar > 0 && $facturadoOc >= $totalOcMostrar - 0.02;
         ?>

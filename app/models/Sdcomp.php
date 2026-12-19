@@ -3,6 +3,7 @@ use Dompdf\Dompdf;
 use Dompdf\Options;
 
 require_once BASE_PATH . '/app/core/Model.php';
+require_once BASE_PATH . '/app/helpers/DocumentoBimonetario.php';
 
 class Sdcomp extends Model
 {
@@ -35,15 +36,20 @@ class Sdcomp extends Model
             foreach ($items as $item) {
                 $montoTotal += (float)$item['cantidad'] * (float)($item['precio_unitario'] ?? 0);
             }
+            $cot = (float)DocumentoBimonetario::cotizacion()['valor'];
+            if ($cot <= 0) { $cot = 1; }
+            $montoTotalUsd = round($montoTotal / $cot, 2);
 
             $stmt = $this->db->prepare("
                 INSERT INTO movimientos_no_declarados
-                (tipo, cliente_id, proveedor_id, razon_social, cuit, descripcion, monto_total, estado, saldo_pendiente, observaciones, usuario_id)
-                VALUES (?, ?, ?, ?, ?, ?, ?, 'PENDIENTE', ?, ?, ?)
+                (tipo, cliente_id, proveedor_id, razon_social, cuit, descripcion, monto_total, estado, saldo_pendiente, observaciones, usuario_id,
+                 moneda_codigo, cotizacion, monto_total_ars, monto_total_usd, saldo_pendiente_ars, saldo_pendiente_usd)
+                VALUES (?, ?, ?, ?, ?, ?, ?, 'PENDIENTE', ?, ?, ?, 'ARS', ?, ?, ?, ?, ?)
             ");
             $stmt->execute([
                 $tipo, $clienteId, $proveedorId, $razonSocial, $cuit,
-                $descripcion, $montoTotal, $montoTotal, $observaciones, $_SESSION['user_id']
+                $descripcion, $montoTotal, $montoTotal, $observaciones, $_SESSION['user_id'],
+                $cot, $montoTotal, $montoTotalUsd, $montoTotal, $montoTotalUsd,
             ]);
             $movId = (int)$this->db->lastInsertId();
 
@@ -75,11 +81,19 @@ class Sdcomp extends Model
                     $itemDescripcion = $stmtMP->fetchColumn();
                 }
 
+                $precioUnitarioUsd = $cot > 0 ? round($precioUnitario / $cot, 2) : 0;
+                $importeArs = round($precioUnitario * $cantidad, 2);
+                $importeUsd = round($precioUnitarioUsd * $cantidad, 2);
+
                 $this->db->prepare("
                     INSERT INTO movimientos_no_declarados_detalle
-                    (mov_no_declarado_id, producto_id, materia_prima_id, descripcion, cantidad, precio_unitario)
-                    VALUES (?, ?, ?, ?, ?, ?)
-                ")->execute([$movId, $detProductoId, $detMPId, $itemDescripcion, $cantidad, $precioUnitario]);
+                    (mov_no_declarado_id, producto_id, materia_prima_id, descripcion, cantidad, precio_unitario,
+                     moneda_codigo, cotizacion, precio_unitario_ars, precio_unitario_usd, importe_ars, importe_usd)
+                    VALUES (?, ?, ?, ?, ?, ?, 'ARS', ?, ?, ?, ?, ?)
+                ")->execute([
+                    $movId, $detProductoId, $detMPId, $itemDescripcion, $cantidad, $precioUnitario,
+                    $cot, $precioUnitario, $precioUnitarioUsd, $importeArs, $importeUsd,
+                ]);
 
                 // El movimiento de stock se registra por separado desde "Registrar Entrada/Salida"
             }
@@ -202,20 +216,26 @@ class Sdcomp extends Model
 
         $this->db->beginTransaction();
         try {
+            $cot = (float)($mov['cotizacion'] ?? 1);
+            if ($cot <= 0) { $cot = 1; }
+            $montoUsd = round($monto / $cot, 2);
             $this->db->prepare("
                 INSERT INTO movimientos_no_declarados_pagos
-                (mov_no_declarado_id, monto, descripcion, usuario_id)
-                VALUES (?, ?, ?, ?)
-            ")->execute([$movId, $monto, $descripcion, $_SESSION['user_id']]);
+                (mov_no_declarado_id, monto, descripcion, usuario_id,
+                 moneda_codigo, cotizacion, monto_ars, monto_usd)
+                VALUES (?, ?, ?, ?, 'ARS', ?, ?, ?)
+            ")->execute([$movId, $monto, $descripcion, $_SESSION['user_id'], $cot, $monto, $montoUsd]);
 
             $nuevoSaldo = (float)$mov['saldo_pendiente'] - $monto;
+            $nuevoSaldoUsd = max(0, (float)($mov['saldo_pendiente_usd'] ?? 0) - $montoUsd);
             $nuevoEstado = ($nuevoSaldo <= 0) ? 'COBRADO' : 'PARCIAL';
 
             $this->db->prepare("
                 UPDATE movimientos_no_declarados
-                SET saldo_pendiente = GREATEST(?, 0), estado = ?
+                SET saldo_pendiente = GREATEST(?, 0), saldo_pendiente_ars = GREATEST(?, 0),
+                    saldo_pendiente_usd = GREATEST(?, 0), estado = ?
                 WHERE id = ?
-            ")->execute([max($nuevoSaldo, 0), $nuevoEstado, $movId]);
+            ")->execute([max($nuevoSaldo, 0), max($nuevoSaldo, 0), $nuevoSaldoUsd, $nuevoEstado, $movId]);
 
             $this->db->commit();
         } catch (Exception $e) {

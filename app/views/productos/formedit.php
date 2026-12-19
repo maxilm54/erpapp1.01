@@ -6,7 +6,41 @@
     <input class="form-control mb-2" name="nombre" placeholder="Nombre" required value="<?= htmlspecialchars($producto['nombre']) ?>">
     <input class="form-control mb-2" name="sku" placeholder="SKU" required value="<?= htmlspecialchars($producto['sku']) ?>">
     <textarea class="form-control mb-2" name="descripcion"><?= htmlspecialchars($producto['descripcion']) ?></textarea>
-    <input class="form-control mb-2" name="precio_venta" type="number" step="0.01" required placeholder="Precio de Venta" value="<?= (float)$producto['precio_venta'] ?>">
+    <?php $monedaProd = strtoupper((string)($producto['moneda_venta_codigo'] ?? 'ARS')) === 'USD' ? 'USD' : 'ARS'; ?>
+    <?php $alicuotaProd = (float)($producto['alicuota_iva'] ?? 21); ?>
+    <div class="row g-2 mb-2">
+        <div class="col-md-4">
+            <label class="form-label">Moneda del precio</label>
+            <select class="form-select" name="moneda_venta_codigo">
+                <option value="ARS" <?= $monedaProd !== 'USD' ? 'selected' : '' ?>>$ ARS</option>
+                <option value="USD" <?= $monedaProd === 'USD' ? 'selected' : '' ?>>US$ USD</option>
+            </select>
+        </div>
+        <div class="col-md-4">
+            <label class="form-label">Precio de venta</label>
+            <input class="form-control" name="precio_venta" type="number" step="0.01" required placeholder="Precio de Venta" value="<?= (float)$producto['precio_venta'] ?>">
+        </div>
+        <div class="col-md-3">
+            <label class="form-label">IVA</label>
+            <select class="form-select" name="alicuota_iva">
+                <?php foreach ([21 => '21%', 10.5 => '10,5%', 27 => '27%', 5 => '5%', 2.5 => '2,5%', 0 => '0%'] as $ali => $label): ?>
+                    <option value="<?= e((string)$ali) ?>" <?= abs($alicuotaProd - (float)$ali) < 0.001 ? 'selected' : '' ?>><?= e($label) ?></option>
+                <?php endforeach; ?>
+            </select>
+        </div>
+        <div class="col-md-3">
+            <?php $tratProd = strtoupper((string)($producto['tratamiento_iva'] ?? 'GRAVADO')); ?>
+            <label class="form-label">Tratamiento IVA</label>
+            <select class="form-select" name="tratamiento_iva">
+                <?php foreach (['GRAVADO' => 'Gravado', 'EXENTO' => 'Exento', 'NO_GRAVADO' => 'No gravado', 'EXPORTACION' => 'Exportación'] as $clave => $label): ?>
+                    <option value="<?= e($clave) ?>" <?= $tratProd === $clave ? 'selected' : '' ?>><?= e($label) ?></option>
+                <?php endforeach; ?>
+            </select>
+        </div>
+    </div>
+    <div class="form-text mb-3">
+        Equivalente actual: <?= money($producto['precio_venta_ars'] ?? 0, 'ARS') ?> / <?= money($producto['precio_venta_usd'] ?? 0, 'USD') ?>.
+    </div>
 
     <div class="form-check mb-3">
         <input class="form-check-input" type="checkbox" name="usa_serie" value="1" id="usaSerie"

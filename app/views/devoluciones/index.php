@@ -29,7 +29,7 @@
 
         <?php foreach ($devoluciones as $d): ?>
             <tr>
-                <td><?= (int)$d['numero'] ?></td>
+                <td><?= e(numero_comprobante('DEVOLUCION', (int)$d['numero'])) ?></td>
                 <td><?= date('d/m/Y H:i', strtotime($d['created_at'])) ?></td>
                 <td><?= htmlspecialchars($d['nombre_cliente']) ?></td>
                 <td>

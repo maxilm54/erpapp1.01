@@ -196,6 +196,7 @@ public function delete(int $id): bool {
 | RemitossalidaController | Ventas | Remitos de salida (manuales y desde NP) |
 | DevolucionesController | Ventas | Devoluciones de remitos (stock, ctacte, caja, asientos, PDF, email) |
 | CobrosController | Finanzas | Cobros a clientes |
+| CobranzasController | Finanzas | Cobranzas con múltiples pagos/cheques aplicados a deudas y saldo a favor |
 | ChequesController | Finanzas | Cartera de cheques de terceros y vencimientos |
 | CtacteController | Finanzas | Cuenta corriente de clientes |
 | CuentacorrienteempresaController | Finanzas | Cuenta corriente de la empresa (ingresos/gastos + deuda por proveedor) |
@@ -256,6 +257,7 @@ public function delete(int $id): bool {
 | Ajustestock | ajustes_stock | Tenant |
 | Devolucion | devoluciones | Tenant |
 | Cobro | cobros | Tenant |
+| Cobranza | cobranzas | Tenant |
 | Cheque | cheques | Tenant |
 | Cuentacorrientecliente | cuentas_corriente_clientes | Tenant |
 | Cuentacorrienteempresa | cuentas_corrientes_empresa | Tenant |
@@ -263,7 +265,7 @@ public function delete(int $id): bool {
 | Gasto | gastos | Tenant |
 | AsientoContable | asientos_contables | Tenant |
 | CuentaContable | cuentas_contables | Tenant |
-| CajaBanco | cajas_bancos | Tenant |
+| CajaBanco | tesoreria_cuentas, tesoreria_movimientos, tesoreria_transferencias | Tenant |
 | ConciliacionBancaria | conciliaciones_bancarias | Tenant |
 | Impuesto | impuestos | Tenant |
 | Sdcomp | movimientos_no_declarados | Tenant |
@@ -340,7 +342,7 @@ Receta (BOM) → Orden de Producción → Avances → Confirmación
 - Reserva MP automáticamente. Avances parciales permitidos.
 - Con procesos, la OP nace con las piezas en 0. Se cargan al **proceso 1** desde el botón *Iniciar producción* (`iniciarPiezasProceso`), que registra `ordenes_produccion.produccion_inicio_at` la primera vez. Recién después aparecen los movimientos al proceso 2. El fin se guarda en `finalizada_at` y las vistas muestran inicio, fin y horas totales (migración 043).
 - La receta puede incluir **productos** como componentes además de materias primas, pero solo si la empresa activa *Configuraciones → Productos en recetas* (`configuraciones.usar_productos_recetas = 1`, migración 040). Se guardan en `recetas_detalle.producto_id`; `Receta::detalle()` y el flujo de reserva/consumo de MP siguen tomando únicamente las materias primas (`materia_prima_id`).
-- En la receta, el costo de un producto componente es su **precio de venta** (`productos.precio_venta`), porque no tiene precio de compra propio.
+- En la receta, el costo de una MP y de un producto componente es su **precio de compra** de la lista correspondiente en **Compras → Precios de compra**: `materias_primas.precio_actual` (MP) y `productos_costos.precio_compra` (productos), usando el equivalente ARS. Si la lista no tiene precio cargado, se usa el último precio de compra de una OC. `PrecioCompra::preciosCompraMateriasPrimas()` y `PrecioCompra::preciosCompraProductos()` resuelven ese costo para la vista de la receta y `Receta::resumenCostos()`.
 - Cada proceso de fabricación tiene un **costo fijo por pieza** (`recetas_procesos.costo`, migración 042) que puede ser 0 y no se multiplica por la cantidad. La receta muestra el total de procesos y el **Costo Total Fabricación** = insumos + procesos.
 - Producción valida el stock de los productos componentes al crear la OP, al iniciarla y al mover/finalizar/confirmar piezas. Si falta stock, muestra el faltante y el máximo producible; no deja iniciar la OP con faltantes. Al confirmar producción descuenta esos productos con un movimiento `SALIDA` origen `OP`; si usan series, pasan a `CONSUMIDO` y quedan ligadas a la OP (`series.orden_produccion_id`, migración 041).
 - Una **Nota de Pedido aprobada** se puede convertir en OP desde su vista (`notaspedido/generar-produccion`), solo si la empresa activa *Configuraciones → Producción desde Notas de Pedido* (`np_generar_produccion`, migración 044). Requiere que la NP tenga **un único producto activo** y que ese producto tenga **exactamente una receta activa**; si no, se muestra el motivo y no se genera. La OP queda vinculada con `ordenes_produccion.nota_pedido_id` (unique) y usa la misma reserva de MP de `OrdenProduccion::crear()`.
@@ -436,7 +438,7 @@ La anulación revierte según el estado: si está en tránsito devuelve al orige
 20. **Cheques de terceros (migraciones 023 y 024)**: cuando un cobro se registra con medio de pago Cheque, además del `pagos` se guarda una fila en `cheques` (un cheque por pago). Datos: tipo (`FISICO`/`ECHEQ`), número, banco, sucursal, titular, CUIT, fechas de emisión/vencimiento, monto, caja/banco destino, observaciones y estado (`EN_CARTERA`, `DEPOSITADO`, `COBRADO`, `ENDOSADO`, `RECHAZADO`, `ANULADO`).
    - Los campos se validan con `Cheque::datosDesdePost()`; `Cobro::registrar()` y `Pago::registrar()` insertan el cheque dentro de su transacción. Anular el cobro pasa el cheque a `ANULADO`.
    - La cartera se ve en `/cheques` (índice, detalle, edición y cambio de estado). Los avisos de vencimiento se envían con el CLI `php app/helpers/notificar_cheques.php [--dias=7]`; el script recorre tenants, usa el SMTP del tenant (`EmailConfig`) y marca `cheques.ultimo_aviso_at` para no repetir el mail el mismo día.
-   - **Flujo financiero:** al recibir el cheque solo se acredita la ctacte del cliente y se debita `1350 Cheques en cartera` (activo). No toca caja/banco. `COBRADO` genera recién ahí el ingreso en la caja/banco elegida (`movimientos_caja` + asiento). `ENDOSADO` saca el cheque de cartera y cancela deuda con el proveedor vía `cuentas_corrientes_empresa` (`tipo = ENDOSO`), sin pasar por banco. `RECHAZADO` revierte la acreditación (si existía) y vuelve a debitar al cliente. Para anular el cheque hay que anular el cobro.
+   - **Flujo financiero:** al recibir el cheque solo se acredita la ctacte del cliente y se debita `1350 Cheques en cartera` (activo). No toca caja/banco. `COBRADO` genera recién ahí el ingreso en la cuenta de Tesorería elegida (`tesoreria_movimientos` + asiento). `ENDOSADO` saca el cheque de cartera y cancela deuda con el proveedor vía `cuentas_corrientes_empresa` (`tipo = ENDOSO`), sin pasar por banco. `RECHAZADO` revierte la acreditación (si existía) y vuelve a debitar al cliente. Para anular el cheque hay que anular el cobro.
 
 21. **Circuito de compras (migraciones 025, 026 y 027)**: OC → aprobación → ingreso de mercadería → factura → orden de pago.
     - **Aprobación de OC (025):** `ordenes_compra` tiene `aprobada_at` + `aprobado_por`. `OrdenCompra::aprobar($id, $usuarioId)` es transaction-aware, valida con `FOR UPDATE` que la OC esté `PENDIENTE` y registra quién y cuándo aprobó. El botón de aprobar es POST con CSRF (ya no un GET).

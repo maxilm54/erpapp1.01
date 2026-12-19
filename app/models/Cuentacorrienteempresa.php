@@ -1,5 +1,6 @@
 <?php
 require_once BASE_PATH . '/app/core/Model.php';
+require_once BASE_PATH . '/app/helpers/DocumentoBimonetario.php';
 
 /**
  * Cuenta corriente de la empresa.
@@ -8,22 +9,49 @@ require_once BASE_PATH . '/app/core/Model.php';
  */
 class CuentaCorrienteEmpresa extends Model
 {
+    private function montosBimonetarios(array $data): array
+    {
+        $cot = DocumentoBimonetario::cotizacion($data['cotizacion'] ?? null);
+        $cotRef = (float)$cot['valor'];
+        if ($cotRef <= 0) { $cotRef = 1; }
+        $moneda = DocumentoBimonetario::moneda((string)($data['moneda_codigo'] ?? 'ARS'));
+        $monto = (float)($data['monto'] ?? 0);
+        $montoArs = $moneda === 'USD' ? round($monto * $cotRef, 2) : round($monto, 2);
+        $montoUsd = $moneda === 'USD' ? round($monto, 2) : round($monto / $cotRef, 2);
+
+        return [
+            'moneda_codigo' => $moneda,
+            'cotizacion' => $cotRef,
+            'cotizacion_id' => $cot['id'] ?: null,
+            'monto_ars' => $montoArs,
+            'monto_usd' => $montoUsd,
+        ];
+    }
+
     public function create(array $data): int
     {
+        $m = $this->montosBimonetarios($data);
         $sql = "INSERT INTO cuentas_corrientes_empresa
-                (tipo, descripcion, monto, fecha, categoria_id, proveedor_id, referencia_id, referencia_tipo, usuario_id)
-                VALUES (:tipo, :descripcion, :monto, :fecha, :categoria_id, :proveedor_id, :referencia_id, :referencia_tipo, :usuario_id)";
+                (tipo, descripcion, monto, fecha, categoria_id, proveedor_id, referencia_id, referencia_tipo, usuario_id,
+                 moneda_codigo, cotizacion, cotizacion_id, monto_ars, monto_usd)
+                VALUES (:tipo, :descripcion, :monto, :fecha, :categoria_id, :proveedor_id, :referencia_id, :referencia_tipo, :usuario_id,
+                 :moneda_codigo, :cotizacion, :cotizacion_id, :monto_ars, :monto_usd)";
         $stmt = $this->db->prepare($sql);
         $stmt->execute([
             ':tipo'           => strtoupper($data['tipo']),
             ':descripcion'    => $data['descripcion'],
-            ':monto'          => (float)$data['monto'],
+            ':monto'          => $m['monto_ars'],
             ':fecha'          => $data['fecha'] ?? date('Y-m-d H:i:s'),
             ':categoria_id'   => !empty($data['categoria_id']) ? (int)$data['categoria_id'] : null,
             ':proveedor_id'   => !empty($data['proveedor_id']) ? (int)$data['proveedor_id'] : null,
             ':referencia_id'  => !empty($data['referencia_id']) ? (int)$data['referencia_id'] : null,
             ':referencia_tipo' => $data['referencia_tipo'] ?? null,
             ':usuario_id'     => (int)$data['usuario_id'],
+            ':moneda_codigo'  => $m['moneda_codigo'],
+            ':cotizacion'     => $m['cotizacion'],
+            ':cotizacion_id'  => $m['cotizacion_id'],
+            ':monto_ars'      => $m['monto_ars'],
+            ':monto_usd'      => $m['monto_usd'],
         ]);
         return (int)$this->db->lastInsertId();
     }
@@ -138,23 +166,34 @@ class CuentaCorrienteEmpresa extends Model
 
     public function update(int $id, array $data): bool
     {
+        $m = $this->montosBimonetarios($data);
         $sql = "UPDATE cuentas_corrientes_empresa SET
                     tipo = :tipo,
                     descripcion = :descripcion,
                     monto = :monto,
                     fecha = :fecha,
                     categoria_id = :categoria_id,
-                    proveedor_id = :proveedor_id
+                    proveedor_id = :proveedor_id,
+                    moneda_codigo = :moneda_codigo,
+                    cotizacion = :cotizacion,
+                    cotizacion_id = :cotizacion_id,
+                    monto_ars = :monto_ars,
+                    monto_usd = :monto_usd
                 WHERE id = :id";
         $stmt = $this->db->prepare($sql);
         return $stmt->execute([
             ':id'           => $id,
             ':tipo'         => strtoupper($data['tipo']),
             ':descripcion'  => $data['descripcion'],
-            ':monto'        => (float)$data['monto'],
+            ':monto'        => $m['monto_ars'],
             ':fecha'        => $data['fecha'],
             ':categoria_id' => !empty($data['categoria_id']) ? (int)$data['categoria_id'] : null,
             ':proveedor_id' => !empty($data['proveedor_id']) ? (int)$data['proveedor_id'] : null,
+            ':moneda_codigo' => $m['moneda_codigo'],
+            ':cotizacion'   => $m['cotizacion'],
+            ':cotizacion_id' => $m['cotizacion_id'],
+            ':monto_ars'    => $m['monto_ars'],
+            ':monto_usd'    => $m['monto_usd'],
         ]);
     }
 

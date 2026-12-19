@@ -7,6 +7,8 @@ require_once BASE_PATH.'/app/models/Deposito.php';
 require_once BASE_PATH.'/app/models/Reservaproductonp.php';
 require_once BASE_PATH.'/app/models/Configuracion.php';
 require_once BASE_PATH.'/app/helpers/AsientoAutomatico.php';
+require_once BASE_PATH.'/app/helpers/DocumentoBimonetario.php';
+require_once BASE_PATH.'/app/helpers/FiscalVenta.php';
 class RemitoSalida extends Model
 {
     protected string $table = 'remitos_salida';
@@ -80,6 +82,8 @@ class RemitoSalida extends Model
         // Cabecera (soporta remitos con o sin NP)
         $stmt = $this->db->prepare("
             SELECT r.id, r.created_at, r.observaciones, r.numero, r.pdf_path,
+                r.moneda_codigo, r.cotizacion, r.total_ars, r.total_usd,
+                r.letra, r.codigo_afip, r.estado_fiscal,
                 COALESCE(r.cliente_nombre, c.razon_social) AS cliente,
                 COALESCE(r.cliente_direccion, c.direccion) AS direccion,
                 COALESCE(r.cliente_cuit, c.cuit) AS cuit
@@ -97,7 +101,11 @@ if (!$remito) {
 
         // Detalle (soporta items sin producto)
         $stmt = $this->db->prepare("
-            SELECT d.cantidad, d.precio_unitario, d.descripcion, COALESCE(p.nombre, mp.nombre, d.descripcion) AS nombre
+            SELECT d.cantidad, d.precio_unitario, d.descripcion,
+                   d.moneda_codigo, d.cotizacion, d.precio_unitario_ars, d.precio_unitario_usd,
+                   d.importe_ars, d.importe_usd,
+                   d.alicuota_iva, d.iva_ars, d.iva_usd,
+                   COALESCE(p.nombre, mp.nombre, d.descripcion) AS nombre
             FROM remitos_salida_detalle d
             LEFT JOIN productos p ON p.id = d.producto_id
             LEFT JOIN materias_primas mp ON mp.id = d.materia_prima_id
@@ -407,11 +415,16 @@ if (!$remito) {
         array $items,
         ?string $observaciones = null,
         array $itemsManuales = [],
-        array $itemsMp = []
+        array $itemsMp = [],
+        array $opciones = []
         ): int{
         if (!empty($itemsMp) && !(new Configuracion())->activa('usar_venta_mp', false)) {
             throw new Exception('La venta de materias primas no está habilitada en Configuraciones.');
         }
+
+        $cotRemito = DocumentoBimonetario::cotizacion();
+        $cotDefault = (float)$cotRemito['valor'];
+        if ($cotDefault <= 0) { $cotDefault = 1; }
 
         $inTransaction = $this->db->inTransaction();
         if (!$inTransaction) {
@@ -421,6 +434,14 @@ if (!$remito) {
         try {
             $numero = (new Numerador())->siguiente('REMITO');
             $cc = new CuentaCorrienteCliente();
+            $contextoFiscal = FiscalVenta::contextoEmisor();
+            $definicionesFiscales = FiscalVenta::resolverDefiniciones(
+                $opciones,
+                'REMITO_SALIDA',
+                null,
+                'NOTA_PEDIDO',
+                $notaPedidoId
+            );
 
             // Agregar S/N de series seleccionadas a observaciones
             $observaciones = $this->conObservacionesConSeries($items, $observaciones, $itemsMp);
@@ -432,10 +453,14 @@ if (!$remito) {
 
             $stmt = $this->db->prepare("
                 INSERT INTO remitos_salida
-                (numero, nota_pedido_id, lista_precio_id, usuario_id, observaciones)
-                VALUES (?, ?, ?, ?, ?)
+                (numero, nota_pedido_id, lista_precio_id, usuario_id, observaciones,
+                 moneda_codigo, cotizacion, cotizacion_id, total_ars, total_usd)
+                VALUES (?, ?, ?, ?, ?, 'ARS', ?, ?, 0, 0)
             ");
-            $stmt->execute([$numero, $notaPedidoId, $listaPrecioNp, $usuarioId, $observaciones]);
+            $stmt->execute([
+                $numero, $notaPedidoId, $listaPrecioNp, $usuarioId, $observaciones,
+                $cotDefault, $cotRemito['id'] ?: null,
+            ]);
 
             $remitoId = (int)$this->db->lastInsertId();
             error_log('Remito de Salida creado con ID: ' . $remitoId . ' - ' . __FILE__ . ':' . __LINE__);
@@ -459,7 +484,7 @@ if (!$remito) {
                     throw new Exception('ID de producto inválido');
                 }
 
-                $stmtProd = $this->db->prepare("SELECT nombre, usa_serie, usa_lote FROM productos WHERE id = ?");
+                $stmtProd = $this->db->prepare("SELECT nombre, usa_serie, usa_lote, alicuota_iva, tratamiento_iva FROM productos WHERE id = ?");
                 $stmtProd->execute([$productoId]);
                 $prodDatos = $stmtProd->fetch(PDO::FETCH_ASSOC);
                 $nombreProd = $prodDatos['nombre'] ?? "ID: $productoId";
@@ -590,44 +615,87 @@ if (!$remito) {
                 // Detalle
                 $this->db->prepare("
                     INSERT INTO remitos_salida_detalle
-                    (remito_id, producto_id, cantidad, precio_unitario)
-                    VALUES (?, ?, ?, ?)
+                    (remito_id, producto_id, cantidad, precio_unitario,
+                     moneda_codigo, cotizacion, cotizacion_id,
+                     precio_unitario_ars, precio_unitario_usd, importe_ars, importe_usd,
+                     alicuota_iva, iva_ars, iva_usd)
+                    VALUES (?, ?, ?, ?, 'ARS', 1, NULL, 0, 0, 0, 0, 0, 0, 0)
                 ")->execute([
                     $remitoId,
                     $productoId,
                     $cantidad,
                     0 // Se actualizará con el precio de la NP a continuación
                 ]);
-                //traer el valor del proiducto en esa np:
-                $npdata= (new CuentaCorrienteCliente())->datonp($notaPedidoId,$productoId);
-                $cliente_id=$npdata['cliente_id'];
-                $precio=$npdata['precio'];
-                $subtotal=$precio*$cantidad;
+
+                // Traer el valor del producto en esa NP (incluye moneda/cotizacion)
+                $npdata = (new CuentaCorrienteCliente())->datonp($notaPedidoId, $productoId);
+                $cliente_id = $npdata['cliente_id'];
+                $precio = (float)$npdata['precio'];
+                $monedaLinea = strtoupper((string)($npdata['moneda_codigo'] ?? 'ARS'));
+                $cotLinea = (float)($npdata['cotizacion'] ?? 1);
+                if ($cotLinea <= 0) { $cotLinea = 1; }
+
+                $precioArs = isset($npdata['precio_ars']) && (float)$npdata['precio_ars'] != 0.0
+                    ? (float)$npdata['precio_ars']
+                    : ($monedaLinea === 'USD' ? $precio * $cotLinea : $precio);
+                $precioUsd = isset($npdata['precio_usd']) && (float)$npdata['precio_usd'] != 0.0
+                    ? (float)$npdata['precio_usd']
+                    : ($monedaLinea === 'USD' ? $precio : ($cotLinea > 0 ? $precio / $cotLinea : 0));
+
+                $subtotalUsd = round($precioUsd * $cantidad, 2);
+                $subtotalArs = round($precioArs * $cantidad, 2);
+                $subtotal = $subtotalArs;
+                $efProd = FiscalVenta::efectivoLinea(
+                    $npdata['alicuota_iva'] ?? 0,
+                    $npdata['tratamiento_iva'] ?? ($prodDatos['tratamiento_iva'] ?? null),
+                    $contextoFiscal
+                );
+                $alicuotaIva = (float)$efProd['alicuota_iva'];
+                $tratamientoIva = $efProd['tratamiento_iva'];
+                $ivaArs = round($subtotalArs * $alicuotaIva / 100, 2);
+                $ivaUsd = round($subtotalUsd * $alicuotaIva / 100, 2);
+                $totalLineaArs = round($subtotalArs + $ivaArs, 2);
+                $totalLineaUsd = round($subtotalUsd + $ivaUsd, 2);
 
                 // Obtener nombre del cliente para ctacte (soporta cliente ocasional 9999)
                 $stmtCli = $this->db->prepare("SELECT razon_social FROM clientes WHERE id = ?");
                 $stmtCli->execute([$cliente_id]);
                 $clienteNombre = $stmtCli->fetchColumn() ?: null;
 
-                // Actualizar precio_unitario en el detalle
+                // Actualizar precio y equivalencias en el detalle
                 $this->db->prepare("
-                    UPDATE remitos_salida_detalle SET precio_unitario = ? 
+                    UPDATE remitos_salida_detalle
+                    SET precio_unitario = ?, moneda_codigo = ?, cotizacion = ?,
+                        precio_unitario_ars = ?, precio_unitario_usd = ?,
+                        importe_ars = ?, importe_usd = ?,
+                        alicuota_iva = ?, tratamiento_iva = ?, iva_ars = ?, iva_usd = ?
                     WHERE remito_id = ? AND producto_id = ?
-                ")->execute([$precio, $remitoId, $productoId]);
-                //llamo al modelo cuenta corriente para registrar el debito
+                ")->execute([
+                    $precio, $monedaLinea, $cotLinea,
+                    $precioArs, $precioUsd,
+                    $subtotalArs, $subtotalUsd,
+                    $alicuotaIva, $tratamientoIva, $ivaArs, $ivaUsd,
+                    $remitoId, $productoId,
+                ]);
+
+                // Ctacte: el legacy guarda ARS y el subledger USD guarda dolares.
+                $montoOriginal = $monedaLinea === 'USD' ? $totalLineaUsd : $totalLineaArs;
                 $cc->registrarDebito(
                     $cliente_id,
-                    $subtotal,
+                    $montoOriginal,
                     'REMITO',
                     $remitoId,
                     $usuarioId,
                     'Remito generado desde NP #' . $notaPedidoId,
-                    $clienteNombre
+                    $clienteNombre,
+                    $monedaLinea,
+                    $cotLinea,
+                    $totalLineaUsd
                 );
-                // Generar asiento contable automático
+                // Generar asiento contable automático (ARS)
                 try {
                     $asientoAuto = new AsientoAutomatico();
-                    $asientoAuto->ventaDebito($cliente_id, $subtotal, 'REMITO', $remitoId, $usuarioId);
+                    $asientoAuto->ventaDebito($cliente_id, $totalLineaArs, 'REMITO', $remitoId, $usuarioId);
                 } catch (Exception $e) {
                     error_log("Error generando asiento para remito #{$remitoId}: " . $e->getMessage());
                 }
@@ -743,7 +811,7 @@ if (!$remito) {
                     }
                     if ($cantidad <= 0) continue;
 
-                    $stmtMp = $this->db->prepare("SELECT nombre, precio_actual, usa_serie, usa_lote FROM materias_primas WHERE id = ?");
+                    $stmtMp = $this->db->prepare("SELECT nombre, precio_actual, usa_serie, usa_lote, alicuota_iva, tratamiento_iva FROM materias_primas WHERE id = ?");
                     $stmtMp->execute([$mpId]);
                     $mpDatos = $stmtMp->fetch(PDO::FETCH_ASSOC);
                     if (!$mpDatos) {
@@ -823,14 +891,46 @@ if (!$remito) {
                         );
                     }
 
-                    $subtotalMp = $precioMp * $cantidad;
+                    $monedaMp = is_array($itemValue)
+                        ? DocumentoBimonetario::moneda((string)($itemValue['moneda_codigo'] ?? 'ARS'))
+                        : 'ARS';
+                    $cotMp = is_array($itemValue) && !empty($itemValue['cotizacion'])
+                        ? (float)$itemValue['cotizacion']
+                        : $cotDefault;
+                    if ($cotMp <= 0) { $cotMp = $cotDefault; }
+
+                    $precioMpArs = $monedaMp === 'USD' ? $precioMp * $cotMp : $precioMp;
+                    $precioMpUsd = $monedaMp === 'USD' ? $precioMp : ($cotMp > 0 ? $precioMp / $cotMp : 0);
+                    $subtotalMp = round($precioMpArs * $cantidad, 2);
+                    $subtotalMpUsd = round($precioMpUsd * $cantidad, 2);
+                    $alicuotaMpRaw = is_array($itemValue) && isset($itemValue['alicuota_iva']) && $itemValue['alicuota_iva'] !== ''
+                        ? (float)$itemValue['alicuota_iva']
+                        : (float)($mpDatos['alicuota_iva'] ?? 0);
+                    $efMp = FiscalVenta::efectivoLinea(
+                        $alicuotaMpRaw,
+                        (is_array($itemValue) ? ($itemValue['tratamiento_iva'] ?? null) : null) ?? ($mpDatos['tratamiento_iva'] ?? null),
+                        $contextoFiscal
+                    );
+                    $alicuotaMp = (float)$efMp['alicuota_iva'];
+                    $tratamientoMp = $efMp['tratamiento_iva'];
+                    $ivaMpArs = round($subtotalMp * $alicuotaMp / 100, 2);
+                    $ivaMpUsd = round($subtotalMpUsd * $alicuotaMp / 100, 2);
+
                     $this->db->prepare("
                         INSERT INTO remitos_salida_detalle
-                        (remito_id, producto_id, materia_prima_id, descripcion, cantidad, precio_unitario)
-                        VALUES (?, NULL, ?, NULL, ?, ?)
-                    ")->execute([$remitoId, $mpId, $cantidad, $precioMp]);
+                        (remito_id, producto_id, materia_prima_id, descripcion, cantidad, precio_unitario,
+                         moneda_codigo, cotizacion, cotizacion_id,
+                         precio_unitario_ars, precio_unitario_usd, importe_ars, importe_usd,
+                         alicuota_iva, tratamiento_iva, iva_ars, iva_usd)
+                        VALUES (?, NULL, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    ")->execute([
+                        $remitoId, $mpId, $cantidad, $precioMp,
+                        $monedaMp, $cotMp, $cotRemito['id'] ?: null,
+                        $precioMpArs, $precioMpUsd, $subtotalMp, $subtotalMpUsd,
+                        $alicuotaMp, $tratamientoMp, $ivaMpArs, $ivaMpUsd,
+                    ]);
 
-                    $totalRemito += $subtotalMp;
+                    $totalRemito += $subtotalMp + $ivaMpArs;
 
                     $depositoMov = $depositoId ?: (new Deposito())->principalId();
                     if ($usaSerieMp && !empty($seriesSeleccionadas)) {
@@ -878,18 +978,24 @@ if (!$remito) {
                     }
 
                     if ($cliMpId > 0) {
+                        $totalLineaMpUsd = $subtotalMpUsd + $ivaMpUsd;
+                        $totalLineaMpArs = $subtotalMp + $ivaMpArs;
+                        $montoMpOriginal = $monedaMp === 'USD' ? $totalLineaMpUsd : $totalLineaMpArs;
                         $cc->registrarDebito(
                             $cliMpId,
-                            $subtotalMp,
+                            $montoMpOriginal,
                             'REMITO',
                             $remitoId,
                             $usuarioId,
                             'Remito generado desde NP #' . $notaPedidoId,
-                            $cliMpNombre
+                            $cliMpNombre,
+                            $monedaMp,
+                            $cotMp,
+                            $totalLineaMpUsd
                         );
                         try {
                             $asientoAutoMp = new AsientoAutomatico();
-                            $asientoAutoMp->ventaDebito($cliMpId, $subtotalMp, 'REMITO', $remitoId, $usuarioId);
+                            $asientoAutoMp->ventaDebito($cliMpId, $totalLineaMpArs, 'REMITO', $remitoId, $usuarioId);
                         } catch (Exception $e) {
                             error_log("Error generando asiento (MP) para remito #{$remitoId}: " . $e->getMessage());
                         }
@@ -911,7 +1017,7 @@ if (!$remito) {
                 $cliLibreNombre = $npCli['razon_social'] ?? null;
 
                 $stmtDetLibre = $this->db->prepare("
-                    SELECT id, descripcion, precio
+                    SELECT id, descripcion, precio, moneda_codigo, cotizacion, precio_ars, precio_usd, alicuota_iva, tratamiento_iva
                     FROM notas_pedido_detalle
                     WHERE id = ? AND nota_pedido_id = ? AND producto_id IS NULL
                 ");
@@ -927,27 +1033,62 @@ if (!$remito) {
                     $descripcionLibre = trim((string)$lineaLibre['descripcion']);
                     $precioLibre = (float)$lineaLibre['precio'];
                     if ($descripcionLibre === '') continue;
-                    $subtotalLibre = $precioLibre * $cantidad;
+
+                    $monedaLibre = strtoupper((string)($lineaLibre['moneda_codigo'] ?? 'ARS'));
+                    $cotLibre = (float)($lineaLibre['cotizacion'] ?? $cotDefault);
+                    if ($cotLibre <= 0) { $cotLibre = $cotDefault; }
+                    $precioLibreArs = (float)($lineaLibre['precio_ars'] ?? 0);
+                    $precioLibreUsd = (float)($lineaLibre['precio_usd'] ?? 0);
+                    if ($precioLibreArs == 0.0 && $precioLibreUsd == 0.0) {
+                        $precioLibreArs = $monedaLibre === 'USD' ? $precioLibre * $cotLibre : $precioLibre;
+                        $precioLibreUsd = $monedaLibre === 'USD' ? $precioLibre : ($cotLibre > 0 ? $precioLibre / $cotLibre : 0);
+                    }
+
+                    $subtotalLibre = round($precioLibreArs * $cantidad, 2);
+                    $subtotalLibreUsd = round($precioLibreUsd * $cantidad, 2);
+                    $efLibre = FiscalVenta::efectivoLinea(
+                        $lineaLibre['alicuota_iva'] ?? 0,
+                        $lineaLibre['tratamiento_iva'] ?? null,
+                        $contextoFiscal
+                    );
+                    $alicuotaLibre = (float)$efLibre['alicuota_iva'];
+                    $tratamientoLibre = $efLibre['tratamiento_iva'];
+                    $ivaLibreArs = round($subtotalLibre * $alicuotaLibre / 100, 2);
+                    $ivaLibreUsd = round($subtotalLibreUsd * $alicuotaLibre / 100, 2);
 
                     $this->db->prepare("
                         INSERT INTO remitos_salida_detalle
-                        (remito_id, producto_id, descripcion, cantidad, precio_unitario)
-                        VALUES (?, NULL, ?, ?, ?)
-                    ")->execute([$remitoId, $descripcionLibre, $cantidad, $precioLibre]);
+                        (remito_id, producto_id, descripcion, cantidad, precio_unitario,
+                         moneda_codigo, cotizacion, cotizacion_id,
+                         precio_unitario_ars, precio_unitario_usd, importe_ars, importe_usd,
+                         alicuota_iva, tratamiento_iva, iva_ars, iva_usd)
+                        VALUES (?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    ")->execute([
+                        $remitoId, $descripcionLibre, $cantidad, $precioLibre,
+                        $monedaLibre, $cotLibre, $cotRemito['id'] ?: null,
+                        $precioLibreArs, $precioLibreUsd, $subtotalLibre, $subtotalLibreUsd,
+                        $alicuotaLibre, $tratamientoLibre, $ivaLibreArs, $ivaLibreUsd,
+                    ]);
 
                     if ($cliLibreId > 0) {
+                        $totalLibreUsd = $subtotalLibreUsd + $ivaLibreUsd;
+                        $totalLibreArs = $subtotalLibre + $ivaLibreArs;
+                        $montoLibreOriginal = $monedaLibre === 'USD' ? $totalLibreUsd : $totalLibreArs;
                         $cc->registrarDebito(
                             $cliLibreId,
-                            $subtotalLibre,
+                            $montoLibreOriginal,
                             'REMITO',
                             $remitoId,
                             $usuarioId,
                             'Remito generado desde NP #' . $notaPedidoId,
-                            $cliLibreNombre
+                            $cliLibreNombre,
+                            $monedaLibre,
+                            $cotLibre,
+                            $totalLibreUsd
                         );
                         try {
                             $asientoAutoLibre = new AsientoAutomatico();
-                            $asientoAutoLibre->ventaDebito($cliLibreId, $subtotalLibre, 'REMITO', $remitoId, $usuarioId);
+                            $asientoAutoLibre->ventaDebito($cliLibreId, $totalLibreArs, 'REMITO', $remitoId, $usuarioId);
                         } catch (Exception $e) {
                             error_log("Error generando asiento (linea libre) para remito #{$remitoId}: " . $e->getMessage());
                         }
@@ -979,6 +1120,9 @@ if (!$remito) {
 
             
 
+            $recalcFiscal = $this->recalcularTotalesRemito($remitoId, $cotDefault, $definicionesFiscales, $contextoFiscal);
+            $this->registrarDebitoImpuestosRemito($remitoId, $usuarioId, $cc, 'NOTA_PEDIDO', $notaPedidoId, $recalcFiscal);
+
             // ✅ Commit;
 
             if (!$inTransaction) {
@@ -992,6 +1136,146 @@ if (!$remito) {
             }
             error_log('Error al generar remito: ' . $e->getMessage() . ' - ' . __FILE__ . ':' . __LINE__);
             throw new Exception('Error al generar remito: ' . $e->getMessage());
+        }
+    }
+
+    private function recalcularTotalesRemito(
+        int $remitoId,
+        ?float $cotizacion = null,
+        ?array $definiciones = null,
+        ?array $contexto = null
+    ): array {
+        $stmt = $this->db->prepare("
+            SELECT id, cantidad, precio_unitario, moneda_codigo, cotizacion,
+                   alicuota_iva, tratamiento_iva
+            FROM remitos_salida_detalle
+            WHERE remito_id = ?
+            ORDER BY id ASC
+        ");
+        $stmt->execute([$remitoId]);
+        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
+
+        $cot = $cotizacion;
+        if ($cot === null || $cot <= 0) {
+            $stmtCot = $this->db->prepare("SELECT cotizacion FROM remitos_salida WHERE id = ?");
+            $stmtCot->execute([$remitoId]);
+            $cot = (float)$stmtCot->fetchColumn();
+        }
+        if ($cot <= 0) { $cot = 1; }
+
+        if ($definiciones === null) {
+            $definiciones = FiscalVenta::resolverDefiniciones([], 'REMITO_SALIDA', $remitoId);
+        }
+        $ctx = $contexto ?? FiscalVenta::contextoEmisor();
+        // El detalle ya guarda el tratamiento/alicuota efectivo del documento:
+        // se conserva aunque cambie la condicion actual del emisor.
+        $ctx['discrimina_iva'] = true;
+
+        $items = [];
+        foreach ($rows as $row) {
+            $items[] = [
+                'cantidad' => (string)($row['cantidad'] ?? '0'),
+                'precio' => (string)($row['precio_unitario'] ?? '0'),
+                'moneda_codigo' => (string)($row['moneda_codigo'] ?? 'ARS'),
+                'cotizacion' => (string)($row['cotizacion'] ?? $cot),
+                'alicuota_iva' => (string)($row['alicuota_iva'] ?? '0'),
+                'tratamiento_iva' => $row['tratamiento_iva'] ?? null,
+            ];
+        }
+
+        $calc = FiscalVenta::calcular($items, (string)$cot, false, $definiciones, $ctx);
+        $upd = $this->db->prepare("
+            UPDATE remitos_salida_detalle
+            SET precio_unitario_ars = ?, precio_unitario_usd = ?,
+                importe_ars = ?, importe_usd = ?,
+                alicuota_iva = ?, tratamiento_iva = ?, iva_ars = ?, iva_usd = ?
+            WHERE id = ?
+        ");
+        foreach ($calc['lineas'] as $i => $linea) {
+            if (!isset($rows[$i])) continue;
+            $cantidad = (float)($rows[$i]['cantidad'] ?? 0);
+            $precioArs = $cantidad > 0 ? ((float)$linea['importe_ars'] / $cantidad) : 0;
+            $precioUsd = $cantidad > 0 ? ((float)$linea['importe_usd'] / $cantidad) : 0;
+            $upd->execute([
+                number_format($precioArs, 6, '.', ''),
+                number_format($precioUsd, 6, '.', ''),
+                number_format((float)$linea['importe_ars'], 2, '.', ''),
+                number_format((float)$linea['importe_usd'], 2, '.', ''),
+                number_format((float)($linea['alicuota_iva'] ?? 0), 2, '.', ''),
+                $linea['tratamiento_iva'] ?? 'GRAVADO',
+                number_format((float)$linea['iva_ars'], 2, '.', ''),
+                number_format((float)$linea['iva_usd'], 2, '.', ''),
+                (int)$rows[$i]['id'],
+            ]);
+        }
+
+        $tot = $calc['totales'];
+        $this->db->prepare("
+            UPDATE remitos_salida
+            SET total_ars = ?, total_usd = ?,
+                total_neto_ars = ?, total_neto_usd = ?,
+                total_iva_ars = ?, total_iva_usd = ?,
+                total_percepciones_ars = ?, total_percepciones_usd = ?,
+                cotizacion = ?
+            WHERE id = ?
+        ")->execute([
+            number_format((float)$tot['total_ars'], 2, '.', ''),
+            number_format((float)$tot['total_usd'], 2, '.', ''),
+            number_format((float)$tot['total_neto_ars'], 2, '.', ''),
+            number_format((float)$tot['total_neto_usd'], 2, '.', ''),
+            number_format((float)$tot['total_iva_ars'], 2, '.', ''),
+            number_format((float)$tot['total_iva_usd'], 2, '.', ''),
+            number_format((float)($tot['total_percepciones_ars'] ?? 0), 2, '.', ''),
+            number_format((float)($tot['total_percepciones_usd'] ?? 0), 2, '.', ''),
+            $cot,
+            $remitoId,
+        ]);
+
+        FiscalVenta::persistirTributos('REMITO_SALIDA', $remitoId, $calc['tributos'] ?? []);
+        return $calc;
+    }
+
+    /**
+     * Registra en la cuenta corriente y en el asiento los impuestos AGREGAR
+     * del remito (los INCLUIDO son solo informativos).
+     */
+    private function registrarDebitoImpuestosRemito(
+        int $remitoId,
+        int $usuarioId,
+        CuentaCorrienteCliente $cc,
+        string $origenModulo,
+        int $origenId,
+        array $calc
+    ): void {
+        $otros = FiscalVenta::totalesAgregados($calc['tributos'] ?? []);
+        $importeArs = (float)($otros['ars'] ?? 0);
+        if ($importeArs <= 0) return;
+
+        $stmt = $this->db->prepare("SELECT cliente_id FROM notas_pedido WHERE id = ?");
+        $stmt->execute([$origenId]);
+        $clienteId = (int)$stmt->fetchColumn();
+        if ($clienteId <= 0) return;
+        $stmtCli = $this->db->prepare("SELECT razon_social FROM clientes WHERE id = ?");
+        $stmtCli->execute([$clienteId]);
+        $clienteNombre = $stmtCli->fetchColumn() ?: null;
+
+        $cc->registrarDebito(
+            $clienteId,
+            $importeArs,
+            'REMITO',
+            $remitoId,
+            $usuarioId,
+            'Impuestos remito #' . $remitoId . ' (NP #' . $origenId . ')',
+            $clienteNombre,
+            'ARS',
+            null,
+            (float)($otros['usd'] ?? 0)
+        );
+        try {
+            $asientoAuto = new AsientoAutomatico();
+            $asientoAuto->ventaDebito($clienteId, $importeArs, 'REMITO', $remitoId, $usuarioId);
+        } catch (Exception $e) {
+            error_log("Error generando asiento (impuestos) para remito #{$remitoId}: " . $e->getMessage());
         }
     }
 
@@ -1013,6 +1297,8 @@ if (!$remito) {
                 remsal.firmado, remsal.firmado_at,
                 remsal.entregado, remsal.entregado_at,
                 remsal.lista_precio_id,
+                remsal.moneda_codigo, remsal.cotizacion, remsal.total_ars, remsal.total_usd,
+                remsal.letra, remsal.codigo_afip, remsal.estado_fiscal,
                 ue.nombre AS EntregadoPor
              FROM remitos_salida remsal
              LEFT JOIN notas_pedido np ON np.id = remsal.nota_pedido_id
@@ -1029,6 +1315,8 @@ if (!$remito) {
         $stmt = $this->db->prepare(
             "SELECT remdet.remito_id AS NumRem, remdet.producto_id AS idProdRem, remdet.materia_prima_id AS idMpRem,
                     remdet.cantidad AS CantRem, remdet.precio_unitario AS precioUnitario,
+                    remdet.moneda_codigo, remdet.cotizacion, remdet.importe_ars, remdet.importe_usd,
+                    remdet.alicuota_iva, remdet.tratamiento_iva, remdet.iva_ars, remdet.iva_usd,
                     COALESCE(p.nombre, mp.nombre, remdet.descripcion) AS ProdRem, remdet.descripcion
              FROM remitos_salida_detalle remdet
              LEFT JOIN productos p ON p.id = remdet.producto_id
@@ -1111,6 +1399,8 @@ if (!$remito) {
         // Detalle
         $stmt = $this->db->prepare("
             SELECT d.cantidad, d.precio_unitario, d.producto_id, d.materia_prima_id,
+                   d.moneda_codigo, d.cotizacion, d.precio_unitario_ars, d.precio_unitario_usd,
+                   d.importe_ars, d.importe_usd, d.alicuota_iva, d.tratamiento_iva, d.iva_ars, d.iva_usd,
                    COALESCE(p.nombre, mp.nombre, d.descripcion) AS nombre, d.descripcion
             FROM remitos_salida_detalle d
             LEFT JOIN productos p ON p.id = d.producto_id
@@ -1153,7 +1443,9 @@ if (!$remito) {
         array $clienteData = [],
         ?string $observaciones = null,
         ?int $listaPrecioId = null,
-        array $itemsMp = []
+        array $itemsMp = [],
+        ?string $cotizacion = null,
+        array $opciones = []
     ): int {
         if (!empty($itemsMp) && !(new Configuracion())->activa('usar_venta_mp', false)) {
             throw new Exception('La venta de materias primas no está habilitada en Configuraciones.');
@@ -1162,6 +1454,16 @@ if (!$remito) {
         try {
             $this->db->beginTransaction();
             $numero = (new Numerador())->siguiente('REMITO');
+            $contextoFiscal = FiscalVenta::contextoEmisor();
+            $definicionesFiscales = FiscalVenta::resolverDefiniciones($opciones, 'REMITO_SALIDA', null);
+
+            $cotManual = DocumentoBimonetario::cotizacion($cotizacion);
+            $cotDefaultManual = (float)$cotManual['valor'];
+            if ($cotDefaultManual <= 0) { $cotDefaultManual = 1; }
+            $totalArsSolo = 0.0;
+            $totalUsdSolo = 0.0;
+            $totalArsEquivalente = 0.0;
+            $totalUsdEquivalente = 0.0;
 
             $clienteId = $clienteData['cliente_id'] ?? null;
             $clienteNombre = $clienteData['cliente_nombre'] ?? null;
@@ -1209,8 +1511,9 @@ if (!$remito) {
                 INSERT INTO remitos_salida
                 (numero, nota_pedido_id, lista_precio_id, cliente_id, usuario_id, observaciones,
                  cliente_nombre, cliente_cuit, cliente_direccion, cliente_email,
-                 cliente_telefono, cliente_localidad)
-                VALUES (?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                 cliente_telefono, cliente_localidad,
+                 moneda_codigo, cotizacion, cotizacion_id, total_ars, total_usd)
+                VALUES (?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ARS', ?, ?, 0, 0)
             ");
             $stmt->execute([
                 $numero,
@@ -1224,6 +1527,8 @@ if (!$remito) {
                 $clienteEmail,
                 $clienteTelefono ?: null,
                 $clienteLocalidad ?: null,
+                $cotDefaultManual,
+                $cotManual['id'] ?: null,
             ]);
 
             $remitoId = (int)$this->db->lastInsertId();
@@ -1247,7 +1552,7 @@ if (!$remito) {
                     throw new Exception('El depósito de productos reservados por NP no se puede usar en un remito manual.');
                 }
 
-                $stmtProdDatos = $this->db->prepare("SELECT nombre, usa_serie, usa_lote FROM productos WHERE id = ?");
+                $stmtProdDatos = $this->db->prepare("SELECT nombre, usa_serie, usa_lote, alicuota_iva, tratamiento_iva FROM productos WHERE id = ?");
                 $stmtProdDatos->execute([$productoId]);
                 $prodDatos = $stmtProdDatos->fetch(PDO::FETCH_ASSOC) ?: [];
                 $nombreProd = $prodDatos['nombre'] ?? "ID: $productoId";
@@ -1336,18 +1641,55 @@ if (!$remito) {
                     throw new Exception("Stock insuficiente en" . $ubicacion . " para '$nombreProd'. Disponible: " . number_format($stock, 2) . ", Solicitado: " . number_format($cantidad, 2));
                 }
 
+                $monedaProd = is_array($itemData)
+                    ? DocumentoBimonetario::moneda((string)($itemData['moneda_codigo'] ?? 'ARS'))
+                    : 'ARS';
+                $cotProd = is_array($itemData) && !empty($itemData['cotizacion'])
+                    ? (float)$itemData['cotizacion']
+                    : $cotDefaultManual;
+                if ($cotProd <= 0) { $cotProd = $cotDefaultManual; }
+                $precioProdArs = $monedaProd === 'USD' ? $precioUnitario * $cotProd : $precioUnitario;
+                $precioProdUsd = $monedaProd === 'USD' ? $precioUnitario : ($cotProd > 0 ? $precioUnitario / $cotProd : 0);
+                $subtotalProdArs = round($precioProdArs * $cantidad, 2);
+                $subtotalProdUsd = round($precioProdUsd * $cantidad, 2);
+                $alicuotaProdRaw = is_array($itemData) && isset($itemData['alicuota_iva']) && $itemData['alicuota_iva'] !== ''
+                    ? (float)$itemData['alicuota_iva']
+                    : (float)($prodDatos['alicuota_iva'] ?? 0);
+                $efProd = FiscalVenta::efectivoLinea(
+                    $alicuotaProdRaw,
+                    (is_array($itemData) ? ($itemData['tratamiento_iva'] ?? null) : null) ?? ($prodDatos['tratamiento_iva'] ?? null),
+                    $contextoFiscal
+                );
+                $alicuotaProd = (float)$efProd['alicuota_iva'];
+                $tratamientoProd = $efProd['tratamiento_iva'];
+                $ivaProdArs = round($subtotalProdArs * $alicuotaProd / 100, 2);
+                $ivaProdUsd = round($subtotalProdUsd * $alicuotaProd / 100, 2);
+
                 $this->db->prepare("
                     INSERT INTO remitos_salida_detalle
-                    (remito_id, producto_id, cantidad, precio_unitario)
-                    VALUES (?, ?, ?, ?)
+                    (remito_id, producto_id, cantidad, precio_unitario,
+                     moneda_codigo, cotizacion, cotizacion_id,
+                     precio_unitario_ars, precio_unitario_usd, importe_ars, importe_usd,
+                     alicuota_iva, tratamiento_iva, iva_ars, iva_usd)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ")->execute([
                     $remitoId,
                     $productoId,
                     $cantidad,
-                    $precioUnitario
+                    $precioUnitario,
+                    $monedaProd, $cotProd, $cotManual['id'] ?: null,
+                    $precioProdArs, $precioProdUsd, $subtotalProdArs, $subtotalProdUsd,
+                    $alicuotaProd, $tratamientoProd, $ivaProdArs, $ivaProdUsd,
                 ]);
 
-                $totalRemito += $precioUnitario * $cantidad;
+                $totalArsEquivalente += $subtotalProdArs + $ivaProdArs;
+                $totalUsdEquivalente += $subtotalProdUsd + $ivaProdUsd;
+                if ($monedaProd === 'USD') {
+                    $totalUsdSolo += $subtotalProdUsd + $ivaProdUsd;
+                } else {
+                    $totalArsSolo += $subtotalProdArs + $ivaProdArs;
+                }
+                $totalRemito += $subtotalProdArs + $ivaProdArs;
 
                 if ($usaSerie && !empty($seriesSeleccionadas)) {
                     $stmtMovSerie = $this->db->prepare("
@@ -1423,7 +1765,7 @@ if (!$remito) {
                     }
                     if ($cantidad <= 0) continue;
 
-                    $stmtMp = $this->db->prepare("SELECT nombre, precio_actual, usa_serie, usa_lote FROM materias_primas WHERE id = ?");
+                    $stmtMp = $this->db->prepare("SELECT nombre, precio_actual, usa_serie, usa_lote, alicuota_iva, tratamiento_iva FROM materias_primas WHERE id = ?");
                     $stmtMp->execute([$mpId]);
                     $mpDatos = $stmtMp->fetch(PDO::FETCH_ASSOC);
                     if (!$mpDatos) {
@@ -1503,14 +1845,49 @@ if (!$remito) {
                         );
                     }
 
-                    $subtotalMp = $precioUnitario * $cantidad;
+                    $monedaMp = is_array($itemData)
+                        ? DocumentoBimonetario::moneda((string)($itemData['moneda_codigo'] ?? 'ARS'))
+                        : 'ARS';
+                    $cotMp = is_array($itemData) && !empty($itemData['cotizacion'])
+                        ? (float)$itemData['cotizacion']
+                        : $cotDefaultManual;
+                    if ($cotMp <= 0) { $cotMp = $cotDefaultManual; }
+                    $precioMpArs = $monedaMp === 'USD' ? $precioUnitario * $cotMp : $precioUnitario;
+                    $precioMpUsd = $monedaMp === 'USD' ? $precioUnitario : ($cotMp > 0 ? $precioUnitario / $cotMp : 0);
+                    $subtotalMp = round($precioMpArs * $cantidad, 2);
+                    $subtotalMpUsd = round($precioMpUsd * $cantidad, 2);
+                    $alicuotaMpRaw = is_array($itemData) && isset($itemData['alicuota_iva']) && $itemData['alicuota_iva'] !== ''
+                        ? (float)$itemData['alicuota_iva']
+                        : (float)($mpDatos['alicuota_iva'] ?? 0);
+                    $efMp = FiscalVenta::efectivoLinea(
+                        $alicuotaMpRaw,
+                        (is_array($itemData) ? ($itemData['tratamiento_iva'] ?? null) : null) ?? ($mpDatos['tratamiento_iva'] ?? null),
+                        $contextoFiscal
+                    );
+                    $alicuotaMp = (float)$efMp['alicuota_iva'];
+                    $tratamientoMp = $efMp['tratamiento_iva'];
+                    $ivaMpArs = round($subtotalMp * $alicuotaMp / 100, 2);
+                    $ivaMpUsd = round($subtotalMpUsd * $alicuotaMp / 100, 2);
+
                     $this->db->prepare("
                         INSERT INTO remitos_salida_detalle
-                        (remito_id, producto_id, materia_prima_id, descripcion, cantidad, precio_unitario)
-                        VALUES (?, NULL, ?, NULL, ?, ?)
-                    ")->execute([$remitoId, $mpId, $cantidad, $precioUnitario]);
+                        (remito_id, producto_id, materia_prima_id, descripcion, cantidad, precio_unitario,
+                         moneda_codigo, cotizacion, cotizacion_id,
+                         precio_unitario_ars, precio_unitario_usd, importe_ars, importe_usd,
+                         alicuota_iva, tratamiento_iva, iva_ars, iva_usd)
+                        VALUES (?, NULL, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    ")->execute([
+                        $remitoId, $mpId, $cantidad, $precioUnitario,
+                        $monedaMp, $cotMp, $cotManual['id'] ?: null,
+                        $precioMpArs, $precioMpUsd, $subtotalMp, $subtotalMpUsd,
+                        $alicuotaMp, $tratamientoMp, $ivaMpArs, $ivaMpUsd,
+                    ]);
 
-                    $totalRemito += $subtotalMp;
+                    $totalArsEquivalente += $subtotalMp + $ivaMpArs;
+                    $totalUsdEquivalente += $subtotalMpUsd + $ivaMpUsd;
+                    if ($monedaMp === 'USD') { $totalUsdSolo += $subtotalMpUsd + $ivaMpUsd; }
+                    else { $totalArsSolo += $subtotalMp + $ivaMpArs; }
+                    $totalRemito += $subtotalMp + $ivaMpArs;
 
                     $depositoMov = $depositoId ?: (new Deposito())->principalId();
                     if ($usaSerieMp && !empty($seriesSeleccionadas)) {
@@ -1568,39 +1945,101 @@ if (!$remito) {
                 $cantidad = (float)($item['cantidad'] ?? 0);
                 $precioUnitario = (float)($item['precio'] ?? 0);
 
+                $monedaLibre = DocumentoBimonetario::moneda((string)($item['moneda_codigo'] ?? 'ARS'));
+                $cotLibre = !empty($item['cotizacion']) ? (float)$item['cotizacion'] : $cotDefaultManual;
+                if ($cotLibre <= 0) { $cotLibre = $cotDefaultManual; }
+                $precioLibreArs = $monedaLibre === 'USD' ? $precioUnitario * $cotLibre : $precioUnitario;
+                $precioLibreUsd = $monedaLibre === 'USD' ? $precioUnitario : ($cotLibre > 0 ? $precioUnitario / $cotLibre : 0);
+                $subtotalLibre = round($precioLibreArs * $cantidad, 2);
+                $subtotalLibreUsd = round($precioLibreUsd * $cantidad, 2);
+                $alicuotaLibreRaw = isset($item['alicuota_iva']) && $item['alicuota_iva'] !== ''
+                    ? (float)$item['alicuota_iva']
+                    : 0;
+                $efLibre = FiscalVenta::efectivoLinea($alicuotaLibreRaw, $item['tratamiento_iva'] ?? null, $contextoFiscal);
+                $alicuotaLibre = (float)$efLibre['alicuota_iva'];
+                $tratamientoLibre = $efLibre['tratamiento_iva'];
+                $ivaLibreArs = round($subtotalLibre * $alicuotaLibre / 100, 2);
+                $ivaLibreUsd = round($subtotalLibreUsd * $alicuotaLibre / 100, 2);
+
                 $this->db->prepare("
                     INSERT INTO remitos_salida_detalle
-                    (remito_id, producto_id, descripcion, cantidad, precio_unitario)
-                    VALUES (?, NULL, ?, ?, ?)
+                    (remito_id, producto_id, descripcion, cantidad, precio_unitario,
+                     moneda_codigo, cotizacion, cotizacion_id,
+                     precio_unitario_ars, precio_unitario_usd, importe_ars, importe_usd,
+                     alicuota_iva, tratamiento_iva, iva_ars, iva_usd)
+                    VALUES (?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ")->execute([
-                    $remitoId,
-                    $descripcion,
-                    $cantidad,
-                    $precioUnitario
+                    $remitoId, $descripcion, $cantidad, $precioUnitario,
+                    $monedaLibre, $cotLibre, $cotManual['id'] ?: null,
+                    $precioLibreArs, $precioLibreUsd, $subtotalLibre, $subtotalLibreUsd,
+                    $alicuotaLibre, $tratamientoLibre, $ivaLibreArs, $ivaLibreUsd,
                 ]);
 
-                $totalRemito += $precioUnitario * $cantidad;
+                $totalArsEquivalente += $subtotalLibre + $ivaLibreArs;
+                $totalUsdEquivalente += $subtotalLibreUsd + $ivaLibreUsd;
+                if ($monedaLibre === 'USD') { $totalUsdSolo += $subtotalLibreUsd + $ivaLibreUsd; }
+                else { $totalArsSolo += $subtotalLibre + $ivaLibreArs; }
+                $totalRemito += $subtotalLibre + $ivaLibreArs;
             }
 
-            // 3️⃣ Registrar débito en cuenta corriente del cliente
-            if ($clienteId && $totalRemito > 0) {
+            // 3️⃣ Totales duales del remito manual (neto + IVA + impuestos)
+            $recalcFiscal = $this->recalcularTotalesRemito($remitoId, $cotDefaultManual, $definicionesFiscales, $contextoFiscal);
+            $otrosManual = FiscalVenta::totalesAgregados($recalcFiscal['tributos'] ?? []);
+            $otrosArsManual = (float)($otrosManual['ars'] ?? 0);
+            $otrosUsdManual = (float)($otrosManual['usd'] ?? 0);
+            if ($otrosArsManual > 0 || $otrosUsdManual > 0) {
+                if ($totalUsdSolo > 0) {
+                    $totalUsdSolo += $otrosUsdManual;
+                    $residuoArs = $otrosArsManual - ($otrosUsdManual * $cotDefaultManual);
+                    if ($residuoArs > 0.009) {
+                        $totalArsSolo += $residuoArs;
+                    }
+                    $totalArsEquivalente += $otrosArsManual;
+                } else {
+                    $totalArsSolo += $otrosArsManual;
+                    $totalArsEquivalente += $otrosArsManual;
+                }
+            }
+
+            // 4️⃣ Registrar débitos en cuenta corriente (por moneda)
+            if ($clienteId && ($totalArsSolo > 0 || $totalUsdSolo > 0)) {
                 require_once BASE_PATH . '/app/models/Cuentacorrientecliente.php';
                 $ccModel = new CuentaCorrienteCliente();
-                $ccModel->registrarDebito(
-                    $clienteId,
-                    $totalRemito,
-                    'REMITO',
-                    $remitoId,
-                    $usuarioId,
-                    'Remito manual #' . $remitoId,
-                    $clienteNombre
-                );
 
-                // 4️⃣ Generar asiento contable automático (DEBE ctacte / HABER ventas)
+                if ($totalArsSolo > 0) {
+                    $ccModel->registrarDebito(
+                        $clienteId,
+                        $totalArsSolo,
+                        'REMITO',
+                        $remitoId,
+                        $usuarioId,
+                        'Remito manual #' . $remitoId,
+                        $clienteNombre,
+                        'ARS',
+                        $cotDefaultManual,
+                        null
+                    );
+                }
+                if ($totalUsdSolo > 0) {
+                    $ccModel->registrarDebito(
+                        $clienteId,
+                        $totalUsdSolo,
+                        'REMITO',
+                        $remitoId,
+                        $usuarioId,
+                        'Remito manual #' . $remitoId,
+                        $clienteNombre,
+                        'USD',
+                        $cotDefaultManual,
+                        $totalUsdSolo
+                    );
+                }
+
+                // 5️⃣ Asiento contable automático (ARS)
                 try {
                     require_once BASE_PATH . '/app/helpers/AsientoAutomatico.php';
                     $asientoAuto = new AsientoAutomatico();
-                    $asientoAuto->ventaDebito($clienteId, $totalRemito, 'REMITO', $remitoId, $usuarioId, $clienteNombre);
+                    $asientoAuto->ventaDebito($clienteId, $totalArsEquivalente, 'REMITO', $remitoId, $usuarioId, $clienteNombre);
                 } catch (Exception $e) {
                     error_log("Error generando asiento para remito manual #{$remitoId}: " . $e->getMessage());
                 }

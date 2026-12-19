@@ -21,7 +21,7 @@
             <?php else: ?>
             <?php foreach ($transferencias as $t): ?>
             <tr>
-                <td><?= e($t['numero']) ?></td>
+                <td><?= e(numero_comprobante('TRANSFERENCIA', (int)$t['numero'])) ?></td>
                 <td><?= htmlspecialchars($t['deposito_origen']) ?></td>
                 <td><?= htmlspecialchars($t['deposito_destino']) ?></td>
                 <td>

@@ -115,6 +115,10 @@ class DevolucionesController extends Controller
                     'cantidad_descarta' => $cantidadDescarta,
                     'condicion'         => $condicion,
                     'precio_unitario'   => $precioUnitario,
+                    'moneda_codigo'     => $remitoItem['moneda_codigo'] ?? 'ARS',
+                    'cotizacion'        => $remitoItem['cotizacion'] ?? null,
+                    'precio_unitario_ars' => $remitoItem['precio_unitario_ars'] ?? null,
+                    'precio_unitario_usd' => $remitoItem['precio_unitario_usd'] ?? null,
                     'observaciones'     => $obsItem,
                     'lote_id'           => !empty($itemData['lote_id']) ? (int)$itemData['lote_id'] : null,
                     'series'            => !empty($itemData['series']) && is_array($itemData['series'])
@@ -136,7 +140,16 @@ class DevolucionesController extends Controller
                 }
             }
 
-            $totalItems = array_reduce($items, fn($sum, $i) => $sum + ($i['cantidad_total'] * $i['precio_unitario']), 0);
+            $totalItems = array_reduce($items, function ($sum, $i) {
+                $ars = $i['precio_unitario_ars'] ?? null;
+                if ($ars === null || (float)$ars == 0.0) {
+                    $mon = strtoupper((string)($i['moneda_codigo'] ?? 'ARS'));
+                    $cot = (float)($i['cotizacion'] ?? 1);
+                    if ($cot <= 0) { $cot = 1; }
+                    $ars = $mon === 'USD' ? $i['precio_unitario'] * $cot : $i['precio_unitario'];
+                }
+                return $sum + ($i['cantidad_total'] * (float)$ars);
+            }, 0);
 
             $reembolsos = [];
             $postReembolsos = $_POST['reembolsos'] ?? [];

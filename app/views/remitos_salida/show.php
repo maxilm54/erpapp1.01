@@ -2,7 +2,19 @@
 $esManual = empty($remito['idNpRem']);
 ?>
 
-<h3><i class="bi bi-truck"></i> Remito de Salida #<?= (int)$remito['NumRem'] ?></h3>
+<h3><i class="bi bi-truck"></i> Remito de Salida <?= e(numero_comprobante('REMITO', (int)$remito['NumRem'])) ?></h3>
+
+<?php if (!empty($comprobanteFiscal)): ?>
+    <a href="<?= BASE_URL ?>/fiscal/show/<?= (int)$comprobanteFiscal['id'] ?>" class="btn btn-sm btn-outline-success mb-2">
+        <i class="bi bi-receipt"></i>
+        Comprobante fiscal <?= e($comprobanteFiscal['letra'] . ' ' . str_pad((string)$comprobanteFiscal['punto_venta'], 4, '0', STR_PAD_LEFT) . '-' . str_pad((string)$comprobanteFiscal['numero'], 8, '0', STR_PAD_LEFT)) ?>
+        (<?= e($comprobanteFiscal['estado']) ?>)
+    </a>
+<?php elseif (Access::puede('fiscal.crear')): ?>
+    <a href="<?= BASE_URL ?>/fiscal/create?remito_id=<?= (int)$remito['NumRem'] ?>" class="btn btn-sm btn-outline-primary mb-2">
+        <i class="bi bi-receipt"></i> Facturar este remito
+    </a>
+<?php endif; ?>
 
 <div class="mb-3">
     <?php if ($esManual): ?>
@@ -92,7 +104,7 @@ $esManual = empty($remito['idNpRem']);
                 <table class="table table-sm table-borderless mb-0">
                     <tr>
                         <td class="text-muted" style="width:130px"><strong>Número:</strong></td>
-                        <td>#<?= (int)$remito['NumRem'] ?></td>
+                        <td><?= e(numero_comprobante('REMITO', (int)$remito['NumRem'])) ?></td>
                     </tr>
                     <tr>
                         <td class="text-muted"><strong>Fecha:</strong></td>
@@ -153,38 +165,83 @@ $esManual = empty($remito['idNpRem']);
                     <th width="40">#</th>
                     <th>Producto / Concepto</th>
                     <th class="text-end">Precio U.</th>
+                    <th>Moneda</th>
                     <th width="120">Cantidad</th>
                     <th class="text-end">Subtotal</th>
                 </tr>
             </thead>
             <tbody>
             <?php
-            $totalGeneral = 0;
+            $totalArs = 0;
+            $totalUsd = 0;
+            $cotDoc = (float)($remito['cotizacion'] ?? 1);
+            if ($cotDoc <= 0) { $cotDoc = 1; }
+            $lineasResumen = [];
+            foreach ($remito['detalle'] as $itemResumen) {
+                $lineasResumen[] = [
+                    'cantidad' => $itemResumen['CantRem'] ?? 0,
+                    'precio' => $itemResumen['precioUnitario'] ?? 0,
+                    'moneda_codigo' => $itemResumen['moneda_codigo'] ?? 'ARS',
+                    'alicuota_iva' => $itemResumen['alicuota_iva'] ?? 0,
+                    'tratamiento_iva' => $itemResumen['tratamiento_iva'] ?? null,
+                    'descuento_pct' => 0,
+                ];
+            }
+            require_once BASE_PATH . '/app/helpers/FiscalVenta.php';
+            $fiscalTributosRemito = FiscalVenta::tributosDeDocumento('REMITO_SALIDA', (int)($remito['NumRem'] ?? 0));
+            $resumenMonedas = Totalizador::resumenPorMoneda($lineasResumen, $fiscalTributosRemito);
             $i = 1;
             foreach ($remito['detalle'] as $item):
+                $mon = strtoupper((string)($item['moneda_codigo'] ?? 'ARS'));
+                $cot = (float)($item['cotizacion'] ?? $cotDoc);
+                if ($cot <= 0) { $cot = $cotDoc; }
                 $precio = (float)($item['precioUnitario'] ?? 0);
                 $cant = (float)$item['CantRem'];
                 $subtotal = $precio * $cant;
-                $totalGeneral += $subtotal;
+                $subArs = (float)($item['importe_ars'] ?? 0);
+                $subUsd = (float)($item['importe_usd'] ?? 0);
+                if ($subArs == 0.0 && $subUsd == 0.0 && $subtotal != 0.0) {
+                    if ($mon === 'USD') { $subUsd = $subtotal; $subArs = $subtotal * $cot; }
+                    else { $subArs = $subtotal; $subUsd = $cot > 0 ? $subtotal / $cot : 0; }
+                }
+                $totalArs += $subArs;
+                $totalUsd += $subUsd;
             ?>
                 <tr>
                     <td class="text-muted"><?= $i++ ?></td>
                     <td><?= htmlspecialchars($item['ProdRem']) ?></td>
-                    <td class="text-end">$ <?= number_format($precio, 2, ',', '.') ?></td>
+                    <td class="text-end"><?= money($precio, $mon) ?></td>
+                    <td><span class="badge <?= $mon === 'USD' ? 'bg-success' : 'bg-secondary' ?>"><?= e($mon) ?></span></td>
                     <td><?= number_format($cant, 2) ?></td>
-                    <td class="text-end fw-bold">$ <?= number_format($subtotal, 2, ',', '.') ?></td>
+                    <td class="text-end fw-bold"><?= money($subtotal, $mon) ?></td>
                 </tr>
             <?php endforeach; ?>
             </tbody>
             <tfoot>
-                <tr class="table-success fw-bold">
-                    <td colspan="4" class="text-end">TOTAL:</td>
-                    <td class="text-end">$ <?= number_format($totalGeneral, 2, ',', '.') ?></td>
+                <?php
+                $mostrarArs = !empty($resumenMonedas['ARS']['presente']);
+                $mostrarUsd = !empty($resumenMonedas['USD']['presente']);
+                if (!$mostrarArs && !$mostrarUsd) { $mostrarArs = true; }
+                ?>
+                <?php if ($mostrarArs): ?>
+                    <tr><td colspan="5" class="text-end">SUBTOTAL ARS:</td><td class="text-end"><?= money($resumenMonedas['ARS']['subtotal'] ?? 0, 'ARS') ?></td></tr>
+                    <tr><td colspan="5" class="text-end">IVA ARS:</td><td class="text-end"><?= money($resumenMonedas['ARS']['iva'] ?? 0, 'ARS') ?></td></tr>
+                    <tr class="table-success fw-bold"><td colspan="5" class="text-end">TOTAL ARS:</td><td class="text-end"><?= money($resumenMonedas['ARS']['total'] ?? 0, 'ARS') ?></td></tr>
+                <?php endif; ?>
+                <?php if ($mostrarUsd): ?>
+                    <tr><td colspan="5" class="text-end">SUBTOTAL USD:</td><td class="text-end"><?= money($resumenMonedas['USD']['subtotal'] ?? 0, 'USD') ?></td></tr>
+                    <tr><td colspan="5" class="text-end">IVA USD:</td><td class="text-end"><?= money($resumenMonedas['USD']['iva'] ?? 0, 'USD') ?></td></tr>
+                    <tr class="table-success fw-bold"><td colspan="5" class="text-end">TOTAL USD:</td><td class="text-end"><?= money($resumenMonedas['USD']['total'] ?? 0, 'USD') ?></td></tr>
+                <?php endif; ?>
+                <tr>
+                    <td colspan="6" class="text-end small text-muted">Cotizacion aplicada: <?= fx($cotDoc) ?></td>
                 </tr>
             </tfoot>
         </table>
     </div>
 </div>
+
+<?php $fiscalResumenModulo = 'REMITO_SALIDA'; $fiscalResumenDocId = (int)($remito['NumRem'] ?? 0); require BASE_PATH . '/app/views/fiscal/tributos_detalle.php'; ?>
 
 <!-- Acciones -->
 <div class="d-flex gap-2 mt-3">

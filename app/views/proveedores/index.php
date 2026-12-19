@@ -5,7 +5,8 @@
         <thead class="table-dark">
             <tr>
                 <th>Razón Social</th>
-                <th>CUIT</th>
+                <th>CUIT / Doc</th>
+                <th>Condición IVA</th>
                 <th>Email</th>
                 <th>Editar</th>
             </tr>
@@ -15,6 +16,7 @@
             <tr>
                 <td><?= e($p['razon_social']) ?></td>
                 <td><?= e($p['cuit']) ?></td>
+                <td><?= e(Fiscal::nombreCondicion((int)($p['condicion_iva_id'] ?? 0))) ?></td>
                 <td><?= e($p['email']) ?></td>
                 <td>
                     <a href="<?= BASE_URL ?>/proveedores/edit/<?= e($p['id']) ?>"

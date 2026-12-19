@@ -226,7 +226,7 @@ $badgeEstado = function (string $estado): string {
                                 <?= ($ch['tipo'] ?? 'FISICO') === 'ECHEQ' ? 'E-cheq' : 'Físico' ?>
                             </span>
                         </td>
-                        <td class="text-end fw-bold">$ <?= number_format((float)$ch['monto'], 2, ',', '.') ?></td>
+                        <td class="text-end fw-bold"><?= money($ch['monto'], $ch['moneda_codigo'] ?? 'ARS') ?></td>
                         <td>
                             <span class="badge <?= $badgeEstado($ch['estado'] ?? '') ?>">
                                 <?= htmlspecialchars($estados[$ch['estado'] ?? ''] ?? $ch['estado'] ?? '') ?>

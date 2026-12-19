@@ -13,6 +13,12 @@ $clientes = $clientes ?? [];
 <form method="POST" action="<?= BASE_URL ?>/remitossalida/store-manual" id="formRemitoManual" class="mt-3">
     <input type="hidden" name="csrf_token" value="<?= e(Csrf::generate()) ?>">
 
+    <?php
+    $cotizacionInputName = 'cotizacion_documento';
+    $cotizacionInputId = 'cotizacion_documento';
+    require BASE_PATH . '/app/views/cotizaciones/_campo.php';
+    ?>
+
     <!-- Depósito de origen -->
     <div class="card mb-4">
         <div class="card-header">
@@ -158,6 +164,21 @@ $clientes = $clientes ?? [];
                     <tbody id="productosBody">
                     </tbody>
                     <tfoot>
+                        <tr>
+                            <td colspan="5" class="text-end">Subtotal:</td>
+                            <td class="text-end" id="totalSubtotalManual">$ 0,00</td>
+                            <td></td>
+                        </tr>
+                        <tr id="filaIvaManual">
+                            <td colspan="5" class="text-end">IVA:</td>
+                            <td class="text-end" id="totalIvaManual">$ 0,00</td>
+                            <td></td>
+                        </tr>
+                        <tr id="filaOtrosManual" class="d-none">
+                            <td colspan="5" class="text-end">Otros impuestos:</td>
+                            <td class="text-end" id="totalOtrosManual">$ 0,00</td>
+                            <td></td>
+                        </tr>
                         <tr class="table-success fw-bold">
                             <td colspan="5" class="text-end">TOTAL:</td>
                             <td class="text-end" id="totalGeneral">$ 0,00</td>
@@ -207,6 +228,12 @@ $clientes = $clientes ?? [];
         <textarea id="observaciones" name="observaciones" class="form-control" rows="3"
                   placeholder="Notas adicionales del remito..."></textarea>
     </div>
+
+    <?php
+        $fiscalModulo = 'REMITO_SALIDA';
+        $fiscalDocId = 0;
+        require BASE_PATH . '/app/views/fiscal/impuestos_form.php';
+    ?>
 
     <!-- Productos seleccionados (hidden inputs) -->
     <div id="productosHidden"></div>
@@ -312,6 +339,70 @@ document.addEventListener('DOMContentLoaded', function() {
         return '$ ' + val.toLocaleString('es-AR', {minimumFractionDigits: 2, maximumFractionDigits: 2});
     }
 
+    function recalcularTotalFiscal() {
+        if (!totalGeneralEl) return;
+        const selector = document.getElementById('fiscal_venta_selector');
+        const discrimina = selector ? selector.dataset.discriminaIva === '1' : true;
+        let subtotal = 0;
+        let iva = 0;
+        let gravado = 0;
+
+        function acumularLinea(precio, cantidad, alicuota, tratamiento) {
+            const neto = (parseFloat(precio) || 0) * (parseFloat(cantidad) || 0);
+            subtotal += neto;
+            const trat = String(tratamiento || '').toUpperCase();
+            const esGravado = discrimina && (trat ? trat === 'GRAVADO' : (parseFloat(alicuota) || 0) > 0);
+            if (esGravado) {
+                const ali = parseFloat(alicuota) || 0;
+                iva += neto * ali / 100;
+                gravado += neto;
+            }
+        }
+
+        Object.keys(productosSeleccionados).forEach(function (id) {
+            const p = productosSeleccionados[id];
+            acumularLinea(p.precio, p.cantidad, p.alicuota_iva, p.tratamiento_iva);
+        });
+        Object.keys(mpsSeleccionadas).forEach(function (id) {
+            const p = mpsSeleccionadas[id];
+            acumularLinea(p.precio, p.cantidad, p.alicuota_iva, p.tratamiento_iva);
+        });
+        itemsManuales.forEach(function (m) {
+            subtotal += (parseFloat(m.precio) || 0) * (parseFloat(m.cantidad) || 0);
+        });
+
+        let otros = 0;
+        if (selector) {
+            const baseTotal = subtotal + iva;
+            selector.querySelectorAll('.fiscal-impuesto-check:checked').forEach(function (chk) {
+                const pct = parseFloat(chk.dataset.porcentaje) || 0;
+                const sobre = (chk.dataset.sobre || 'NETO').toUpperCase();
+                const modo = (chk.dataset.modo || 'AGREGAR').toUpperCase();
+                const baseMin = parseFloat(chk.dataset.baseMinima) || 0;
+                let base = subtotal;
+                if (sobre === 'TOTAL') base = baseTotal;
+                else if (sobre === 'GRAVADO') base = gravado;
+                if (baseMin > 0 && base < baseMin) return;
+                const monto = Math.round(base * pct) / 100;
+                if (modo === 'AGREGAR') otros += monto;
+            });
+        }
+
+        const total = subtotal + iva + otros;
+        const elSub = document.getElementById('totalSubtotalManual');
+        const elIva = document.getElementById('totalIvaManual');
+        const elOtros = document.getElementById('totalOtrosManual');
+        const filaIva = document.getElementById('filaIvaManual');
+        const filaOtros = document.getElementById('filaOtrosManual');
+        if (elSub) elSub.textContent = formatMoney(subtotal);
+        if (elIva) elIva.textContent = formatMoney(iva);
+        if (elOtros) elOtros.textContent = formatMoney(otros);
+        if (filaIva) filaIva.style.display = discrimina ? '' : 'none';
+        if (filaOtros) filaOtros.classList.toggle('d-none', otros <= 0.0001);
+        totalGeneralEl.textContent = formatMoney(total);
+        return total;
+    }
+
     // Toggle tipo cliente
     function toggleTipoCliente() {
         if (tipoExistente.checked) {
@@ -389,6 +480,8 @@ document.addEventListener('DOMContentLoaded', function() {
                             + 'data-sku="' + escAttr(p.sku || '') + '" data-stock="' + stock + '" '
                             + 'data-precio="' + precio + '" data-serie="' + (p.usa_serie == 1 ? '1' : '0') + '"'
                             + ' data-lote="' + (p.usa_lote == 1 ? '1' : '0') + '"'
+                            + ' data-alicuota="' + (parseFloat(p.alicuota_iva) || 0) + '"'
+                            + ' data-tratamiento="' + escAttr(p.tratamiento_iva || '') + '"'
                             + (sinStock ? ' style="pointer-events: none; opacity: 0.7;"' : '') + '>'
                             + '<div class="d-flex justify-content-between align-items-center">'
                             + '<div><strong' + nameStyle + '>' + escHtml(p.nombre) + '</strong>'
@@ -409,7 +502,8 @@ document.addEventListener('DOMContentLoaded', function() {
                             if (productosSeleccionados[id]) return;
                             agregarProducto(id, this.dataset.nombre, this.dataset.sku,
                                 parseFloat(this.dataset.stock), parseFloat(this.dataset.precio),
-                                this.dataset.serie === '1', this.dataset.lote === '1');
+                                this.dataset.serie === '1', this.dataset.lote === '1',
+                                parseFloat(this.dataset.alicuota) || 0, this.dataset.tratamiento || '');
                             bootstrap.Modal.getInstance(document.getElementById('modalProductos')).hide();
                             buscador.value = '';
                             resultados.innerHTML = '';
@@ -420,7 +514,7 @@ document.addEventListener('DOMContentLoaded', function() {
     });
 
     // Agregar producto a la tabla
-    function agregarProducto(id, nombre, sku, stock, precio, usaSerie, usaLote) {
+    function agregarProducto(id, nombre, sku, stock, precio, usaSerie, usaLote, alicuotaIva, tratamientoIva) {
         if (productosSeleccionados[id]) return;
         productosSeleccionados[id] = {
             id: id,
@@ -428,6 +522,8 @@ document.addEventListener('DOMContentLoaded', function() {
             sku: sku,
             stock: stock,
             precio: precio,
+            alicuota_iva: parseFloat(alicuotaIva) || 0,
+            tratamiento_iva: (tratamientoIva || '').toUpperCase(),
             cantidad: usaSerie ? 0 : 1,
             usa_serie: !!usaSerie,
             usa_lote: !!usaLote,
@@ -522,6 +618,8 @@ document.addEventListener('DOMContentLoaded', function() {
                                 + 'data-sku="' + escAttr(p.sku || '') + '" data-stock="' + stock + '" '
                                 + 'data-precio="' + precio + '" data-serie="' + (p.usa_serie == 1 ? '1' : '0') + '"'
                                 + ' data-lote="' + (p.usa_lote == 1 ? '1' : '0') + '"'
+                                + ' data-alicuota="' + (parseFloat(p.alicuota_iva) || 0) + '"'
+                                + ' data-tratamiento="' + escAttr(p.tratamiento_iva || '') + '"'
                                 + (sinStock ? ' style="pointer-events: none; opacity: 0.7;"' : '') + '>'
                                 + '<div class="d-flex justify-content-between align-items-center">'
                                 + '<div><strong>' + escHtml(p.nombre) + '</strong>'
@@ -541,7 +639,8 @@ document.addEventListener('DOMContentLoaded', function() {
                                 if (mpsSeleccionadas[id]) return;
                                 agregarMateriaPrima(id, this.dataset.nombre, this.dataset.sku,
                                     parseFloat(this.dataset.stock), parseFloat(this.dataset.precio),
-                                    this.dataset.serie === '1', this.dataset.lote === '1');
+                                    this.dataset.serie === '1', this.dataset.lote === '1',
+                                    parseFloat(this.dataset.alicuota) || 0, this.dataset.tratamiento || '');
                                 bootstrap.Modal.getInstance(document.getElementById('modalMateriasPrimas')).hide();
                                 buscadorMp.value = '';
                                 resultadosMp.innerHTML = '';
@@ -552,7 +651,7 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     }
 
-    function agregarMateriaPrima(id, nombre, sku, stock, precio, usaSerie, usaLote) {
+    function agregarMateriaPrima(id, nombre, sku, stock, precio, usaSerie, usaLote, alicuotaIva, tratamientoIva) {
         if (mpsSeleccionadas[id]) return;
         mpsSeleccionadas[id] = {
             id: id,
@@ -560,6 +659,8 @@ document.addEventListener('DOMContentLoaded', function() {
             sku: sku,
             stock: stock,
             precio: precio,
+            alicuota_iva: parseFloat(alicuotaIva) || 0,
+            tratamiento_iva: (tratamientoIva || '').toUpperCase(),
             cantidad: usaSerie ? 0 : 1,
             usa_serie: !!usaSerie,
             usa_lote: !!usaLote,
@@ -652,6 +753,7 @@ document.addEventListener('DOMContentLoaded', function() {
         });
         itemsManuales.forEach(function (m) { totalGeneral += m.precio * m.cantidad; });
         totalGeneralEl.textContent = formatMoney(totalGeneral);
+        recalcularTotalFiscal();
         updateHiddenInputs();
     }
 
@@ -685,6 +787,7 @@ document.addEventListener('DOMContentLoaded', function() {
             totalGeneral += pp.precio * pp.cantidad;
         });
         totalGeneralEl.textContent = formatMoney(totalGeneral);
+        recalcularTotalFiscal();
         updateHiddenInputs();
     }
 
@@ -727,6 +830,7 @@ document.addEventListener('DOMContentLoaded', function() {
             totalGeneral += m.precio * m.cantidad;
         });
         totalGeneralEl.textContent = formatMoney(totalGeneral);
+        recalcularTotalFiscal();
         updateHiddenInputs();
     }
 
@@ -909,6 +1013,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
         tbody.innerHTML = html;
         totalGeneralEl.textContent = formatMoney(totalGeneral);
+        recalcularTotalFiscal();
         updateHiddenInputs();
     }
 
@@ -1160,6 +1265,16 @@ document.addEventListener('DOMContentLoaded', function() {
         renderTabla();
     };
 
+    const selectorFiscalManual = document.getElementById('fiscal_venta_selector');
+    if (selectorFiscalManual) {
+        selectorFiscalManual.addEventListener('change', function (e) {
+            if (e.target && e.target.classList.contains('fiscal-impuesto-check')) {
+                recalcularTotalFiscal();
+            }
+        });
+    }
+
     toggleTipoCliente();
+    recalcularTotalFiscal();
 });
 </script>

@@ -104,7 +104,7 @@ $badgeEstado = [
                     </div>
                     <div class="col-md-4 mb-3">
                         <small class="text-muted d-block">Monto</small>
-                        <strong class="fs-5">$ <?= number_format((float)$cheque['monto'], 2, ',', '.') ?></strong>
+                        <strong class="fs-5"><?= money($cheque['monto'], $cheque['moneda_codigo'] ?? 'ARS') ?></strong>
                     </div>
                     <div class="col-md-4 mb-3">
                         <small class="text-muted d-block">Tipo</small>

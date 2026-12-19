@@ -43,6 +43,13 @@ class NumeradoresController extends Controller
             $ultimoNumero = (int)($_POST['ultimo_numero'] ?? 0);
             $incremento = (int)($_POST['incremento'] ?? 1);
             $prefijo = trim($_POST['prefijo'] ?? '');
+            $puntoVenta = (int)($_POST['punto_venta'] ?? 0);
+
+            if ($puntoVenta < 0 || $puntoVenta > 99999) {
+                $_SESSION['error'] = 'El punto de venta debe estar entre 0 y 99999.';
+                header('Location: ' . BASE_URL . '/numeradores/create');
+                exit;
+            }
 
             if (empty($tipo)) {
                 $_SESSION['error'] = 'El tipo es obligatorio.';
@@ -79,6 +86,7 @@ class NumeradoresController extends Controller
                 'ultimo_numero'  => $ultimoNumero,
                 'incremento'     => $incremento,
                 'prefijo'        => $prefijo,
+                'punto_venta'    => $puntoVenta,
             ]);
 
             $_SESSION['success'] = "Numerador '{$tipo}' creado correctamente.";
@@ -117,6 +125,13 @@ class NumeradoresController extends Controller
             $ultimoNumero = (int)($_POST['ultimo_numero'] ?? 0);
             $incremento = (int)($_POST['incremento'] ?? 1);
             $prefijo = trim($_POST['prefijo'] ?? '');
+            $puntoVenta = (int)($_POST['punto_venta'] ?? 0);
+
+            if ($puntoVenta < 0 || $puntoVenta > 99999) {
+                $_SESSION['error'] = 'El punto de venta debe estar entre 0 y 99999.';
+                header('Location: ' . BASE_URL . "/numeradores/edit/{$id}");
+                exit;
+            }
 
             if (empty($tipo)) {
                 $_SESSION['error'] = 'El tipo es obligatorio.';
@@ -153,6 +168,7 @@ class NumeradoresController extends Controller
                 'ultimo_numero'  => $ultimoNumero,
                 'incremento'     => $incremento,
                 'prefijo'        => $prefijo,
+                'punto_venta'    => $puntoVenta,
             ]);
 
             $_SESSION['success'] = "Numerador '{$tipo}' actualizado correctamente.";
@@ -192,7 +208,7 @@ class NumeradoresController extends Controller
         }
 
         // Prevenir eliminar numeradores en uso (REMITO es critico)
-        $enUso = ['REMITO', 'FACTURA', 'REMITO_COMPRA'];
+        $enUso = ['REMITO', 'FACTURA', 'REMITO_COMPRA', 'PRESUPUESTO', 'NOTA_PEDIDO', 'COBRANZA', 'DEVOLUCION', 'ORDEN_PAGO', 'TRANSFERENCIA'];
         if (in_array($numerador['tipo'], $enUso)) {
             $_SESSION['error'] = "No se puede eliminar el numerador '{$numerador['tipo']}' porque esta en uso por el sistema.";
             header('Location: ' . BASE_URL . '/numeradores');

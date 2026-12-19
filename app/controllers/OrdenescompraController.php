@@ -7,6 +7,8 @@ require_once BASE_PATH.'/app/models/Producto.php';
 require_once BASE_PATH.'/app/models/Configuracion.php';
 require_once BASE_PATH.'/app/models/Campopersonalizado.php';
 require_once BASE_PATH.'/app/models/Adjunto.php';
+require_once BASE_PATH.'/app/services/MailService.php';
+require_once BASE_PATH.'/app/helpers/DocumentoBimonetario.php';
 
 class OrdenesCompraController extends Controller
 {
@@ -95,11 +97,15 @@ class OrdenesCompraController extends Controller
                     $fechaEntrega = null;
                 }
 
+                $cotizacionDoc = DocumentoBimonetario::cotizacionDesdePost($_POST);
+                $cotizacionValor = $cotizacionDoc !== null ? (float)$cotizacionDoc : null;
+
                 $ocId = $this->oc->create([
                     'proveedor_id'=>$_POST['proveedor_id'],
                     'observaciones'=>$_POST['observaciones'] ?? null,
                     'usuario_id'=>$_SESSION['user_id'],
-                    'fecha_entrega'=>$fechaEntrega
+                    'fecha_entrega'=>$fechaEntrega,
+                    'cotizacion'=>$cotizacionDoc,
                 ]);
 
                 foreach ($_POST['items'] as $item) {
@@ -117,12 +123,21 @@ class OrdenesCompraController extends Controller
                             $productoId,
                             (float)$item['cantidad'],
                             (float)($item['precio_unitario'] ?? 0),
-                            $moneda
+                            $moneda,
+                            $cotizacionValor,
+                            (float)($item['alicuota_iva'] ?? 0)
                         );
                     }
                 }
 
                 $db->commit();
+
+                // Generar el comprobante PDF de la OC (en edicion se regenera siempre).
+                try {
+                    $this->oc->generarYGuardarPdf((int)$ocId);
+                } catch (Throwable $e) {
+                    error_log('[OC PDF] No se pudo generar el PDF de la OC #' . (int)$ocId . ': ' . $e->getMessage());
+                }
 
                 // Adjuntos (comprobantes) subidos en el form - OPCIONAL: si no viene nada,
                 // la orden queda guardada igual (config Empresa -> Configuraciones).
@@ -159,10 +174,69 @@ class OrdenesCompraController extends Controller
             'title'=>'Nueva Orden de Compra',
             'proveedores'=>(new Proveedor())->all(),
             'materias_primas'=>(new MateriaPrima())->all(),
+            'cotizacionActual' => DocumentoBimonetario::cotizacion(),
+            'cotizacionesRecientes' => (new CotizacionService())->recientes(15),
             'usarAdjuntosCompra' => (new Configuracion())->activa('usar_adjuntos_compra', false),
             'cpCampos' => (new Campopersonalizado())->porModulo('ORDEN_COMPRA'),
             'cpValores' => []
         ]);
+    }
+
+    public function pdf($id)
+    {
+        validarId($id, BASE_URL . '/ordenescompra');
+
+        try {
+            $path = $this->oc->generarYGuardarPdf((int)$id);
+            header('Content-Type: application/pdf');
+            header('Content-Disposition: inline; filename="' . basename($path) . '"');
+            readfile($path);
+            exit;
+        } catch (Throwable $e) {
+            $_SESSION['error'] = 'No se pudo generar el PDF: ' . $e->getMessage();
+            header('Location: ' . BASE_URL . '/ordenescompra/show/' . (int)$id);
+            exit;
+        }
+    }
+
+    public function enviar($id)
+    {
+        validarId($id, BASE_URL . '/ordenescompra');
+
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+            header('Location: ' . BASE_URL . '/ordenescompra/show/' . (int)$id);
+            exit;
+        }
+        if (!Csrf::validate($_POST['csrf_token'] ?? '')) {
+            $_SESSION['error'] = 'Token de seguridad inválido.';
+            header('Location: ' . BASE_URL . '/ordenescompra/show/' . (int)$id);
+            exit;
+        }
+
+        try {
+            $orden = $this->oc->findWithDetalle((int)$id);
+            if (!$orden) {
+                throw new Exception('Orden de compra no encontrada.');
+            }
+
+            $email = trim((string)($_POST['email'] ?? ($orden['proveedor_email'] ?? '')));
+            if ($email === '') {
+                throw new Exception('Indique el email del proveedor.');
+            }
+            if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+                throw new Exception('El email indicado no es válido.');
+            }
+
+            $pdfPath = $this->oc->generarYGuardarPdf((int)$id);
+            (new MailService())->enviarOrdenCompra($orden, $email, (int)($_SESSION['user_id'] ?? 0), $pdfPath);
+
+            $_SESSION['success'] = 'Orden de compra enviada a ' . $email . '.';
+        } catch (Throwable $e) {
+            $_SESSION['error'] = 'No se pudo enviar la orden: ' . $e->getMessage();
+        }
+
+        header('Location: ' . BASE_URL . '/ordenescompra/show/' . (int)$id);
+        exit;
     }
 
     public function aprobar($id)
@@ -225,6 +299,14 @@ class OrdenesCompraController extends Controller
 
             $this->oc->update($id, $_POST);
 
+            // Al editar la OC siempre se regenera el comprobante PDF.
+            try {
+                $this->oc->generarYGuardarPdf((int)$id);
+            } catch (Throwable $e) {
+                error_log('[OC PDF] No se pudo regenerar el PDF de la OC #' . (int)$id . ': ' . $e->getMessage());
+                $_SESSION['warning'] = 'La orden se actualizó, pero no se pudo regenerar el PDF: ' . $e->getMessage();
+            }
+
             // Campos personalizados del formulario (config Empresa -> Configuraciones)
             try {
                 (new Campopersonalizado())->guardarDesdePost('ORDEN_COMPRA', (int)$id, $_POST['campos_cp'] ?? []);
@@ -255,6 +337,16 @@ class OrdenesCompraController extends Controller
             'title'            => 'Editar Orden',
             'orden'            => $orden,
             'detalle'          => $orden['detalle'],
+            'cotizacionActual' => [
+                'valor' => $orden['cotizacion'] ?? DocumentoBimonetario::cotizacion()['valor'],
+                'fuente' => 'DOCUMENTO',
+                'lado' => 'VENTA',
+                'fecha' => date('Y-m-d'),
+                'hora' => date('H:i'),
+                'origen_dato' => 'DOCUMENTO',
+                'id' => 0,
+            ],
+            'cotizacionesRecientes' => (new CotizacionService())->recientes(15),
             'materias_primas'  => $this->oc->materiasPrimas(), // 👈 CLAVE
             'proveedores'      => $this->oc->proveedores(),
             'usarAdjuntosCompra' => (new Configuracion())->activa('usar_adjuntos_compra', false),

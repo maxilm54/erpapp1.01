@@ -288,10 +288,11 @@ class CuentaCorrienteCliente extends Model
     public function datonp($id,$pord_id){
         try {
             $stmt = $this->db->prepare("
-                SELECT npd.*,np.*, SUM(npd.cantidad*npd.precio) AS subtotal
+                SELECT npd.*, np.cliente_id, np.presupuesto_id,
+                       SUM(npd.cantidad*npd.precio) AS subtotal
                 FROM notas_pedido_detalle npd
-                LEFT JOIN notas_pedido np ON np.id=npd.nota_pedido_id
-                WHERE npd.nota_pedido_id = ? AND npd.producto_id=?
+                LEFT JOIN notas_pedido np ON np.id = npd.nota_pedido_id
+                WHERE npd.nota_pedido_id = ? AND npd.producto_id = ?
             ");
             $stmt->execute([$id, $pord_id]);
             $dato = $stmt->fetch(PDO::FETCH_ASSOC);
@@ -302,34 +303,95 @@ class CuentaCorrienteCliente extends Model
         }
     }
 
-    public function registrarDebito(int $clienteId,float $monto,string $origen,int $referenciaId,int $usuarioId,?string $obs = null, ?string $clienteNombre = null): void {
+    /**
+     * Registra un debito en la ctacte del cliente.
+     *
+     * `$monto` es el importe en la moneda original. `monto`/`saldo` (legacy)
+     * siguen guardando el equivalente ARS para no romper los reportes viejos;
+     * `monto_usd`/`saldo_usd` llevan el subledger en dolares.
+     */
+    public function registrarDebito(
+        int $clienteId,
+        float $monto,
+        string $origen,
+        int $referenciaId,
+        int $usuarioId,
+        ?string $obs = null,
+        ?string $clienteNombre = null,
+        string $moneda = 'ARS',
+        ?float $cotizacion = null,
+        ?float $montoUsd = null
+    ): void {
         try {
-            // calcular saldo actual
+            $moneda = strtoupper($moneda) === 'USD' ? 'USD' : 'ARS';
+            $cot = ($cotizacion !== null && $cotizacion > 0) ? $cotizacion : 1.0;
+            $montoArs = $moneda === 'USD' ? round($monto * $cot, 2) : round($monto, 2);
+            $montoUsd = $montoUsd !== null
+                ? round($montoUsd, 2)
+                : ($moneda === 'USD' ? round($monto, 2) : ($cot > 0 ? round($monto / $cot, 2) : 0));
+
             $saldoActual = $this->saldoCliente($clienteId);
+            $saldoUsdActual = $this->saldoClienteUsd($clienteId);
+            $nuevoSaldoArs = $saldoActual + $montoArs;
+            $nuevoSaldoUsd = $moneda === 'USD' ? $saldoUsdActual + $montoUsd : $saldoUsdActual;
+
             $stmt = $this->db->prepare("
                 INSERT INTO cuentas_corriente_clientes
-                (cliente_id, cliente_nombre, fecha, tipo, origen, referencia_id, monto, saldo, observaciones, usuario_id)
-                VALUES (?, ?, CURDATE(), 'DEBITO', ?, ?, ?, ?, ?, ?)
+                    (cliente_id, cliente_nombre, fecha, tipo, origen, referencia_id,
+                     monto, saldo, monto_ars, monto_usd, saldo_ars, saldo_usd,
+                     moneda_codigo, cotizacion, observaciones, usuario_id)
+                VALUES (?, ?, CURDATE(), 'DEBITO', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ");
-
-            $stmt->execute([$clienteId, $clienteNombre, $origen,$referenciaId,$monto,$saldoActual + $monto,$obs,$usuarioId]);
-            empresaLog("Debito registrado: cliente_id=$clienteId, nombre=$clienteNombre, monto=$monto, nuevo_saldo=" . ($saldoActual + $monto));
+            $stmt->execute([
+                $clienteId, $clienteNombre, $origen, $referenciaId,
+                $montoArs, $nuevoSaldoArs, $montoArs, $montoUsd, $nuevoSaldoArs, $nuevoSaldoUsd,
+                $moneda, $cot, $obs, $usuarioId,
+            ]);
+            empresaLog("Debito registrado: cliente_id=$clienteId, nombre=$clienteNombre, moneda=$moneda, monto=$monto, ars=$montoArs, usd=$montoUsd, nuevo_saldo_ars=$nuevoSaldoArs");
         } catch (Exception $e) {
             empresaLog("Error registrando debito: " . $e->getMessage(), 'ERROR');
             throw $e;
         }
     }
 
-    public function registrarCredito(int $clienteId,float $monto,string $origen,int $referenciaId,int $usuarioId,?string $obs = null, ?string $clienteNombre = null): void {
+    public function registrarCredito(
+        int $clienteId,
+        float $monto,
+        string $origen,
+        int $referenciaId,
+        int $usuarioId,
+        ?string $obs = null,
+        ?string $clienteNombre = null,
+        string $moneda = 'ARS',
+        ?float $cotizacion = null,
+        ?float $montoUsd = null
+    ): void {
         try {
+            $moneda = strtoupper($moneda) === 'USD' ? 'USD' : 'ARS';
+            $cot = ($cotizacion !== null && $cotizacion > 0) ? $cotizacion : 1.0;
+            $montoArs = $moneda === 'USD' ? round($monto * $cot, 2) : round($monto, 2);
+            $montoUsd = $montoUsd !== null
+                ? round($montoUsd, 2)
+                : ($moneda === 'USD' ? round($monto, 2) : ($cot > 0 ? round($monto / $cot, 2) : 0));
+
             $saldoActual = $this->saldoCliente($clienteId);
+            $saldoUsdActual = $this->saldoClienteUsd($clienteId);
+            $nuevoSaldoArs = $saldoActual - $montoArs;
+            $nuevoSaldoUsd = $moneda === 'USD' ? $saldoUsdActual - $montoUsd : $saldoUsdActual;
+
             $stmt = $this->db->prepare("
                 INSERT INTO cuentas_corriente_clientes
-                (cliente_id, cliente_nombre, fecha, tipo, origen, referencia_id, monto, saldo, observaciones, usuario_id)
-                VALUES (?, ?, CURDATE(), 'CREDITO', ?, ?, ?, ?, ?, ?)
+                    (cliente_id, cliente_nombre, fecha, tipo, origen, referencia_id,
+                     monto, saldo, monto_ars, monto_usd, saldo_ars, saldo_usd,
+                     moneda_codigo, cotizacion, observaciones, usuario_id)
+                VALUES (?, ?, CURDATE(), 'CREDITO', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ");
-            $stmt->execute([$clienteId, $clienteNombre, $origen,$referenciaId,$monto,$saldoActual - $monto,$obs,$usuarioId]);
-            empresaLog("Credito registrado: cliente_id=$clienteId, nombre=$clienteNombre, monto=$monto, nuevo_saldo=" . ($saldoActual - $monto));
+            $stmt->execute([
+                $clienteId, $clienteNombre, $origen, $referenciaId,
+                $montoArs, $nuevoSaldoArs, $montoArs, $montoUsd, $nuevoSaldoArs, $nuevoSaldoUsd,
+                $moneda, $cot, $obs, $usuarioId,
+            ]);
+            empresaLog("Credito registrado: cliente_id=$clienteId, nombre=$clienteNombre, moneda=$moneda, monto=$monto, ars=$montoArs, usd=$montoUsd, nuevo_saldo_ars=$nuevoSaldoArs");
         } catch (Exception $e) {
             empresaLog("Error registrando credito: " . $e->getMessage(), 'ERROR');
             throw $e;
@@ -363,6 +425,30 @@ class CuentaCorrienteCliente extends Model
             $_SESSION['error'] = 'Ocurrio un error al calcular el saldo del cliente (id:'. $clienteId .').'. $e->getMessage();
             header('Location: '.BASE_URL.'/ctacte');
             exit;
+        }
+    }
+
+    /**
+     * Saldo en dolares: solo considera movimientos denominados en USD.
+     * Los movimientos en ARS impactan el saldo ARS, no el subledger USD.
+     */
+    public function saldoClienteUsd(int $clienteId): float
+    {
+        try {
+            $stmt = $this->db->prepare("
+                SELECT COALESCE(SUM(
+                    CASE WHEN tipo = 'DEBITO' THEN monto_usd
+                         WHEN tipo = 'CREDITO' THEN -monto_usd
+                         ELSE 0 END
+                ), 0)
+                FROM cuentas_corriente_clientes
+                WHERE cliente_id = ? AND moneda_codigo = 'USD'
+            ");
+            $stmt->execute([$clienteId]);
+            return (float)$stmt->fetchColumn();
+        } catch (Exception $e) {
+            error_log('Error calculating saldoClienteUsd: ' . $e->getMessage());
+            return 0.0;
         }
     }
 
@@ -449,17 +535,25 @@ class CuentaCorrienteCliente extends Model
                 MIN(d.fecha) AS fecha,
                 SUM(d.monto) AS monto_total,
                 COALESCE((
-                    SELECT SUM(p.monto) 
-                    FROM pagos p 
-                    WHERE p.remito_id = d.referencia_id 
+                    SELECT SUM(COALESCE(p.monto_ars, p.monto))
+                    FROM pagos p
+                    WHERE p.remito_id = d.referencia_id
                       AND p.cliente_id = d.cliente_id
                       AND (p.anulado IS NULL OR p.anulado = 0)
-                ), 0) AS pagado
+                ), 0) AS pagado,
+                COALESCE((
+                    SELECT SUM(a.monto_ars)
+                    FROM cobranza_aplicaciones a
+                    WHERE a.remito_id = d.referencia_id
+                      AND a.cliente_id = d.cliente_id
+                      AND a.tipo = 'REMITO'
+                      AND a.activo = 1
+                ), 0) AS aplicado_cobranza
             FROM cuentas_corriente_clientes d
             LEFT JOIN clientes c ON c.id = d.cliente_id
             WHERE d.origen = 'REMITO' AND d.tipo = 'DEBITO'
             GROUP BY d.referencia_id, d.cliente_id, d.cliente_nombre
-            HAVING monto_total - pagado > 0.01
+            HAVING monto_total - pagado - aplicado_cobranza > 0.01
             ORDER BY d.cliente_id, MIN(d.fecha) ASC, d.referencia_id ASC
         ")->fetchAll(PDO::FETCH_ASSOC);
 
@@ -502,7 +596,7 @@ class CuentaCorrienteCliente extends Model
             $devolucionPendiente = $devolucionesPorCliente[$clienteId] ?? 0.0;
 
             foreach ($remitos as $r) {
-                $deudaBruta = (float)$r['monto_total'] - (float)$r['pagado'];
+                $deudaBruta = (float)$r['monto_total'] - (float)$r['pagado'] - (float)($r['aplicado_cobranza'] ?? 0);
 
                 if ($devolucionPendiente > 0) {
                     $devAplicada = min($devolucionPendiente, $deudaBruta);
@@ -519,7 +613,9 @@ class CuentaCorrienteCliente extends Model
                         'fecha'           => $r['fecha'],
                         'monto_total'     => (float)$r['monto_total'],
                         'pagado'          => (float)$r['pagado'],
-                        'devoluciones'    => (float)$r['monto_total'] - (float)$r['pagado'] - $deudaBruta,
+                        'aplicado_cobranza' => (float)($r['aplicado_cobranza'] ?? 0),
+                        'devoluciones'    => (float)$r['monto_total'] - (float)$r['pagado']
+                                             - (float)($r['aplicado_cobranza'] ?? 0) - $deudaBruta,
                         'saldo_pendiente' => $deudaBruta,
                     ];
                 }

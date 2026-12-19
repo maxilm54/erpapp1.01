@@ -273,15 +273,20 @@ class RecetasController extends Controller
             exit;
         }
 
-        // Obtener ultimos precios de compra de las materias primas
+        // Costos desde las listas de Precios de compra: MP y productos componentes
+        require_once BASE_PATH . '/app/models/PrecioCompra.php';
+        $precioCompraModel = new PrecioCompra();
         $mpIds = array_column($receta['detalle'], 'materia_prima_id');
-        $preciosCompra = $this->materia->getUltimosPreciosCompra($mpIds);
+        $preciosCompra = $precioCompraModel->preciosCompraMateriasPrimas($mpIds);
+        $detalleProductos = $this->model->detalleProductos((int)$id);
+        $preciosProductos = $precioCompraModel->preciosCompraProductos(array_column($detalleProductos, 'producto_id'));
 
         // Calcular costo total de la receta
         $costoTotalReceta = 0;
         $detalleConCostos = [];
         foreach ($receta['detalle'] as $det) {
-            $precioUnit = $preciosCompra[(int)$det['materia_prima_id']] ?? null;
+            $datosPrecio = $preciosCompra[(int)$det['materia_prima_id']] ?? null;
+            $precioUnit = $datosPrecio !== null ? (float)$datosPrecio['precio_compra_ars'] : null;
             $subtotal = ($precioUnit !== null) ? $precioUnit * (float)$det['cantidad'] : null;
             if ($subtotal !== null) {
                 $costoTotalReceta += $subtotal;
@@ -293,13 +298,14 @@ class RecetasController extends Controller
             ]);
         }
 
-        // Productos componentes: se usa el precio de venta del ABM de producto
-        // como costo del componente dentro de la receta.
-        $detalleProductos = $this->model->detalleProductos((int)$id);
+        // Productos componentes: usan su precio de la lista de Precios de compra.
         foreach ($detalleProductos as $prod) {
-            $precioUnit = (float)($prod['precio_venta'] ?? 0);
-            $subtotal = $precioUnit * (float)$prod['cantidad'];
-            $costoTotalReceta += $subtotal;
+            $datosPrecio = $preciosProductos[(int)$prod['producto_id']] ?? null;
+            $precioUnit = $datosPrecio !== null ? (float)$datosPrecio['precio_compra_ars'] : null;
+            $subtotal = $precioUnit !== null ? $precioUnit * (float)$prod['cantidad'] : null;
+            if ($subtotal !== null) {
+                $costoTotalReceta += $subtotal;
+            }
             $detalleConCostos[] = [
                 'tipo'          => 'PRODUCTO',
                 'nombre'        => $prod['nombre'],
@@ -327,7 +333,11 @@ class RecetasController extends Controller
         if (!empty($receta['producto_id'])) {
             $costosProducto = $costosModel->getByProducto((int)$receta['producto_id']);
             if ($costosProducto) {
-                $calculoProducto = Productocostos::calcularPrecioVenta($costosProducto, (float)($receta['precio_venta'] ?? 0));
+                $calculoProducto = Productocostos::calcularPrecioVenta(
+                    $costosProducto,
+                    (float)($receta['precio_venta'] ?? 0),
+                    (string)($receta['moneda_venta_codigo'] ?? 'ARS')
+                );
             }
         }
 

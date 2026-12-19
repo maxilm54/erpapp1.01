@@ -2,6 +2,7 @@
 
 require_once BASE_PATH . '/app/core/Model.php';
 require_once BASE_PATH . '/app/models/Deposito.php';
+require_once BASE_PATH . '/app/helpers/DocumentoBimonetario.php';
 
 class Producto extends Model
 {
@@ -72,6 +73,7 @@ class Producto extends Model
         }
         $stmt = $this->db->prepare("
             SELECT p.id, p.nombre, p.sku, p.precio_venta, p.usa_serie, p.usa_lote,
+                p.alicuota_iva, p.tratamiento_iva,
                 GROUP_CONCAT(DISTINCT pc.codigo SEPARATOR ', ') AS codigos_barra,
                 COALESCE(SUM(
                     CASE
@@ -84,12 +86,27 @@ class Producto extends Model
             LEFT JOIN producto_codigos pc ON pc.producto_id = p.id
             WHERE p.activo = 1
               AND (p.nombre LIKE :q OR p.sku LIKE :q2 OR pc.codigo LIKE :q3)
-            GROUP BY p.id, p.nombre, p.sku, p.precio_venta, p.usa_serie, p.usa_lote
+            GROUP BY p.id, p.nombre, p.sku, p.precio_venta, p.usa_serie, p.usa_lote, p.alicuota_iva, p.tratamiento_iva
             ORDER BY CASE WHEN COALESCE(SUM(CASE WHEN ms.tipo IN ('ENTRADA','AJUSTE') THEN ms.cantidad WHEN ms.tipo = 'SALIDA' THEN -ms.cantidad END),0) > 0 THEN 0 ELSE 1 END, p.nombre
             LIMIT 20
         ");
         $stmt->execute($params);
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    /**
+     * Datos minimos para inicializar una linea de venta: precio nativo,
+     * moneda del precio e IVA configurado en el ABM.
+     */
+    public function datosFacturacion(int $id): ?array
+    {
+        $stmt = $this->db->prepare(
+            "SELECT id, precio_venta, moneda_venta_codigo, alicuota_iva, tratamiento_iva
+             FROM productos WHERE id = ? AND activo = 1"
+        );
+        $stmt->execute([$id]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        return $row ?: null;
     }
 
     public function find(int $id)
@@ -144,13 +161,35 @@ class Producto extends Model
 
     }
 
+    private function preciosVenta(float $precio, ?string $moneda = null, ?float $cotizacion = null): array
+    {
+        $moneda = DocumentoBimonetario::moneda($moneda ?? 'ARS');
+        $cot = $cotizacion !== null && $cotizacion > 0
+            ? $cotizacion
+            : (float)DocumentoBimonetario::cotizacion()['valor'];
+        if ($cot <= 0) { $cot = 1; }
+        return [
+            'moneda' => $moneda,
+            'cotizacion' => $cot,
+            'ars' => $moneda === 'USD' ? round($precio * $cot, 2) : round($precio, 2),
+            'usd' => $moneda === 'USD' ? round($precio, 2) : round($precio / $cot, 2),
+        ];
+    }
+
     public function create(array $data, ?string $imagen): int
     {
         try {
+            $pv = $this->preciosVenta((float)$data['precio_venta'], $data['moneda_venta_codigo'] ?? 'ARS', isset($data['cotizacion']) ? (float)$data['cotizacion'] : null);
+
+            $tratamiento = strtoupper((string)($data['tratamiento_iva'] ?? 'GRAVADO'));
+            $tratamiento = in_array($tratamiento, ['GRAVADO','EXENTO','NO_GRAVADO','EXPORTACION'], true) ? $tratamiento : 'GRAVADO';
+
             $stmt = $this->db->prepare(
             "INSERT INTO productos
-            (nombre, sku, descripcion, precio_venta, imagen, user_create, last_user_updated, unidad_medida, usa_serie, usa_lote)
-            VALUES (:nombre, :sku, :descripcion, :precio, :imagen, :user_create, :last_user_updated, :unidad_medida, :usa_serie, :usa_lote)"
+            (nombre, sku, descripcion, precio_venta, imagen, user_create, last_user_updated, unidad_medida, usa_serie, usa_lote,
+             moneda_venta_codigo, precio_venta_ars, precio_venta_usd, alicuota_iva, tratamiento_iva, cotizacion_actualizacion, precio_actualizado_at)
+            VALUES (:nombre, :sku, :descripcion, :precio, :imagen, :user_create, :last_user_updated, :unidad_medida, :usa_serie, :usa_lote,
+             :moneda, :precio_ars, :precio_usd, :alicuota_iva, :tratamiento_iva, :cot, NOW())"
             );
 
             $stmt->execute([
@@ -163,7 +202,13 @@ class Producto extends Model
                 'last_user_updated' => $_SESSION['user_id'],
                 'unidad_medida' => $data['unidad_medida'],
                 'usa_serie' => !empty($data['usa_serie']) ? 1 : 0,
-                'usa_lote' => !empty($data['usa_lote']) ? 1 : 0
+                'usa_lote' => !empty($data['usa_lote']) ? 1 : 0,
+                'moneda' => $pv['moneda'],
+                'precio_ars' => $pv['ars'],
+                'precio_usd' => $pv['usd'],
+                'alicuota_iva' => max(0, min(100, (float)($data['alicuota_iva'] ?? 21))),
+                'tratamiento_iva' => $tratamiento,
+                'cot' => $pv['cotizacion'],
             ]);
             $_SESSION['success'] = "Producto creado correctamente.";
             error_log('Producto creado con ID '.$this->db->lastInsertId().' y data: '.print_r($data, true).' - '.__FILE__.':'.__LINE__);
@@ -207,10 +252,13 @@ class Producto extends Model
             $stmt->execute([$sku]);
         } while ((int)$stmt->fetchColumn() > 0);
 
+        $pv = $this->preciosVenta($precio);
         $stmt = $this->db->prepare(
             "INSERT INTO productos
-             (nombre, sku, descripcion, precio_venta, imagen, user_create, last_user_updated, unidad_medida, usa_serie, tipo)
-             VALUES (:nombre, :sku, :descripcion, :precio, NULL, :user_create, :last_user_updated, :unidad_medida, 0, 'PRESENTACION')"
+             (nombre, sku, descripcion, precio_venta, imagen, user_create, last_user_updated, unidad_medida, usa_serie, tipo,
+              moneda_venta_codigo, precio_venta_ars, precio_venta_usd, cotizacion_actualizacion, precio_actualizado_at)
+             VALUES (:nombre, :sku, :descripcion, :precio, NULL, :user_create, :last_user_updated, :unidad_medida, 0, 'PRESENTACION',
+              :moneda, :precio_ars, :precio_usd, :cot, NOW())"
         );
 
         $stmt->execute([
@@ -223,6 +271,10 @@ class Producto extends Model
             'user_create'       => $_SESSION['user_id'] ?? 0,
             'last_user_updated' => $_SESSION['user_id'] ?? 0,
             'unidad_medida'     => $unidadMedida,
+            'moneda'            => $pv['moneda'],
+            'precio_ars'        => $pv['ars'],
+            'precio_usd'        => $pv['usd'],
+            'cot'               => $pv['cotizacion'],
         ]);
 
         return (int)$this->db->lastInsertId();
@@ -274,9 +326,11 @@ class Producto extends Model
             $insert = $this->db->prepare(
                 "INSERT INTO productos
                  (nombre, sku, descripcion, precio_venta, imagen, user_create, last_user_updated,
-                  unidad_medida, usa_serie, usa_lote, tipo, producto_base_id)
+                  unidad_medida, usa_serie, usa_lote, tipo, producto_base_id,
+                  moneda_venta_codigo, precio_venta_ars, precio_venta_usd, cotizacion_actualizacion, precio_actualizado_at)
                  VALUES (:nombre, :sku, :descripcion, :precio, :imagen, :user_create, :last_user_updated,
-                  :unidad_medida, :usa_serie, :usa_lote, 'PRESENTACION', :producto_base_id)"
+                  :unidad_medida, :usa_serie, :usa_lote, 'PRESENTACION', :producto_base_id,
+                  :moneda, :precio_ars, :precio_usd, :cot, NOW())"
             );
             $insert->execute([
                 'nombre'            => $base['nombre'],
@@ -290,6 +344,10 @@ class Producto extends Model
                 'usa_serie'         => $base['usa_serie'],
                 'usa_lote'          => $base['usa_lote'] ?? 0,
                 'producto_base_id'  => $base['producto_base_id'] ?: $base['id'],
+                'moneda'            => $base['moneda_venta_codigo'] ?? 'ARS',
+                'precio_ars'        => $base['precio_venta_ars'] ?? $base['precio_venta'],
+                'precio_usd'        => $base['precio_venta_usd'] ?? 0,
+                'cot'               => $base['cotizacion_actualizacion'] ?? 1,
             ]);
             return (int)$this->db->lastInsertId();
         } catch (Exception $e) {
@@ -308,6 +366,7 @@ class Producto extends Model
     public function update(int $id, array $data, ?string $imagen = null): bool
     {
         try {
+            $pv = $this->preciosVenta((float)$data['precio_venta'], $data['moneda_venta_codigo'] ?? 'ARS', isset($data['cotizacion']) ? (float)$data['cotizacion'] : null);
             $sql = "UPDATE productos SET
                         nombre = :nombre,
                         sku = :sku,
@@ -316,6 +375,13 @@ class Producto extends Model
                         unidad_medida = :unidad_medida,
                         usa_serie = :usa_serie,
                         usa_lote = :usa_lote,
+                        moneda_venta_codigo = :moneda,
+                        precio_venta_ars = :precio_ars,
+                        precio_venta_usd = :precio_usd,
+                        alicuota_iva = :alicuota_iva,
+                        tratamiento_iva = :tratamiento_iva,
+                        cotizacion_actualizacion = :cot,
+                        precio_actualizado_at = NOW(),
                         last_user_updated = :user_update";
 
             $params = [
@@ -327,6 +393,13 @@ class Producto extends Model
                 'unidad_medida' => $data['unidad_medida'],
                 'usa_serie' => !empty($data['usa_serie']) ? 1 : 0,
                 'usa_lote' => !empty($data['usa_lote']) ? 1 : 0,
+                'moneda' => $pv['moneda'],
+                'precio_ars' => $pv['ars'],
+                'precio_usd' => $pv['usd'],
+                'alicuota_iva' => max(0, min(100, (float)($data['alicuota_iva'] ?? 21))),
+                'tratamiento_iva' => in_array(strtoupper((string)($data['tratamiento_iva'] ?? 'GRAVADO')), ['GRAVADO','EXENTO','NO_GRAVADO','EXPORTACION'], true)
+                    ? strtoupper((string)($data['tratamiento_iva'] ?? 'GRAVADO')) : 'GRAVADO',
+                'cot' => $pv['cotizacion'],
                 'user_update' => $_SESSION['user_id']
             ];
 
@@ -346,6 +419,38 @@ class Producto extends Model
             error_log('Error updating product: ' . $e->getMessage());
             return false;
         }
+    }
+
+    /**
+     * Actualiza solo el precio de venta del producto (ej. desde el cotizador
+     * de costos), conservando su moneda y recalculando los equivalentes duales.
+     */
+    public function actualizarPrecioVenta(int $id, float $precioVenta, ?string $moneda = null): bool
+    {
+        $precioVenta = round(max(0, $precioVenta), 2);
+
+        $stmt = $this->db->prepare("SELECT moneda_venta_codigo FROM productos WHERE id = ? AND activo = 1");
+        $stmt->execute([$id]);
+        $monedaActual = $stmt->fetchColumn();
+        if ($monedaActual === false) {
+            return false;
+        }
+
+        $pv = $this->preciosVenta($precioVenta, $moneda ?? (string)$monedaActual);
+        return $this->db->prepare("
+            UPDATE productos
+            SET precio_venta = ?, moneda_venta_codigo = ?, precio_venta_ars = ?, precio_venta_usd = ?,
+                cotizacion_actualizacion = ?, precio_actualizado_at = NOW(), last_user_updated = ?
+            WHERE id = ? AND activo = 1
+        ")->execute([
+            $precioVenta,
+            $pv['moneda'],
+            $pv['ars'],
+            $pv['usd'],
+            $pv['cotizacion'],
+            (int)($_SESSION['user_id'] ?? 0),
+            $id,
+        ]);
     }
 
     public function delete(int $id): bool
@@ -677,6 +782,12 @@ class Producto extends Model
     {
         $sql = "
             SELECT p.id, p.nombre, p.sku, p.precio_venta, p.usa_serie, p.usa_lote,
+                   p.moneda_venta_codigo, p.alicuota_iva,
+                   pcost.precio_compra AS precio_compra,
+                   COALESCE(pcost.moneda_codigo, 'ARS') AS moneda_compra,
+                   COALESCE(pcost.alicuota_iva, p.alicuota_iva, 21) AS alicuota_iva_compra,
+                   pcost.proveedor_id AS proveedor_prioritario_id,
+                   prov.razon_social AS proveedor_prioritario_nombre,
                    um.nombre AS nombre_medida,
                    (SELECT ocd.precio_unitario
                     FROM ordenes_compra_detalle ocd
@@ -698,6 +809,8 @@ class Producto extends Model
                     LIMIT 1) AS costo_compra
             FROM productos p
             LEFT JOIN unidad_medida um ON um.id_medida = p.unidad_medida
+            LEFT JOIN productos_costos pcost ON pcost.producto_id = p.id
+            LEFT JOIN proveedores prov ON prov.id = pcost.proveedor_id
             WHERE p.activo = 1
               AND ( p.nombre LIKE :q OR p.sku LIKE :q2)
             ORDER BY p.nombre
@@ -759,13 +872,17 @@ class Producto extends Model
         try {
             $this->db->beginTransaction();
             $stmt = $this->db->prepare(
-                "INSERT INTO productos (nombre, sku, descripcion, precio_venta, imagen, user_create, last_user_updated, unidad_medida)
-                 VALUES (:nombre, :sku, :descripcion, :precio_venta, :imagen, :user_create, :last_user_updated, :unidad_medida)"
+                "INSERT INTO productos
+                    (nombre, sku, descripcion, precio_venta, imagen, user_create, last_user_updated, unidad_medida,
+                     moneda_venta_codigo, precio_venta_ars, precio_venta_usd, cotizacion_actualizacion, precio_actualizado_at)
+                 VALUES (:nombre, :sku, :descripcion, :precio_venta, :imagen, :user_create, :last_user_updated, :unidad_medida,
+                     :moneda, :precio_ars, :precio_usd, :cot, NOW())"
             );
             $userId = $_SESSION['user_id'];
             foreach ($productos as $row) {
                 try {
                     $imagen = $this->copiarImagenPorDefectoBulk();
+                    $pv = $this->preciosVenta((float)$row['precio_venta'], $row['moneda_venta_codigo'] ?? 'ARS', isset($row['cotizacion']) ? (float)$row['cotizacion'] : null);
                     $stmt->execute([
                         'nombre'         => $row['nombre'],
                         'sku'            => $row['sku'],
@@ -775,6 +892,10 @@ class Producto extends Model
                         'user_create'    => $userId,
                         'last_user_updated' => $userId,
                         'unidad_medida'  => $row['unidad_medida'] ?? 1,
+                        'moneda'         => $pv['moneda'],
+                        'precio_ars'     => $pv['ars'],
+                        'precio_usd'     => $pv['usd'],
+                        'cot'            => $pv['cotizacion'],
                     ]);
                     $imported++;
                 } catch (Exception $e) {
