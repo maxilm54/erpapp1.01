@@ -5,6 +5,7 @@ require_once BASE_PATH . '/app/models/Deposito.php';
 require_once BASE_PATH . '/app/models/Serie.php';
 require_once BASE_PATH . '/app/models/Lote.php';
 require_once BASE_PATH . '/app/models/Reservaproductonp.php';
+require_once BASE_PATH . '/app/models/Configuracion.php';
 class OrdenProduccion extends Model
 {
     public function all(): array
@@ -28,10 +29,21 @@ class OrdenProduccion extends Model
         }
 
         try {
+            // Por defecto la OP nace aprobada y reserva MP al crearse (como hasta ahora).
+            // Si la empresa desactiva op_automatica_aprobada, nace en BORRADOR y la
+            // reserva se hace al aprobarla manualmente desde la vista de la OP.
+            $autoAprobar = (new Configuracion())->activa('op_automatica_aprobada', true);
+            $estadoInicial = $autoAprobar ? 'PENDIENTE' : 'BORRADOR';
+            $planReserva = [
+                'deposito_items' => $data['deposito_items'] ?? [],
+                'lote_items'     => $data['lote_items'] ?? [],
+                'series_items'   => $data['series_items'] ?? [],
+            ];
+
             $stmt = $this->db->prepare("
                 INSERT INTO ordenes_produccion
-                (producto_id,producto_libre,receta_id,nota_pedido_id,cantidad,fecha_entrega,observaciones,usuario_id)
-                VALUES (?,?,?,?,?,?,?,?)
+                (producto_id,producto_libre,receta_id,nota_pedido_id,cantidad,fecha_entrega,observaciones,usuario_id,estado,reserva_plan)
+                VALUES (?,?,?,?,?,?,?,?,?,?)
             ");
             $stmt->execute([
                 !empty($data['producto_id']) ? (int)$data['producto_id'] : null,
@@ -41,18 +53,22 @@ class OrdenProduccion extends Model
                 $data['cantidad'],
                 $data['f_entrega'],
                 $data['observaciones'],
-                $data['usuario_id']
+                $data['usuario_id'],
+                $estadoInicial,
+                $autoAprobar ? null : json_encode($planReserva, JSON_UNESCAPED_UNICODE),
             ]);
 
             $ordenId = (int)$this->db->lastInsertId();
 
             $this->crearProcesosOP((int)$ordenId, (int)$data['receta_id'], (float)$data['cantidad']);
-            $this->reservarMateriaPrima(
-                $ordenId,
-                $data['deposito_items'] ?? [],
-                $data['lote_items'] ?? [],
-                $data['series_items'] ?? []
-            ); // hago la reserva de MP, si falla se lanza excepcion y hace rollback
+            if ($autoAprobar) {
+                $this->reservarMateriaPrima(
+                    $ordenId,
+                    $planReserva['deposito_items'],
+                    $planReserva['lote_items'],
+                    $planReserva['series_items']
+                ); // hago la reserva de MP, si falla se lanza excepcion y hace rollback
+            }
 
             if (!$inTransaction) {
                 $this->db->commit();
@@ -64,6 +80,63 @@ class OrdenProduccion extends Model
                 $this->db->rollBack(); //revierto los cambios si hubo error
             }
             error_log(__FILE__ . ':' . __LINE__ . ' - Error al crear la OP.'.$e->getMessage());
+            throw $e;
+        }
+    }
+
+    /**
+     * Aprueba una OP en BORRADOR: reserva las materias primas con el plan
+     * elegido al crearla y la pasa a PENDIENTE (lista para producir).
+     */
+    public function aprobar(int $id, ?array $planOverride = null): void
+    {
+        $inTransaction = $this->db->inTransaction();
+        if (!$inTransaction) {
+            $this->db->beginTransaction();
+        }
+
+        try {
+            $stmt = $this->db->prepare("SELECT * FROM ordenes_produccion WHERE id = ? FOR UPDATE");
+            $stmt->execute([$id]);
+            $orden = $stmt->fetch(PDO::FETCH_ASSOC);
+            if (!$orden) {
+                throw new Exception('La orden de produccion no existe.');
+            }
+            if ($orden['estado'] !== 'BORRADOR') {
+                if ($orden['estado'] === 'PENDIENTE') {
+                    throw new Exception('La orden de produccion ya esta aprobada.');
+                }
+                throw new Exception('La orden de produccion no esta pendiente de aprobacion.');
+            }
+
+            $plan = $planOverride;
+            if ($plan === null && !empty($orden['reserva_plan'])) {
+                $decodificado = json_decode((string)$orden['reserva_plan'], true);
+                $plan = is_array($decodificado) ? $decodificado : [];
+            }
+            $plan = is_array($plan) ? $plan : [];
+
+            $this->reservarMateriaPrima(
+                $id,
+                $plan['deposito_items'] ?? [],
+                $plan['lote_items'] ?? [],
+                $plan['series_items'] ?? []
+            );
+
+            $this->db->prepare("
+                UPDATE ordenes_produccion
+                SET estado = 'PENDIENTE', reserva_plan = NULL
+                WHERE id = ?
+            ")->execute([$id]);
+
+            if (!$inTransaction) {
+                $this->db->commit();
+            }
+        } catch (Exception $e) {
+            if (!$inTransaction) {
+                $this->db->rollBack();
+            }
+            error_log(__FILE__ . ':' . __LINE__ . ' - Error al aprobar la OP ' . $id . ': ' . $e->getMessage());
             throw $e;
         }
     }
@@ -300,6 +373,9 @@ class OrdenProduccion extends Model
             $stmt->execute([$ordenId]);
             $orden = $stmt->fetch(PDO::FETCH_ASSOC);
             if (!$orden) throw new Exception('La orden de produccion no existe.');
+            if ($orden['estado'] === 'BORRADOR') {
+                throw new Exception('La orden esta pendiente de aprobacion. Aprobala antes de producir.');
+            }
             if (in_array($orden['estado'], ['FINALIZADA', 'CANCELADA'], true)) {
                 throw new Exception('La orden ya esta cerrada.');
             }
@@ -384,6 +460,9 @@ class OrdenProduccion extends Model
             $stmt->execute([$ordenId]);
             $estado = $stmt->fetchColumn();
             if ($estado === false) throw new Exception('La orden de produccion no existe.');
+            if ($estado === 'BORRADOR') {
+                throw new Exception('La orden esta pendiente de aprobacion. Aprobala antes de producir.');
+            }
             if (in_array($estado, ['FINALIZADA', 'CANCELADA'], true)) {
                 throw new Exception('La orden ya esta cerrada.');
             }
@@ -478,6 +557,9 @@ class OrdenProduccion extends Model
             $stmt->execute([$ordenId]);
             $orden = $stmt->fetch(PDO::FETCH_ASSOC);
             if (!$orden) throw new Exception('La orden de produccion no existe.');
+            if ($orden['estado'] === 'BORRADOR') {
+                throw new Exception('La orden esta pendiente de aprobacion. Aprobala antes de producir.');
+            }
             if (in_array($orden['estado'], ['FINALIZADA', 'CANCELADA'], true)) {
                 throw new Exception('La orden ya esta cerrada.');
             }
@@ -932,14 +1014,16 @@ class OrdenProduccion extends Model
     private function stockDisponible(int $mpId, float $cantidad): bool
     {
         $stmt = $this->db->prepare("
-            SELECT
-              SUM(CASE WHEN tipo='ENTRADA' THEN cantidad ELSE 0 END) -
-              SUM(CASE WHEN tipo='SALIDA' THEN cantidad ELSE 0 END) -
-              IFNULL((SELECT SUM(cantidad) FROM reservas_materia_prima WHERE materia_prima_id=?),0)
+            SELECT COALESCE(SUM(
+                CASE
+                    WHEN tipo IN ('ENTRADA','AJUSTE') THEN cantidad
+                    WHEN tipo = 'SALIDA' THEN -cantidad
+                END
+            ), 0)
             FROM movimientos_stock
-            WHERE materia_prima_id=?
+            WHERE materia_prima_id = ?
         ");
-        $stmt->execute([$mpId, $mpId]);
+        $stmt->execute([$mpId]);
         return (float)$stmt->fetchColumn() >= $cantidad;
     }
 
@@ -1232,6 +1316,9 @@ class OrdenProduccion extends Model
             if (!$orden) {
                 throw new Exception('La orden de produccion no existe.');
             }
+            if ($orden['estado'] === 'BORRADOR') {
+                throw new Exception('La orden esta pendiente de aprobacion. Aprobala antes de producir.');
+            }
 
             $checkProductos = $this->validarStockProductosOP($ordenId, $nuevaCantidad);
             if ($checkProductos['estado'] !== 'ok') {
@@ -1403,6 +1490,12 @@ $this->db->prepare("
         $reservas = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
         $fecha = defined('FECHA_ACTUAL') ? FECHA_ACTUAL : date('Y-m-d H:i:s');
+        $usuarioId = !empty($_SESSION['user_id']) ? (int)$_SESSION['user_id'] : null;
+        if ($usuarioId === null) {
+            $stmtUsuario = $this->db->prepare("SELECT usuario_id FROM ordenes_produccion WHERE id = ?");
+            $stmtUsuario->execute([$ordenId]);
+            $usuarioId = (int)$stmtUsuario->fetchColumn() ?: null;
+        }
         $restante = $cantidad;
         $consumirTodo = $this->db->prepare("
             UPDATE reservas_materia_prima
@@ -1419,6 +1512,15 @@ $this->db->prepare("
             (orden_produccion_id, materia_prima_id, deposito_id, lote_id, serie_id,
              cantidad, cantidad_asignada, estado, procesado_at)
             VALUES (?, ?, ?, ?, ?, ?, ?, 'CONSUMIDO', ?)
+        ");
+        // Movimiento informativo del consumo de MP: la reserva ya descontó el
+        // stock como SALIDA/RESERVA, por eso se registra como CONSUMO (no
+        // vuelve a restar stock) y sirve para ver la trazabilidad en el historial.
+        $insertarMovimientoConsumo = $this->db->prepare("
+            INSERT INTO movimientos_stock
+            (tipo, origen, referencia_id, materia_prima_id, deposito_id, lote_id, serie_id,
+             cantidad, motivo, observaciones, usuario_id, created_at)
+            VALUES ('CONSUMO', 'OP', ?, ?, ?, ?, ?, ?, '', ?, ?, ?)
         ");
 
         foreach ($reservas as $reserva) {
@@ -1444,12 +1546,35 @@ $this->db->prepare("
                 ]);
             }
 
+            $insertarMovimientoConsumo->execute([
+                $ordenId,
+                $mpId,
+                $reserva['deposito_id'],
+                $reserva['lote_id'],
+                $reserva['serie_id'],
+                $tomar,
+                'Consumo de MP por produccion OP ID: ' . $ordenId,
+                $usuarioId,
+                $fecha,
+            ]);
+
             $restante -= $tomar;
         }
 
         if ($restante > 0.0000001) {
             // Sin reserva suficiente: se registra el consumo sin trazabilidad.
             $insertarConsumo->execute([$ordenId, $mpId, null, null, null, $restante, $restante, $fecha]);
+            $insertarMovimientoConsumo->execute([
+                $ordenId,
+                $mpId,
+                null,
+                null,
+                null,
+                $restante,
+                'Consumo de MP sin reserva por produccion OP ID: ' . $ordenId,
+                $usuarioId,
+                $fecha,
+            ]);
         }
     }
 
@@ -1529,79 +1654,87 @@ $this->db->prepare("
             $_SESSION['error']="La OP id: ".$id." ya esta finalizada, no se puede cancelar.";
             return false;
         }
-        try {
+        $inTransaction = $this->db->inTransaction();
+        if (!$inTransaction) {
             $this->db->beginTransaction();
-            //en tabla reserva mp cambio estado de cada mp de la OP a liberado y la borro, luego esas cantidades las sumo al stock de mP
-            //consulto lo producido:
-            $producido=$this->cantidadProducidaOP($id);
-            $stmt=$this->db->prepare("UPDATE ordenes_produccion SET ESTADO = 'CANCELADA' WHERE id = ?");
-            $stmt->execute([$id]);
-            $stmt=$this->db->prepare("SELECT cantidad FROM ordenes_produccion where id=?");
-            $stmt->execute([$id]);
-            $pedido=(int)$stmt->fetchColumn();
-            $faltante=$pedido-$producido;
-            $stmt=$this->db->prepare("SELECT receta_id FROM ordenes_produccion where id=?");
-            $stmt->execute([$id]);
-            $receta=(int)$stmt->fetchColumn();
-            error_log("Pedido: ".print_r($pedido,true)." Producida: ".print_r($producido,true)." Faltante: ".print_r($faltante,true)." Receta id: ".print_r($receta,true)." - ".__FILE__.":".__LINE__);
-            $stmt=$this->db->prepare("SELECT * FROM recetas_detalle WHERE receta_id= ? AND materia_prima_id IS NOT NULL");
-            $stmt->execute([$receta]);
-            $recetadetalle=$stmt->fetchALL(PDO::FETCH_ASSOC);
-            error_log(print_r($recetadetalle,true)." - ".__FILE__.":".__LINE__);
-            foreach ($recetadetalle as $item) { //recorro cada item de la receta
-                $cantidad_mp=$item['cantidad']*$faltante;// obtengo cuanto es la cantidad que voy a devoler al cancelar la op.
-                error_log("MP id: ".print_r($item['materia_prima_id'],true)." Cantidad a devolver: ".print_r($cantidad_mp,true)." - ".__FILE__.":".__LINE__);
-
-                // Devolver a cada deposito de origen, en proporcion a lo reservado.
-                $fuentes = $this->fuentesReservadas($id, (int)$item['materia_prima_id']);
-                $devoluciones = $this->distribuirCantidadFuentes($fuentes, (float)$cantidad_mp);
-                if (empty($devoluciones)) {
-                    $devoluciones = [['deposito_id' => null, 'cantidad' => (float)$cantidad_mp]];
-                }
-
-                foreach ($devoluciones as $devolucion) {
-                    $depositoId = $devolucion['deposito_id'];
-                    $cantidadDevolver = (float)$devolucion['cantidad'];
-                    if ($cantidadDevolver <= 0) continue;
-
-                    //inserto en movimientos de stock la devolucion de la materia prima no utilizada
-                    $this->db->prepare("
-                        INSERT INTO movimientos_stock
-                        (tipo, origen, materia_prima_id, deposito_id, cantidad, observaciones, usuario_id,referencia_id)
-                        VALUES ('ENTRADA', 'CANCELACION_OP', ?, ?, ?, 'Devolucion de MP no utilizada por cancelacion de OP', ?,?)
-                    ")->execute([$item['materia_prima_id'], $depositoId, $cantidadDevolver, $_SESSION['user_id'], $id]);
-                    $this->db->prepare("INSERT INTO reservas_materia_prima (orden_produccion_id, materia_prima_id, deposito_id, cantidad, estado) VALUES (?, ?, ?, ?, 'LIBERADO')
-                    ")->execute([$id, $item['materia_prima_id'], $depositoId, $cantidadDevolver]);
-                }
+        }
+        try {
+            $fecha = defined('FECHA_ACTUAL') ? FECHA_ACTUAL : date('Y-m-d H:i:s');
+            $usuarioId = !empty($_SESSION['user_id']) ? (int)$_SESSION['user_id'] : null;
+            if ($usuarioId === null) {
+                $stmtUsuario = $this->db->prepare("SELECT usuario_id FROM ordenes_produccion WHERE id = ?");
+                $stmtUsuario->execute([$id]);
+                $usuarioId = (int)$stmtUsuario->fetchColumn() ?: null;
             }
 
-            // Las series reservadas y no consumidas vuelven a estar disponibles.
+            $stmt = $this->db->prepare("UPDATE ordenes_produccion SET estado = 'CANCELADA' WHERE id = ?");
+            $stmt->execute([$id]);
+
+            // Devuelve exactamente lo que quedo RESERVADO y sin consumir,
+            // respetando deposito, lote y serie de cada reserva. Asi la reserva
+            // queda liberada y el stock vuelve a su origen sin duplicar filas.
             $stmt = $this->db->prepare("
-                SELECT DISTINCT serie_id
+                SELECT id, materia_prima_id, deposito_id, lote_id, serie_id, cantidad
                 FROM reservas_materia_prima
-                WHERE orden_produccion_id = ? AND serie_id IS NOT NULL AND estado = 'RESERVADO'
+                WHERE orden_produccion_id = ? AND estado = 'RESERVADO'
+                ORDER BY id ASC
+                FOR UPDATE
             ");
             $stmt->execute([$id]);
-            $seriesReservadas = $stmt->fetchAll(PDO::FETCH_COLUMN);
-            foreach ($seriesReservadas as $serieId) {
-                $this->db->prepare("
-                    UPDATE series
-                    SET estado = 'DISPONIBLE', orden_produccion_id = NULL, updated_at = NOW()
-                    WHERE id = ? AND estado = 'CONSUMIDO'
-                ")->execute([(int)$serieId]);
+            $reservasPendientes = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+            $insertarDevolucion = $this->db->prepare("
+                INSERT INTO movimientos_stock
+                (tipo, origen, referencia_id, materia_prima_id, deposito_id, lote_id, serie_id,
+                 cantidad, motivo, observaciones, usuario_id, created_at)
+                VALUES ('ENTRADA', 'CANCELACION_OP', ?, ?, ?, ?, ?, ?, '', 'Devolucion de MP reservada no consumida por cancelacion de OP', ?, ?)
+            ");
+            $liberarReserva = $this->db->prepare("
+                UPDATE reservas_materia_prima
+                SET estado = 'LIBERADO', procesado_at = ?
+                WHERE id = ?
+            ");
+            $liberarSerie = $this->db->prepare("
+                UPDATE series
+                SET estado = 'DISPONIBLE', orden_produccion_id = NULL, updated_at = NOW()
+                WHERE id = ? AND estado = 'CONSUMIDO'
+            ");
+
+            foreach ($reservasPendientes as $reserva) {
+                $cantidadDevolver = (float)$reserva['cantidad'];
+                if ($cantidadDevolver > 0.0000001) {
+                    $insertarDevolucion->execute([
+                        $id,
+                        (int)$reserva['materia_prima_id'],
+                        $reserva['deposito_id'],
+                        $reserva['lote_id'],
+                        $reserva['serie_id'],
+                        $cantidadDevolver,
+                        $usuarioId,
+                        $fecha,
+                    ]);
+                }
+                $liberarReserva->execute([$fecha, (int)$reserva['id']]);
+                if (!empty($reserva['serie_id'])) {
+                    $liberarSerie->execute([(int)$reserva['serie_id']]);
+                }
             }
 
             // Si la OP se cancela despues de producir una parte, el resto de la
             // ultima presentacion de lo consumido queda en MP sobrante.
             $this->registrarSobrantesAutomaticos($id);
 
-            $this->db->commit();
+            if (!$inTransaction) {
+                $this->db->commit();
+            }
             return true;
         } catch (Exception $e) {
             //throw $th;
             error_log("Error al intentar anular/cancelar produccion, error: ".$e->getMessage().' - '.__FILE__.":".__LINE__);
             $_SESSION['error']="Error al intentar anular/cancelar produccion, error: ".$e->getMessage();
-            $this->db->rollBack();
+            if (!$inTransaction) {
+                $this->db->rollBack();
+            }
             return false;
         }
     }
@@ -1925,6 +2058,11 @@ $this->db->prepare("
                 $_SESSION['error'] = 'La orden de produccion no existe.';
                 return false;
             }
+            if ($orden['estado'] === 'BORRADOR') {
+                $this->db->rollBack();
+                $_SESSION['error'] = 'La orden esta pendiente de aprobacion. Aprobala antes de producir.';
+                return false;
+            }
 
             $productoId = !empty($orden['producto_id']) ? (int)$orden['producto_id'] : null;
             $usaSerie = $productoId ? $this->productoUsaSerie($productoId) : false;
@@ -2068,18 +2206,11 @@ $this->db->prepare("
     public function stockReservadoCantidad(int $mpId, int $idOP): float
     {
         $stmt = $this->db->prepare("
-            SELECT COALESCE(
-                SUM(
-                    CASE
-                        WHEN estado = 'RESERVADO' THEN cantidad
-                        WHEN estado IN ('CONSUMIDO','LIBERADO') THEN -cantidad
-                        ELSE 0
-                    END
-                ), 0
-            ) AS saldo
+            SELECT COALESCE(SUM(cantidad), 0) AS saldo
             FROM reservas_materia_prima
             WHERE materia_prima_id = ?
-            AND orden_produccion_id = ?;
+              AND orden_produccion_id = ?
+              AND estado = 'RESERVADO';
         ");
         $stmt->execute([$mpId, $idOP]);
         return (float)$stmt->fetchColumn();

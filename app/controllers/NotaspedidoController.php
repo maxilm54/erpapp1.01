@@ -413,8 +413,10 @@ class NotasPedidoController extends Controller
 
         try {
             $ordenId = $this->np->crearOrdenProduccionDesdeNota((int)$id, (int)$_SESSION['user_id']);
+            $autoAprobar = (new Configuracion())->activa('op_automatica_aprobada', true);
             $_SESSION['success'] = 'Orden de Producción #' . $ordenId
-                . ' generada desde la Nota de Pedido #' . $id . '.';
+                . ' generada desde la Nota de Pedido #' . $id . '.'
+                . ($autoAprobar ? '' : ' Quedó en BORRADOR: aprobala para reservar las materias primas.');
             header('Location: ' . BASE_URL . '/ordenproduccion/show/' . $ordenId);
             exit;
         } catch (Exception $e) {

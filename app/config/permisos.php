@@ -103,7 +103,7 @@ $modulos = [
     // --------------------------------------------------------- Produccion
     'recetas' => ['label' => 'Recetas', 'grupo' => 'Produccion', 'acciones' => $abm],
     'ordenproduccion' => ['label' => 'Ordenes de produccion', 'grupo' => 'Produccion', 'acciones' => [
-        'ver' => 'Ver', 'crear' => 'Crear', 'editar' => 'Editar',
+        'ver' => 'Ver', 'crear' => 'Crear', 'editar' => 'Editar', 'aprobar' => 'Aprobar',
         'anular' => 'Cancelar', 'iniciar' => 'Iniciar proceso', 'mover' => 'Mover proceso',
         'finalizar' => 'Finalizar',
     ]],
@@ -482,7 +482,7 @@ $defaults = [
         'stock' => ['ver'],
         'ajustesstock' => ['ver', 'crear'],
         'transferencias' => ['ver', 'crear', 'recibir', 'anular'],
-        'ordenproduccion' => ['ver', 'crear', 'editar', 'anular', 'iniciar', 'mover', 'finalizar'],
+        'ordenproduccion' => ['ver', 'crear', 'editar', 'aprobar', 'anular', 'iniciar', 'mover', 'finalizar'],
         'cotizaciones' => ['ver'],
         'adjuntos' => ['ver', 'crear', 'eliminar'],
     ],

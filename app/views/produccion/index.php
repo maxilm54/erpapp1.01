@@ -32,6 +32,8 @@
                     <?php
                     }elseif($o['estado']==='CANCELADA'){?>
                         <span class="badge bg-danger"><?= e($o['estado']) ?></span>
+                    <?php }elseif($o['estado']==='BORRADOR'){?>
+                        <span class="badge bg-dark"><?= e($o['estado']) ?></span>
                     <?php }else{ ?>
                         <span class="badge bg-secondary"><?= e($o['estado']) ?></span>
                     <?php } ?>
@@ -53,7 +55,7 @@
                     Ver
                     </a>
                     <?php
-                        if(!empty($o['tiene_procesos'])):?>
+                        if(!empty($o['tiene_procesos']) && $o['estado'] !== 'BORRADOR'):?>
                         <a href="<?= BASE_URL ?>/ordenproduccion/procesos/<?= (int)$o['id'] ?>" class="btn btn-primary btn-sm">
                             Procesos
                         </a>

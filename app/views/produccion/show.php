@@ -17,7 +17,7 @@ if ($inicioProd && $finProd) {
 ?>
 <div class="d-flex justify-content-between align-items-center mb-4">
     <h3><i class="bi bi-gear"></i> Orden de Produccion #<?= (int)$orden['id'] ?></h3>
-    <span class="badge bg-<?= $orden['estado'] === 'FINALIZADA' ? 'success' : ($orden['estado'] === 'EN_PRODUCCION' ? 'primary' : ($orden['estado'] === 'CANCELADA' ? 'danger' : 'warning')) ?> fs-6">
+    <span class="badge bg-<?= $orden['estado'] === 'FINALIZADA' ? 'success' : ($orden['estado'] === 'EN_PRODUCCION' ? 'primary' : ($orden['estado'] === 'CANCELADA' ? 'danger' : ($orden['estado'] === 'BORRADOR' ? 'dark' : 'warning'))) ?> fs-6">
         <?= e($orden['estado']) ?>
     </span>
 </div>
@@ -111,6 +111,28 @@ if ($inicioProd && $finProd) {
 </div>
 
 <hr>
+
+<?php if ($orden['estado'] === 'BORRADOR'): ?>
+<div class="alert alert-warning d-flex justify-content-between align-items-center flex-wrap gap-2">
+    <div>
+        <strong>Pendiente de aprobación.</strong>
+        La orden todavía no reservó materias primas. Aprobala para reservar las MP necesarias y habilitar la producción.
+    </div>
+    <?php if (Access::puede('ordenproduccion.aprobar')): ?>
+    <form method="POST" action="<?= BASE_URL ?>/ordenproduccion/aprobar/<?= (int)$orden['id'] ?>"
+          class="d-inline"
+          onsubmit="return confirm('¿Aprobar la orden de producción? Se reservarán las materias primas necesarias.')">
+        <input type="hidden" name="csrf_token" value="<?= e(Csrf::generate()) ?>">
+        <button type="submit" class="btn btn-success">
+            <i class="bi bi-check-circle"></i> Aprobar OP
+        </button>
+    </form>
+    <?php endif; ?>
+    <button type="button" class="btn btn-outline-danger" onclick="confirmarAnulacionOP(<?= (int)$orden['id'] ?>)">
+        <i class="bi bi-x-circle"></i> Cancelar
+    </button>
+</div>
+<?php endif; ?>
 
 <?php if (!empty($validacionProductos['faltantes'])): ?>
 <div class="alert alert-danger">

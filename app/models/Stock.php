@@ -77,13 +77,18 @@ class Stock extends Model
     public function stockMateriasPrimas(?int $depositoId = null, string $buscar = '', bool $verTodos = false): array
     {
         $depositoFilter = '';
+        $reservaDepositoFilter = '';
         $params = [];
         if ($depositoId) {
             $principalId = (new Deposito())->principalId();
             $depositoFilter = ((int)$depositoId === $principalId)
                 ? ' AND (m.deposito_id = :deposito_id OR m.deposito_id IS NULL)'
                 : ' AND m.deposito_id = :deposito_id';
+            $reservaDepositoFilter = ((int)$depositoId === $principalId)
+                ? ' AND (r.deposito_id = :reserva_deposito_id OR r.deposito_id IS NULL)'
+                : ' AND r.deposito_id = :reserva_deposito_id';
             $params[':deposito_id'] = $depositoId;
+            $params[':reserva_deposito_id'] = $depositoId;
         }
 
         $where = [];
@@ -112,17 +117,11 @@ class Stock extends Model
                     END
                 ),0) AS stock,
                 (
-                    SELECT COALESCE(
-                        SUM(
-                            CASE
-                                WHEN estado = 'RESERVADO' THEN cantidad
-                                WHEN estado IN ('CONSUMIDO','LIBERADO') THEN -cantidad
-                                ELSE 0
-                            END
-                        ),0
-                    )
+                    SELECT COALESCE(SUM(r.cantidad), 0)
                     FROM reservas_materia_prima r
                     WHERE r.materia_prima_id = mp.id
+                      AND r.estado = 'RESERVADO'
+                      {$reservaDepositoFilter}
                 ) AS stockreserva,
                 (
                     SELECT COALESCE(SUM(

@@ -222,6 +222,39 @@
     </div>
 </div>
 
+<!-- Aprobacion automatica de Ordenes de Produccion -->
+<div class="card mb-3">
+    <div class="card-header bg-success text-white">
+        <h5 class="mb-0"><i class="bi bi-gear-wide-connected"></i> Aprobación de Órdenes de Producción</h5>
+    </div>
+    <div class="card-body">
+        <form method="POST" action="<?= BASE_URL ?>/configuraciones/guardar">
+            <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(Csrf::generate()) ?>">
+            <input type="hidden" name="guardar" value="op_automatica_aprobada">
+
+            <div class="form-check form-switch mb-2">
+                <input class="form-check-input" type="checkbox" role="switch" id="op_automatica_aprobada"
+                       name="op_automatica_aprobada" value="1" <?= $opAprobadaAuto ? 'checked' : '' ?>>
+                <label class="form-check-label fw-semibold" for="op_automatica_aprobada">
+                    Las Órdenes de Producción quedan aprobadas automáticamente al crearse
+                </label>
+            </div>
+            <p class="text-muted mb-0 small">
+                <strong>Activado:</strong> la OP nace aprobada
+                (<span class="badge bg-warning text-dark">PENDIENTE</span>) y reserva las materias primas
+                en el momento de crearla. <strong>Desactivado:</strong> la OP nace en
+                <span class="badge bg-dark">BORRADOR</span> sin reservar stock; desde la vista de la OP
+                hay que usar <em>Aprobar OP</em> para reservar las materias primas y dejarla lista para producir.
+            </p>
+
+            <div class="mt-3">
+                <button class="btn btn-success"><i class="bi bi-save"></i> Guardar</button>
+                <a href="<?= BASE_URL ?>/home" class="btn btn-secondary">Volver</a>
+            </div>
+        </form>
+    </div>
+</div>
+
 <!-- Productos como componentes de recetas -->
 <div class="card mb-3">
     <div class="card-header bg-info text-white">

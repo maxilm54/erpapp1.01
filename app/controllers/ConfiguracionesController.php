@@ -36,6 +36,7 @@ class ConfiguracionesController extends Controller
             'usarAdjuntos' => $config->activa('usar_adjuntos', false),
             'usarAdjuntosCompra' => $config->activa('usar_adjuntos_compra', false),
             'npAprobadaAuto' => $config->activa('np_automatica_aprobada', false),
+            'opAprobadaAuto' => $config->activa('op_automatica_aprobada', true),
             'usarProductosRecetas' => $config->activa('usar_productos_recetas', false),
             'npGenerarProduccion' => $config->activa('np_generar_produccion', false),
             'usarRecetasLibres' => $config->activa('usar_recetas_libres', false),
@@ -76,6 +77,9 @@ class ConfiguracionesController extends Controller
                     break;
                 case 'np_automatica_aprobada':
                     $config->set('np_automatica_aprobada', !empty($_POST['np_automatica_aprobada']) ? '1' : '0');
+                    break;
+                case 'op_automatica_aprobada':
+                    $config->set('op_automatica_aprobada', !empty($_POST['op_automatica_aprobada']) ? '1' : '0');
                     break;
                 case 'usar_productos_recetas':
                     $config->set('usar_productos_recetas', !empty($_POST['usar_productos_recetas']) ? '1' : '0');

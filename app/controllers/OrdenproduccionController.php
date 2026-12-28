@@ -128,7 +128,12 @@ class OrdenproduccionController extends Controller
                     'nota_pedido_id' => !empty($_POST['nota_pedido_id']) ? (int)$_POST['nota_pedido_id'] : null
                 ]);
 
-                $_SESSION['success'] = 'Orden de producción creada';
+                $ordenCreada = $this->model->find((int)$id);
+                if ($ordenCreada && $ordenCreada['estado'] === 'BORRADOR') {
+                    $_SESSION['success'] = 'Orden de producción creada en borrador. Aprobala para reservar las materias primas.';
+                } else {
+                    $_SESSION['success'] = 'Orden de producción creada';
+                }
                 header('Location: '.BASE_URL.'/ordenproduccion/show/'.$id);
                 exit;
 
@@ -147,6 +152,37 @@ class OrdenproduccionController extends Controller
             'nota_pedido_id' => (int)($_GET['nota_pedido_id'] ?? 0)
         ]);
     }
+
+    /**
+     * Aprueba una OP en BORRADOR: reserva las materias primas y la deja PENDIENTE.
+     */
+    public function aprobar($id)
+    {
+        validarId($id, BASE_URL . '/ordenproduccion');
+
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+            $_SESSION['error'] = 'Acción inválida. Para aprobar la OP usá el botón de la vista.';
+            header('Location: ' . BASE_URL . '/ordenproduccion/show/' . $id);
+            exit;
+        }
+        if (!Csrf::validate($_POST['csrf_token'] ?? '')) {
+            $_SESSION['error'] = 'Token CSRF inválido. Inténtalo de nuevo.';
+            header('Location: ' . BASE_URL . '/ordenproduccion/show/' . $id);
+            exit;
+        }
+
+        try {
+            $this->model->aprobar((int)$id);
+            $_SESSION['success'] = 'Orden de producción aprobada. Se reservaron las materias primas.';
+        } catch (Exception $e) {
+            $_SESSION['error'] = $e->getMessage();
+            error_log('[Produccion aprobar] ' . $e->getMessage());
+        }
+
+        header('Location: ' . BASE_URL . '/ordenproduccion/show/' . $id);
+        exit;
+    }
+
     public function addavance(int $id_avance){ //confirmo el avace de produccion, check en vista avance de produccuin, aqui es donde confirmo el stock en todos lados
         validarId($id_avance, BASE_URL . '/ordenproduccion');
         $id_op=$this->model->numeroOP((int) $id_avance);
@@ -190,6 +226,11 @@ class OrdenproduccionController extends Controller
         }
 
         $orden = $this->model->find((int)$id); // obtengo datos de cabecera OP
+        if ($orden && $orden['estado'] === 'BORRADOR') {
+            $_SESSION['warning'] = 'La orden está pendiente de aprobación. Aprobala antes de producir.';
+            header('Location: ' . BASE_URL . '/ordenproduccion/show/' . $id);
+            exit;
+        }
         $orden_det = $this->model->findopdetalle((int)$id); //Obtengo datos de detalle de OP (puede estar vacio o tener varios registros)
         if ($_SERVER['REQUEST_METHOD'] === 'POST') { // viene del modal de agregar produccion, se registra el avance y se actualiza el stock de producto y materia prima consumida, si es que hubo consumo. Se debe actualizar el estado de la OP a EN_PRODUCCION si no estaba en ese estado.
             //solo entro si hubo envio desde el modal.
@@ -291,6 +332,11 @@ class OrdenproduccionController extends Controller
         if (!$orden) {
             $_SESSION['error'] = 'Orden no encontrada';
             header('Location: ' . BASE_URL . '/ordenproduccion');
+            exit;
+        }
+        if ($orden['estado'] === 'BORRADOR') {
+            $_SESSION['warning'] = 'La orden está pendiente de aprobación. Aprobala antes de producir.';
+            header('Location: ' . BASE_URL . '/ordenproduccion/show/' . $id);
             exit;
         }
 
@@ -501,6 +547,13 @@ class OrdenproduccionController extends Controller
     {
         validarId($id, BASE_URL . '/ordenproduccion');
 
+        $orden = $this->model->find((int)$id);
+        if ($orden && $orden['estado'] === 'BORRADOR') {
+            $_SESSION['warning'] = 'La orden está pendiente de aprobación. Aprobala antes de producir.';
+            header('Location: ' . BASE_URL . '/ordenproduccion/show/' . $id);
+            exit;
+        }
+
         $checkProductos = $this->model->validarStockProductosOP((int)$id);
         if ($checkProductos['estado'] !== 'ok') {
             $mensaje = 'No se puede iniciar la produccion: faltan productos componentes. '
@@ -523,6 +576,12 @@ class OrdenproduccionController extends Controller
     {
         validarId($id, BASE_URL . '/ordenproduccion');
         $this->requirePostCsrf(BASE_URL . '/ordenproduccion');
+        $orden = $this->model->find((int)$id);
+        if ($orden && $orden['estado'] === 'BORRADOR') {
+            $_SESSION['warning'] = 'La orden está pendiente de aprobación. Aprobala antes de producir.';
+            header('Location: ' . BASE_URL . '/ordenproduccion/show/' . $id);
+            exit;
+        }
         if ($this->model->tieneProcesos((int)$id)) {
             $_SESSION['error'] = 'Esta OP se finaliza automáticamente cuando todas las piezas terminan el último proceso.';
             header('Location: ' . BASE_URL . '/ordenproduccion/procesos/' . $id);
