@@ -183,6 +183,29 @@ class OrdenproduccionController extends Controller
         exit;
     }
 
+    /**
+     * Genera el PDF de la OP (siempre con el estado y datos actuales) y lo sirve.
+     */
+    public function pdf($id)
+    {
+        validarId($id, BASE_URL . '/ordenproduccion');
+        try {
+            $path = $this->model->generarYGuardarPdf((int)$id);
+            if (!is_file($path)) {
+                throw new Exception('No se pudo generar el archivo PDF.');
+            }
+            header('Content-Type: application/pdf');
+            header('Content-Disposition: inline; filename="' . basename($path) . '"');
+            readfile($path);
+            exit;
+        } catch (Exception $e) {
+            error_log('[Produccion PDF] ' . $e->getMessage());
+            $_SESSION['error'] = 'No se pudo generar el PDF de la OP: ' . $e->getMessage();
+            header('Location: ' . BASE_URL . '/ordenproduccion/show/' . $id);
+            exit;
+        }
+    }
+
     public function addavance(int $id_avance){ //confirmo el avace de produccion, check en vista avance de produccuin, aqui es donde confirmo el stock en todos lados
         validarId($id_avance, BASE_URL . '/ordenproduccion');
         $id_op=$this->model->numeroOP((int) $id_avance);

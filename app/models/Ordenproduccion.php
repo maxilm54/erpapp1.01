@@ -1,4 +1,6 @@
 <?php
+use Dompdf\Dompdf;
+use Dompdf\Options;
 require_once BASE_PATH . '/app/core/Model.php';
 require_once BASE_PATH . '/app/models/Receta.php';
 require_once BASE_PATH . '/app/models/Deposito.php';
@@ -6,6 +8,7 @@ require_once BASE_PATH . '/app/models/Serie.php';
 require_once BASE_PATH . '/app/models/Lote.php';
 require_once BASE_PATH . '/app/models/Reservaproductonp.php';
 require_once BASE_PATH . '/app/models/Configuracion.php';
+require_once BASE_PATH . '/app/models/Numerador.php';
 class OrdenProduccion extends Model
 {
     public function all(): array
@@ -39,17 +42,22 @@ class OrdenProduccion extends Model
                 'lote_items'     => $data['lote_items'] ?? [],
                 'series_items'   => $data['series_items'] ?? [],
             ];
+            $num = (new Numerador())->siguienteConFormato('ORDEN_PRODUCCION');
 
             $stmt = $this->db->prepare("
                 INSERT INTO ordenes_produccion
-                (producto_id,producto_libre,receta_id,nota_pedido_id,cantidad,fecha_entrega,observaciones,usuario_id,estado,reserva_plan)
-                VALUES (?,?,?,?,?,?,?,?,?,?)
+                (producto_id,producto_libre,receta_id,nota_pedido_id,numero,punto_venta,numero_comprobante,
+                 cantidad,fecha_entrega,observaciones,usuario_id,estado,reserva_plan)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)
             ");
             $stmt->execute([
                 !empty($data['producto_id']) ? (int)$data['producto_id'] : null,
                 $data['producto_libre'] ?? null,
                 $data['receta_id'],
                 $data['nota_pedido_id'] ?? null,
+                $num['numero'],
+                $num['punto_venta'],
+                $num['formateado'],
                 $data['cantidad'],
                 $data['f_entrega'],
                 $data['observaciones'],
@@ -2202,6 +2210,127 @@ $this->db->prepare("
             'max_producible'      => $productosCheck['max_producible'],
         ];
     }
+    private function renderPdfHtml(int $id): string
+    {
+        $orden = $this->find($id);
+        if (!$orden) {
+            throw new Exception('Orden de produccion no encontrada.');
+        }
+
+        $stmt = $this->db->prepare("
+            SELECT r.*, COALESCE(p.nombre, r.descripcion_libre, 'Item libre') AS producto
+            FROM recetas r
+            LEFT JOIN productos p ON p.id = r.producto_id
+            WHERE r.id = ?
+        ");
+        $stmt->execute([(int)$orden['receta_id']]);
+        $receta = $stmt->fetch(PDO::FETCH_ASSOC);
+        if (!$receta) {
+            $receta = [
+                'id' => (int)$orden['receta_id'],
+                'nombre' => 'Receta #' . (int)$orden['receta_id'],
+                'producto' => $orden['producto'] ?? '',
+                'proceso_fabrica' => '',
+            ];
+        }
+
+        $stmt = $this->db->prepare("
+            SELECT rd.cantidad, mp.nombre, mp.sku, um.nombre AS unidad_medida,
+                   mp.usa_lote, mp.usa_serie
+            FROM recetas_detalle rd
+            JOIN materias_primas mp ON mp.id = rd.materia_prima_id
+            LEFT JOIN unidad_medida um ON um.id_medida = mp.id_unidadmedida
+            WHERE rd.receta_id = ? AND rd.materia_prima_id IS NOT NULL
+            ORDER BY mp.nombre
+        ");
+        $stmt->execute([(int)$orden['receta_id']]);
+        $materiasPrimas = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+        $stmt = $this->db->prepare("
+            SELECT rd.cantidad, p.nombre, p.sku, um.nombre AS unidad_medida,
+                   p.usa_lote, p.usa_serie
+            FROM recetas_detalle rd
+            JOIN productos p ON p.id = rd.producto_id
+            LEFT JOIN unidad_medida um ON um.id_medida = p.unidad_medida
+            WHERE rd.receta_id = ? AND rd.producto_id IS NOT NULL
+            ORDER BY p.nombre
+        ");
+        $stmt->execute([(int)$orden['receta_id']]);
+        $productosComponentes = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+        $stmt = $this->db->prepare("
+            SELECT opp.*, rp.costo
+            FROM ordenes_produccion_procesos opp
+            LEFT JOIN recetas_procesos rp ON rp.id = opp.receta_proceso_id
+            WHERE opp.orden_produccion_id = ?
+            ORDER BY opp.secuencia ASC, opp.id ASC
+        ");
+        $stmt->execute([$id]);
+        $procesos = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+        $totalFinalizado = $this->totalFinalizado($id);
+        $totalEnProceso = 0.0;
+        foreach ($procesos as $proceso) {
+            $totalEnProceso += (float)$proceso['cantidad_en_proceso'];
+        }
+        $pendienteCargar = max(0, (float)$orden['cantidad'] - $totalFinalizado - $totalEnProceso);
+
+        $reservas = $this->findreservas($id);
+        $avances = $this->findopdetalle($id);
+
+        $empresa = loadEmpresaFromDb();
+        $logoPath = empresaLogoPath();
+        $logo = ($logoPath && file_exists($logoPath))
+            ? 'data:image/png;base64,' . base64_encode(file_get_contents($logoPath))
+            : '';
+
+        ob_start();
+        extract($data = [
+            'orden' => $orden,
+            'receta' => $receta,
+            'materiasPrimas' => $materiasPrimas,
+            'productosComponentes' => $productosComponentes,
+            'procesos' => $procesos,
+            'reservas' => $reservas,
+            'avances' => $avances,
+            'totalFinalizado' => $totalFinalizado,
+            'totalEnProceso' => $totalEnProceso,
+            'pendienteCargar' => $pendienteCargar,
+            'empresa' => $empresa,
+            'logo' => $logo,
+        ]);
+        require BASE_PATH . '/app/views/pdf/orden_produccion.php';
+        return ob_get_clean();
+    }
+
+    public function generarYGuardarPdf(int $id): string
+    {
+        $html = $this->renderPdfHtml($id);
+
+        $options = new Options();
+        $options->set('defaultFont', 'DejaVu Sans');
+        $options->set('isRemoteEnabled', true);
+
+        $dompdf = new Dompdf($options);
+        $dompdf->loadHtml($html);
+        $dompdf->setPaper('A4');
+        $dompdf->render();
+
+        $dir = empresaStoragePath('ordenes_produccion');
+        if (!is_dir($dir)) {
+            mkdir($dir, 0775, true);
+        }
+        $filename = sprintf('orden_produccion_%09d.pdf', $id);
+        $path = $dir . '/' . $filename;
+        file_put_contents($path, $dompdf->output());
+
+        $this->db->prepare("
+            UPDATE ordenes_produccion SET pdf_path = ? WHERE id = ?
+        ")->execute([$path, $id]);
+
+        return $path;
+    }
+
     //Devuelvo de la reserva de MP para un OP la cantidad Reservada - Consumida para tener el stock real que me queda para producir
     public function stockReservadoCantidad(int $mpId, int $idOP): float
     {

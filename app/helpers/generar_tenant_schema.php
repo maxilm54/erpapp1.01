@@ -200,6 +200,7 @@ $semillas[] = "INSERT IGNORE INTO `numeradores` (`tipo`,`ultimo_numero`,`increme
 ('DEVOLUCION',0,1,'DEV-'),
 ('TRANSFERENCIA',0,1,'TR-'),
 ('ORDEN_PAGO',0,1,'OP-'),
+('ORDEN_PRODUCCION',0,1,'PROD-'),
 ('COBRANZA',0,1,'COB-');";
 
 // Punto de venta inicial (configurable en Facturacion -> Configuracion fiscal)

@@ -82,6 +82,7 @@
             <strong>SDCOMP_AJUSTE</strong> &mdash; Ajustes sin declarar<br>
             <strong>NOTA_PEDIDO</strong> &mdash; Notas de pedido<br>
             <strong>PRESUPUESTO</strong> &mdash; Presupuestos<br>
+            <strong>ORDEN_PRODUCCION</strong> &mdash; Órdenes de producción<br>
             <br>
             Los tipos en <strong>negrita</strong> no se pueden eliminar porque estan en uso por modulos del sistema.
             Puedes modificar su ultimo numero, prefijo e incremento.

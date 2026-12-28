@@ -208,7 +208,7 @@ class NumeradoresController extends Controller
         }
 
         // Prevenir eliminar numeradores en uso (REMITO es critico)
-        $enUso = ['REMITO', 'FACTURA', 'REMITO_COMPRA', 'PRESUPUESTO', 'NOTA_PEDIDO', 'COBRANZA', 'DEVOLUCION', 'ORDEN_PAGO', 'TRANSFERENCIA'];
+        $enUso = ['REMITO', 'FACTURA', 'REMITO_COMPRA', 'PRESUPUESTO', 'NOTA_PEDIDO', 'COBRANZA', 'DEVOLUCION', 'ORDEN_PAGO', 'ORDEN_PRODUCCION', 'TRANSFERENCIA'];
         if (in_array($numerador['tipo'], $enUso)) {
             $_SESSION['error'] = "No se puede eliminar el numerador '{$numerador['tipo']}' porque esta en uso por el sistema.";
             header('Location: ' . BASE_URL . '/numeradores');

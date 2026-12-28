@@ -1736,6 +1736,10 @@ CREATE TABLE IF NOT EXISTS `ordenes_produccion` (
   `updated_at` timestamp NULL DEFAULT NULL ON UPDATE current_timestamp(),
   `receta_id` int(11) NOT NULL,
   `nota_pedido_id` int(11) DEFAULT NULL,
+  `numero` int(11) DEFAULT NULL,
+  `punto_venta` int(11) DEFAULT NULL,
+  `numero_comprobante` varchar(20) DEFAULT NULL,
+  `pdf_path` varchar(255) DEFAULT NULL,
   `reserva_plan` longtext DEFAULT NULL,
   `produccion_inicio_at` datetime DEFAULT NULL,
   `finalizada_at` datetime DEFAULT NULL,
@@ -2651,6 +2655,7 @@ INSERT IGNORE INTO `numeradores` (`tipo`,`ultimo_numero`,`incremento`,`prefijo`)
 ('DEVOLUCION',0,1,'DEV-'),
 ('TRANSFERENCIA',0,1,'TR-'),
 ('ORDEN_PAGO',0,1,'OP-'),
+('ORDEN_PRODUCCION',0,1,'PROD-'),
 ('COBRANZA',0,1,'COB-');
 
 INSERT IGNORE INTO `puntos_venta` (`numero`,`descripcion`,`tipo`,`activo`) VALUES
@@ -3284,6 +3289,9 @@ VALUES ('CERTIFICADO_RETENCION',0,1,'CR-');
 
 INSERT IGNORE INTO `act_bd` (`id`, `descripcion`)
 VALUES (76, 'Compras NC/ND, retenciones/percepciones con certificados, padron IDFiscal y cache');
+
+INSERT IGNORE INTO `numeradores` (`tipo`, `ultimo_numero`, `incremento`, `prefijo`) VALUES
+('ORDEN_PRODUCCION', 0, 1, 'PROD-');
 
 UPDATE `impuestos` SET `tipo`='IVA', `codigo_afip_iva` = CASE
   WHEN `porcentaje` = 21.00 THEN 5

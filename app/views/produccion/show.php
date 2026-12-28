@@ -16,7 +16,12 @@ if ($inicioProd && $finProd) {
 }
 ?>
 <div class="d-flex justify-content-between align-items-center mb-4">
-    <h3><i class="bi bi-gear"></i> Orden de Produccion #<?= (int)$orden['id'] ?></h3>
+    <h3>
+        <i class="bi bi-gear"></i>
+        Orden de Producción
+        <?= e($orden['numero_comprobante'] ?? numero_comprobante('ORDEN_PRODUCCION', (int)($orden['numero'] ?? $orden['id']))) ?>
+        <small class="text-muted">(#<?= (int)$orden['id'] ?>)</small>
+    </h3>
     <span class="badge bg-<?= $orden['estado'] === 'FINALIZADA' ? 'success' : ($orden['estado'] === 'EN_PRODUCCION' ? 'primary' : ($orden['estado'] === 'CANCELADA' ? 'danger' : ($orden['estado'] === 'BORRADOR' ? 'dark' : 'warning'))) ?> fs-6">
         <?= e($orden['estado']) ?>
     </span>
@@ -74,6 +79,10 @@ if ($inicioProd && $finProd) {
     <div class="col-md-4 text-end">
         <a href="<?= BASE_URL ?>/ordenproduccion" class="btn btn-secondary">
             <i class="bi bi-arrow-left"></i> Volver
+        </a>
+        <a href="<?= BASE_URL ?>/ordenproduccion/pdf/<?= (int)$orden['id'] ?>" target="_blank"
+           class="btn btn-outline-danger">
+            <i class="bi bi-file-pdf"></i> Descargar PDF
         </a>
         <?php if ($orden['estado'] === 'PENDIENTE'): ?>
             <?php if (!empty($tieneProcesos)): ?>

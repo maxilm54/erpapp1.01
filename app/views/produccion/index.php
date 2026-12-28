@@ -23,7 +23,14 @@
         <tbody>
             <?php foreach ($ordenes as $o): ?>
             <tr>
-                <td><?= (int)$o['id'] ?></td>
+                <td>
+                    <?php if (!empty($o['numero_comprobante'])): ?>
+                        <strong><?= e($o['numero_comprobante']) ?></strong><br>
+                        <small class="text-muted">#<?= (int)$o['id'] ?></small>
+                    <?php else: ?>
+                        #<?= (int)$o['id'] ?>
+                    <?php endif; ?>
+                </td>
                 <td><?= htmlspecialchars($o['producto']) ?></td>
                 <td><?= number_format($o['cantidad'], 2) ?></td>
                 <td><?php
@@ -53,6 +60,10 @@
                     <a href="<?= BASE_URL ?>/ordenproduccion/show/<?= (int)$o['id'] ?>"
                     class="btn btn-primary btn-sm">
                     Ver
+                    </a>
+                    <a href="<?= BASE_URL ?>/ordenproduccion/pdf/<?= (int)$o['id'] ?>" target="_blank"
+                       class="btn btn-outline-danger btn-sm" title="Descargar PDF">
+                        <i class="bi bi-file-pdf"></i> PDF
                     </a>
                     <?php
                         if(!empty($o['tiene_procesos']) && $o['estado'] !== 'BORRADOR'):?>
