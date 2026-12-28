@@ -11,6 +11,7 @@
 <div class="card">
     <div class="card-body">
         <form method="post" action="<?= BASE_URL ?>/email/save-template">
+            <input type="hidden" name="csrf_token" value="<?= e(Csrf::generate()) ?>">
             <?php if ($template): ?>
                 <input type="hidden" name="id" value="<?= e($template['id']) ?>">
             <?php endif; ?>

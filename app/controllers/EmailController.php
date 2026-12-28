@@ -97,6 +97,11 @@ class EmailController extends Controller
             'smtp_from_name'  => trim($_POST['smtp_from_name'] ?? ''),
         ];
 
+        if (empty($data['smtp_host']) || empty($data['smtp_user']) || empty($data['smtp_from_email'])) {
+            echo json_encode(['success' => false, 'message' => 'Los campos Host, Usuario y Email del remitente son obligatorios.']);
+            return;
+        }
+
         $result = EmailConfig::testConnection($data);
         echo json_encode($result);
     }

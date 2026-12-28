@@ -13,7 +13,8 @@
         <div class="card mb-4">
             <div class="card-header"><strong>Datos del Servidor SMTP</strong></div>
             <div class="card-body">
-                <form method="post" action="<?= BASE_URL ?>/email/save-config">
+                <form method="post" action="<?= BASE_URL ?>/email/save-config" id="smtp-config-form">
+                    <input type="hidden" name="csrf_token" value="<?= e(Csrf::generate()) ?>">
                     <div class="row mb-3">
                         <div class="col-md-8">
                             <label class="form-label">Host SMTP *</label>
@@ -131,7 +132,7 @@
 
 <script>
 document.getElementById('btn-test-smtp').addEventListener('click', function() {
-    const form = document.querySelector('form');
+    const form = document.getElementById('smtp-config-form');
     const formData = new FormData(form);
     
     this.disabled = true;

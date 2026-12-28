@@ -66,6 +66,7 @@
                         </a>
                         <?php if ($t['es_default']): ?>
                         <form method="post" action="<?= BASE_URL ?>/email/clone-template" style="display:inline">
+                            <input type="hidden" name="csrf_token" value="<?= e(Csrf::generate()) ?>">
                             <input type="hidden" name="template_id" value="<?= e($t['id']) ?>">
                             <button type="submit" class="btn btn-sm btn-outline-success" title="Clonar para personalizar">
                                 <i class="bi bi-clipboard-plus"></i>
@@ -74,6 +75,7 @@
                         <?php else: ?>
                         <form method="post" action="<?= BASE_URL ?>/email/reset-template" style="display:inline"
                               onsubmit="return confirm('¿Restaurar este template a la versión por defecto?')">
+                            <input type="hidden" name="csrf_token" value="<?= e(Csrf::generate()) ?>">
                             <input type="hidden" name="tipo" value="<?= e($t['tipo']) ?>">
                             <button type="submit" class="btn btn-sm btn-outline-warning" title="Restaurar default">
                                 <i class="bi bi-arrow-counterclockwise"></i>
@@ -81,6 +83,7 @@
                         </form>
                         <form method="post" action="<?= BASE_URL ?>/email/delete-template" style="display:inline"
                               onsubmit="return confirm('¿Eliminar este template personalizado?')">
+                            <input type="hidden" name="csrf_token" value="<?= e(Csrf::generate()) ?>">
                             <input type="hidden" name="template_id" value="<?= e($t['id']) ?>">
                             <button type="submit" class="btn btn-sm btn-outline-danger" title="Eliminar">
                                 <i class="bi bi-trash"></i>
